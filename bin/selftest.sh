@@ -93,6 +93,15 @@ for i in $(seq 1 20); do
 done
 wait
 ck "twenty concurrent writers to one ledger lose nothing" 20 "$(jq length "$T/state/runs.json")"
+# Ubuntu 26.04's mkdir can say yes to two processes at once. This one always says yes, so the race is lost on every machine if a lock trusts it.
+echo "[]" > "$T/state/runs.json"
+mkdir() { command mkdir "$@" 2>/dev/null; return 0; }
+for i in $(seq 1 20); do
+  ( record_run harvest-pipeline shipwright PR "concurrent $i" ) &
+done
+wait
+unset -f mkdir
+ck "  nor when the mkdir command reports success for a folder that already exists" 20 "$(jq length "$T/state/runs.json")"
 
 # A duty running inside a fix pipeline carries that pipeline's tag on its own
 # lock, the same way it carries it on every ledger row (QUARTERDECK_FIX_RUN) — so

@@ -59,17 +59,12 @@ BOARD_OWNER=$(project_get "$PROJECT" 'board.owner')
 [ -n "$BOARD_NUM" ] && [ -n "$BOARD_OWNER" ] || die "harbourmaster: '$PROJECT' has no board in the registry. Add:
   \"board\": { \"number\": <n>, \"owner\": \"<github user or org>\" }"
 
-LOCK_KEY="harbourmaster-$PROJECT"
-acquire_lock "$LOCK_KEY"
+acquire_lock "harbourmaster-$PROJECT"
 export QUARTERDECK_RUN_ID="$(tr '/' '_' <<<"$REPO")-board-$(date +%s)"
 working_on "board #$BOARD_NUM"
 say "quarterdeck: harbourmaster reading $REPO project #$BOARD_NUM"
 
 SNAP=$(mktemp); trap 'drop_base_worktree; rm -f "$SNAP"; release_lock' EXIT
-# Read the base branch, never whatever branch the owner's checkout happens to have open (issue 247; fails open to the
-# local base branch, and to the live checkout as a last resort, since a flaky fetch must not block routine work).
-READ_DIR="$WORKDIR"
-if bw=$(base_worktree "$WORKDIR" "$(project_get "$PROJECT" default_branch main)" "$LOCK_KEY"); then READ_DIR="$bw"; fi
 NOTES_DOC="$QUARTERDECK_HOME/workspace/${PROJECT}-board-$(date +%Y-%m-%d).md"
 python3 "$QUARTERDECK_DIR/bin/board.py" snapshot "$BOARD_OWNER" "$BOARD_NUM" "$REPO" > "$SNAP" 2>>"$LOG_FILE" \
   || die "could not read the board (see $LOG_FILE)"
@@ -166,6 +161,7 @@ RESULT: BOARD <moves> move(s), <notes> note(s)
   or
 RESULT: CLEAN"
 
+  base_worktree "harbourmaster-$PROJECT"
   result=$(claude_run "$READ_DIR" "$prompt"); rc=$?
   if [ $rc = 2 ]; then
     say "quarterdeck: usage limit reached — applying the facts only"

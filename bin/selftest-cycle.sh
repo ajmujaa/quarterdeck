@@ -29,6 +29,7 @@ source "$QUARTERDECK_DIR/bin/lib.sh"
 duty=$(basename "$0" .sh); C="$QUARTERDECK_DIR/stubcfg"; mkdir -p "$C"
 n=$(( $(cat "$C/$duty.n" 2>/dev/null || echo 0) + 1 )); echo "$n" > "$C/$duty.n"
 echo "start $duty $* dry=${QUARTERDECK_DRY_RUN:-} model=${QUARTERDECK_MODEL_OVERRIDE:-}" >> "$QUARTERDECK_DIR/stub-calls"
+echo "$duty ${QUARTERDECK_BASE_COMMIT:-none}" >> "$QUARTERDECK_DIR/base-seen"; [ -x "$C/$duty.do" ] && "$C/$duty.do"
 [ -f "$C/$duty.sleep" ] && sleep "$(cat "$C/$duty.sleep")"
 line=$(sed -n "${n}p" "$C/$duty" 2>/dev/null); [ -n "$line" ] || line=$(tail -n 1 "$C/$duty" 2>/dev/null); [ -n "$line" ] || line="OK|fine|"
 IFS='|' read -r verdict detail url nfind <<<"$line"
@@ -209,6 +210,16 @@ fresh; touch "$T/.x"; mkdir -p "$T/state/cycle-tp-7.lock"; sleep 30 & SLP=$!; ec
 cyc tp --issue 7 --apply; kill "$SLP" 2>/dev/null; wait "$SLP" 2>/dev/null
 ck "two cycles on the same issue cannot run at once" '[ "$RC" != 0 ] && grep -q "already running" <<<"$OUT" && [ ! -s "$T/stub-calls" ]'
 rm -rf "$T/state/cycle-tp-7.lock"
+
+# ---- one commit for the plan and the build ----------------------------------------------------------------------------------------------
+fresh; rm -f "$T/base-seen"; PIN=$(git -C "$T/origin.git" rev-parse main)
+git clone -q "$T/origin.git" "$T/other"; printf '#!/bin/bash\ncd "%s" && git commit -q --allow-empty -m moved && git push -q origin HEAD:main\n' "$T/other" > "$T/stubcfg/panel.do"; chmod +x "$T/stubcfg/panel.do"
+cfg shipwright "ERROR|the model died|" "PR|#7 → pull/1|https://github.com/x/tp/pull/1"
+cyc tp --issue 7 --apply; cyc --resume "$ID"; rm -f "$T/stubcfg/panel.do"
+ck "the default branch moves while the panel argues: the purser, the panel, the shipwright and a resumed shipwright all get the commit the cycle started from" \
+   '[ "$(git -C "$T/origin.git" rev-parse main)" != "$PIN" ] && [ "$(grep -cE "^(purser|panel|shipwright) $PIN$" "$T/base-seen")" = 4 ] && ! grep -E "^(purser|panel|shipwright) " "$T/base-seen" | grep -qv "$PIN"'
+ck "  and the cycle record keeps it" '[ "$(jq -r .base_commit "$REC")" = "$PIN" ]'
+git -C "$T/origin.git" update-ref refs/heads/main "$PIN"
 
 # ---- part 2: the REAL shipwright and assayer, a stand-in model, a real git repository ---------------------------------------------
 # The assayer works from the acceptance checks in a worktree of the BASE branch. Whatever the shipwright wrote must not reach it.

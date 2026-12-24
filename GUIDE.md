@@ -161,12 +161,12 @@ A run starts cold, reads only what its job needs, and ends with a one-line verdi
 | --- | --- |
 | surveyor | Reads a pull request at its own head, in a throwaway worktree, whatever branch your checkout is on, and posts findings as review comments. Run on its own it sweeps the open ones (see Reviewing every pull request, below). |
 | marshal | Reads a pull request for security. |
-| joiner | Reviews the interface: accessibility, states, responsive behaviour. Reads your checkout live, on whatever branch it has open, and logs which branch that is. |
+| joiner | Reviews the interface: accessibility, states, responsive behaviour. |
 | inspector | Checks that a pull request does what it claims. |
-| foreman | Turns a findings document into well-formed, deduplicated GitHub issues. Reads a throwaway worktree of `origin/<default>`, not whatever branch your checkout is on. |
-| purser | Turns a backlog issue into something a stranger could start cold. Reads a throwaway worktree of `origin/<default>`, not whatever branch your checkout is on. |
-| harbourmaster | Keeps the project board honest about what is actually happening. Its judgement pass reads a throwaway worktree of `origin/<default>`, not whatever branch your checkout is on. |
-| planner | Turns the open backlog into a sprint plan you read. It moves nothing until you approve. Reads a throwaway worktree of `origin/<default>`, not whatever branch your checkout is on. |
+| foreman | Turns a findings document into well-formed, deduplicated GitHub issues. |
+| purser | Turns a backlog issue into something a stranger could start cold. |
+| harbourmaster | Keeps the project board honest about what is actually happening. |
+| planner | Turns the open backlog into a sprint plan you read. It moves nothing until you approve. |
 | shipwright | Takes one issue to a branch and a pull request, in a throwaway worktree. |
 | trials | Writes the test that reproduces a bug and proves it fails first. |
 | caulker | Fixes exactly the problem that was found. |
@@ -179,7 +179,9 @@ A run starts cold, reads only what its job needs, and ends with a one-line verdi
 | infra | Reads Terraform, CDK, CloudFormation, SAM, serverless, Vercel and Supabase files and reports risk and how to undo a change. It runs nothing against a cloud and holds no credentials. |
 | brief and mockup | Turn an idea into a one-page design brief you approve, then one static page per screen. |
 | logkeeper | Keeps the log of decisions: a record from a decision panel's ruling (`--panel`), or from your own notes (`--text FILE`). `--suggest` reads the code and lists the decisions it implies; `--pick N --why "..."` records one with your reason. |
-| panel | Puts several crew members on one question and makes them disagree before a chair rules. The dev panel (`--panel dev`) reads a throwaway worktree of `origin/<default>`, not whatever branch your checkout is on; every other panel, and `--target`, keeps reading your checkout live and logs which branch that is. |
+| panel | Puts several crew members on one question and makes them disagree before a chair rules. |
+
+The purser, the dev panel, the planner, the foreman and the harbourmaster read your default branch as `origin` has it, in a throwaway worktree: the code a build starts from. With no network they use the last copy on this computer. The other panels and the joiner look at your checkout as it is, and print which branch that is.
 
 Beyond the single duties:
 

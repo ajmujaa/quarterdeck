@@ -380,6 +380,14 @@ say "  $ID · $([ "$APPLY" = 1 ] && echo apply || echo 'report only') · ceiling
 
 # ---- 1. the purser -------------------------------------------------------------------------------------------------
 if [ -n "$TICKET" ]; then SUBJ=(--ticket "$TICKET"); else SUBJ=(--issue "$ISSUE"); fi
+# One commit for the whole cycle, picked once and kept in the record: the plan is written against it and the build starts from it, even when the
+# default branch moves in between or the cycle is resumed later.
+if [ -z "$(jq -r '.base_commit // empty' "$REC")" ]; then
+  c=$(base_commit "$WORKDIR" "$(project_get "$PROJECT" default_branch main)" "$ID") || finish failed "there is no $(project_get "$PROJECT" default_branch main) branch in $WORKDIR to plan against" 1
+  rec_set --arg c "$c" '.base_commit = $c'
+fi
+export QUARTERDECK_BASE_COMMIT="$(jq -r .base_commit "$REC")"
+
 simple_stage purser "Purser" purser "${SUBJ[@]}" $([ "$APPLY" = 1 ] && echo --apply)
 [ "$LST" = failed ] && finish failed "the purser failed: $LD. Resume with: qtdeck cycle --resume $ID" 1
 [ "$LV" = NEEDS_HUMAN ] && finish needs-human "the purser could not write requirements: $LD" 0
@@ -456,20 +464,6 @@ if [ "$APPLY" != 1 ]; then
   would human "Human review" human "the cycle stops; a person reads the pull request and merges it"
   finish report-only "report only: the purser and the dev panel ran (they write nothing outside Quarterdeck's own folders). Each later stage is listed with what it would do. Add --apply to run them." 0
 fi
-
-# ---- pin the commit the plan was written against, so the build reads the exact same one (issue 247) ---------------------------------
-# The panel's own base_worktree call already fetched and read origin/<base> (or the local base on a flaky fetch); this
-# is the one the shipwright must build from too, or the base could move between the plan and the build even though
-# both nominally read "the same branch". Pinned once per cycle: a resume never re-fetches, so the record's commit
-# field is this cycle's single source of truth from here on.
-if [ -z "$(jq -r '.commit // empty' "$REC")" ]; then
-  BASE_BRANCH=$(project_get "$PROJECT" default_branch main)
-  bw=$(base_worktree "$WORKDIR" "$BASE_BRANCH" "cycle-$PROJECT-$KEY") || finish failed "could not read $BASE_BRANCH to pin the commit to build from" 1
-  commit=$(safe_git -C "$bw" rev-parse HEAD) || finish failed "could not read the commit of the worktree just made of $BASE_BRANCH" 1
-  drop_base_worktree
-  rec_set --arg c "$commit" '.commit = $c'
-fi
-export QUARTERDECK_BASE_COMMIT="$(jq -r .commit "$REC")"
 
 # ---- 3. the shipwright, on a local ticket: a local branch, then stop for a person -----------------------------------------------------
 if [ -n "$TICKET" ]; then

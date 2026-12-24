@@ -133,12 +133,6 @@ if [ "$MODE" = findings ] && [ -n "$TARGET" ] && [ -z "$SEATS_GIVEN$RESUME" ] &&
     set -- $SEATS
   fi
 fi
-# --target points at files the person chose in their own checkout, so a findings panel keeps reading it live rather
-# than the base branch (issue 247) — and says which branch that is, since it is no longer the only mode in this duty
-# that could mean something else.
-[ "$MODE" = findings ] && [ -n "$TARGET" ] && \
-  log "panel --target $TARGET: reading the live checkout, branch $(safe_git -C "$WORKDIR" rev-parse --abbrev-ref HEAD 2>/dev/null || echo '?')"
-
 crew_exists dockmaster || die "panel: crew/dockmaster.md is missing — nobody can rule"
 
 # Keyed by the issue when planning one (two fixes on the same project, on
@@ -147,13 +141,12 @@ crew_exists dockmaster || die "panel: crew/dockmaster.md is missing — nobody c
 # someone's dev panel do not block each other either. A dev panel's plan file
 # is named after $ISSUE, so this also happens to be exactly the scope in which
 # two writers really would collide.
-LOCK_KEY="panel-$PROJECT-${ISSUE:-$([ -n "$TICKET" ] && echo "ticket$TICKET" || echo "$PANEL")}"
-acquire_lock "$LOCK_KEY"
+acquire_lock "panel-$PROJECT-${ISSUE:-$([ -n "$TICKET" ] && echo "ticket$TICKET" || echo "$PANEL")}"
 STAMP="$(date +%Y-%m-%d)"
 PANEL_ID="${RESUME:-${PROJECT}-${PANEL}-$(date +%s)}"
 TX="$QUARTERDECK_HOME/state/panels/$PANEL_ID.json"
 mkdir -p "$QUARTERDECK_HOME/state/panels"
-TMP="$(mktemp -d)"; trap 'drop_base_worktree; rm -rf "$TMP"; release_lock' EXIT
+TMP="$(mktemp -d)"; trap 'trap "" TERM INT; drop_base_worktree; rm -rf "$TMP"; release_lock' EXIT      # a second stop must not cut the clean-up short
 
 # ---- what the panel is looking at -------------------------------------------
 # The harness gathers the target itself rather than trusting each seat to fetch
@@ -227,15 +220,8 @@ ${issues:-(none)}"
     ;;
 esac
 
-# A dev panel (--panel dev) argues an issue's or ticket's implementation, and must read the base branch, never
-# whatever branch the owner's checkout happens to have open (issue 247). Every other mode (findings, backlog, spec,
-# decision) keeps reading the live checkout: --target and a decision's --from point at files the person chose, and
-# printing which branch that is is their job, not this one's. Fails open to the local base branch, and to the live
-# checkout as a last resort, since a flaky fetch must not block routine work.
-PWORKDIR="$WORKDIR"
-if [ "$MODE" = plan ]; then
-  if bw=$(base_worktree "$WORKDIR" "$(project_get "$PROJECT" default_branch main)" "$LOCK_KEY"); then PWORKDIR="$bw"; fi
-fi
+# A plan is argued over the code a build starts from. Every other panel looks at what is in front of its owner: the live checkout, and it says so.
+if [ "$MODE" = plan ]; then base_worktree "panel-$PROJECT-${ISSUE:-ticket$TICKET}"; else READ_DIR="$WORKDIR"; say_checkout; fi
 
 tx() { local t; t="$(mktemp)"; jq "$@" "$TX" > "$t" && mv "$t" "$TX"; }
 # A seat's model: QUARTERDECK_MODEL_SEAT_<NAME> (Settings, per seat; NAVAL_ARCHITECT for naval-architect) wins over the crew file's `model:`.
@@ -349,7 +335,7 @@ most $PER_SEAT items, fewer if that is the honest number.
 End your reply with exactly these two lines and nothing after them:
 ITEMS_JSON: <one-line JSON array of $ITEM_SHAPE>
 RESULT: ITEMS <count>"
-    out="$(claude_run "$PWORKDIR" "$p")"; rc=$?
+    out="$(claude_run "$READ_DIR" "$p")"; rc=$?
     printf '%s' "$out" > "$TMP/r1.$seat.txt"; echo "$rc" > "$TMP/r1.$seat.rc"
   ) &
 done
@@ -465,7 +451,7 @@ this to resolve conflicts, not to count votes.
 End your reply with exactly these two lines and nothing after them:
 STANCES_JSON: <one-line JSON array of {\"id\":\"the item id\",\"stance\":\"agree|dispute|extend\",\"note\":\"one or two sentences, with a file where you have one\"}>
 RESULT: STANCES <count>"
-      out="$(claude_run "$PWORKDIR" "$p")"; rc=$?
+      out="$(claude_run "$READ_DIR" "$p")"; rc=$?
       printf '%s' "$out" > "$TMP/r2.$seat.txt"; echo "$rc" > "$TMP/r2.$seat.rc"
     ) &
   done
@@ -574,7 +560,7 @@ esac
 
 export QUARTERDECK_RUN_ID="${PANEL_ID}-ruling"
 seat_env dockmaster
-result="$(claude_run "$PWORKDIR" "$ruling_prompt")"; rc=$?
+result="$(claude_run "$READ_DIR" "$ruling_prompt")"; rc=$?
 [ $rc = 2 ] && { tx '.status="stalled" | .verdict="usage limit before the ruling"'; say "quarterdeck: usage limit before the ruling — the argument is kept in $TX"; exit 0; }
 HEADLINE="$(grep -o 'HEADLINE: .*' <<<"$result" | tail -1 | sed 's/^HEADLINE: //' | cut -c1-80)"
 RULING="$(grep -o 'RULING_JSON: .*' <<<"$result" | tail -1 | sed 's/^RULING_JSON: //')"

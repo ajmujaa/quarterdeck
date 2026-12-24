@@ -1360,6 +1360,37 @@ worktree_at() { # worktree_at <source-repo> <path> <ref>
   # node_modules link the checkout itself carries (round 5: one committed pointing at ~/Documents made it readable to every check).
   worktree_nm_borrow "$src" "$wt"
 }
+# base_commit <source-repo> <base-branch> <key> — the commit a plan is written against and a build starts from: the one a cycle pinned
+# (QUARTERDECK_BASE_COMMIT), else the default branch as origin has it now, else the last copy of it here, else the local branch. Fetched into a
+# ref of its own, never FETCH_HEAD, which every other duty fetching in this checkout empties (decision record 0005). <key> is the caller's own.
+base_commit() {
+  local ref="refs/quarterdeck/base-$3" r sha=""
+  [ -z "${QUARTERDECK_BASE_COMMIT:-}" ] || { safe_git -C "$1" rev-parse -q --verify "$QUARTERDECK_BASE_COMMIT^{commit}"; return; }
+  safe_git -C "$1" update-ref -d "$ref" >/dev/null 2>&1 || true
+  guard 120 "${SAFE_GIT[@]}" -C "$1" fetch -q --no-tags --no-write-fetch-head origin "+refs/heads/$2:$ref" 2>>"${LOG_FILE:-/dev/null}" \
+    || log "could not fetch $2 from origin; using the copy of it in this checkout"
+  for r in "$ref" "refs/remotes/origin/$2" "refs/heads/$2"; do sha=$(safe_git -C "$1" rev-parse -q --verify "$r^{commit}" 2>/dev/null) && break; done
+  safe_git -C "$1" update-ref -d "$ref" >/dev/null 2>&1 || true
+  [ -n "$sha" ] && printf '%s\n' "$sha"
+}
+# base_worktree <key> — for a duty that plans: sets READ_DIR to a throwaway worktree of base_commit, so it reads the code a build would start from
+# and not whatever branch the owner has open. Call it plainly, not in $( ): the EXIT trap (drop_base_worktree) must know what it made. When there
+# is no default branch to read, READ_DIR is the checkout itself, and the run says so; under a cycle's pinned commit that is a refusal instead.
+READ_DIR="" BASE_WT=""
+base_worktree() {
+  local sha base; base=$(project_get "$PROJECT" default_branch main)
+  READ_DIR="$WORKDIR"; BASE_WT="$QUARTERDECK_HOME/workspace/wt-base-$1"
+  if sha=$(base_commit "$WORKDIR" "$base" "$1") && worktree_at "$WORKDIR" "$BASE_WT" "$sha"; then READ_DIR="$BASE_WT"; return 0; fi
+  drop_base_worktree
+  [ -z "${QUARTERDECK_BASE_COMMIT:-}" ] || die "could not check out the commit this cycle is built on ($QUARTERDECK_BASE_COMMIT)"
+  say "  could not read $base"; say_checkout
+}
+drop_base_worktree() {
+  [ "${BASH_SUBSHELL:-0}" = 0 ] && [ -n "$BASE_WT" ] || return 0
+  safe_git -C "$WORKDIR" worktree remove --force "$BASE_WT" >/dev/null 2>&1 || true
+  rm -f "$BASE_WT.gitpin" "$BASE_WT.nmlink" "$BASE_WT.ignored-before"; BASE_WT=""
+}
+say_checkout() { say "  reading your checkout as it is, on branch $(safe_git -C "$WORKDIR" symbolic-ref -q --short HEAD 2>/dev/null || echo "(none)")"; }
 worktree_nm_borrow() { # worktree_nm_borrow <source-repo> <worktree> — links and records the source checkout's node_modules (see worktree_at)
   local src=$1 wt=$2 p; p=$(cd "$wt" && pwd -P) || return 1; rm -f "$p.nmlink"
   src=$(cd "$src" 2>/dev/null && pwd -P) || return 0      # the real path: a seatbelt rule matches the resolved path, never /var for /private/var
@@ -1396,35 +1427,6 @@ for n in os.listdir(nm):
     else:
         one(e, os.path.join(out, n))
 PY
-}
-# base_worktree <source-repo> <base-branch> <key> -> worktree path on stdout. A plan or advisory duty (purser, panel's
-# dev mode, planner, foreman, harbourmaster) must read the base branch, never whatever the owner's checkout happens to
-# have open (issue 247, the same fault #246/ADR 0005 fixed for the surveyor) — but unlike the surveyor these duties
-# FAIL OPEN: a flaky fetch falls back to the local base branch rather than refusing to run, because nothing here gates
-# a merge. Fetched into a ref of its own, never FETCH_HEAD: several of these duties can fetch in the same checkout at
-# the same moment, and each fetch empties that file (ADR 0005 again). <key> is the caller's own lock key, so two
-# concurrent callers never collide on worktree path or ref.
-BASE_WT="" BASE_WT_SRC="" BASE_WT_REF=""
-base_worktree() {
-  local src=$1 base=$2 key=$3 wt ref
-  wt="$QUARTERDECK_HOME/workspace/wt-base-${key}"
-  ref="refs/quarterdeck/${wt##*/}"
-  if guard 180 "${SAFE_GIT[@]}" -C "$src" fetch -q --no-tags --no-write-fetch-head origin "+refs/heads/$base:$ref" 2>>"${LOG_FILE:-/dev/null}" \
-     && worktree_at "$src" "$wt" "$ref"; then
-    BASE_WT="$wt"; BASE_WT_SRC="$src"; BASE_WT_REF="$ref"; printf '%s' "$wt"; return 0
-  fi
-  safe_git -C "$src" update-ref -d "$ref" >/dev/null 2>&1 || true
-  if worktree_at "$src" "$wt" "$base"; then
-    BASE_WT="$wt"; BASE_WT_SRC="$src"; BASE_WT_REF=""; printf '%s' "$wt"; return 0
-  fi
-  BASE_WT=""; BASE_WT_SRC=""; BASE_WT_REF=""
-  return 1
-}
-drop_base_worktree() { # cleans up whatever base_worktree last made, if anything; a no-op otherwise, so a trap can call it unconditionally
-  [ -n "$BASE_WT" ] || return 0
-  safe_git -C "$BASE_WT_SRC" worktree remove --force "$BASE_WT" >/dev/null 2>&1 || true
-  [ -z "$BASE_WT_REF" ] || safe_git -C "$BASE_WT_SRC" update-ref -d "$BASE_WT_REF" >/dev/null 2>&1 || true
-  BASE_WT=""; BASE_WT_SRC=""; BASE_WT_REF=""
 }
 _qd_nm_borrowed() { # _qd_nm_borrowed <physical-worktree> — the node_modules target worktree_at linked, if the link is still exactly that; else nothing
   local rec t; rec=$(cat "$1.nmlink" 2>/dev/null) || return 0

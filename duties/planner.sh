@@ -77,14 +77,9 @@ if [ -n "$REQUEST$FILE_DRAFT" ]; then
   APPLY=$APPLY_ARG
   TK="$QUARTERDECK_DIR/bin/tickets.py"
   [ -f "$TK" ] || die "planner: bin/tickets.py is missing"
-  LOCK_KEY="planner-$PROJECT-tickets"
-  acquire_lock "$LOCK_KEY"
+  acquire_lock "planner-$PROJECT-tickets"
   export QUARTERDECK_RUN_ID="$(tr '/' '_' <<<"${REPO:-$PROJECT}")-planner-tickets-$(date +%s)"
-  TMP=$(mktemp -d); trap 'drop_base_worktree; rm -rf "$TMP"; rm -rf "$QUARTERDECK_LOCK"' EXIT
-  # Read the base branch, never whatever branch the owner's checkout happens to have open (issue 247; fails open to
-  # the local base branch, and to the live checkout as a last resort, since a flaky fetch must not block routine work).
-  READ_DIR="$WORKDIR"
-  if bw=$(base_worktree "$WORKDIR" "$(project_get "$PROJECT" default_branch main)" "$LOCK_KEY"); then READ_DIR="$bw"; fi
+  TMP=$(mktemp -d); trap 'drop_base_worktree; rm -rf "$TMP"; release_lock' EXIT
   TO_GITHUB=0; [ -n "$REPO" ] && [ "$LOCAL" != 1 ] && TO_GITHUB=1
 
   _remember() { # called by file_issues for each issue made: <index> <url> <title>
@@ -208,6 +203,7 @@ RESULT: DRAFTED <n> tickets
   or, instead of both lines, the single line
 RESULT: NOTHING_TO_DRAFT"
 
+  base_worktree "planner-$PROJECT-tickets"
   result=$(claude_run "$READ_DIR" "$prompt" "Read,Grep,Glob"); rc=$?
   case $rc in
     0) : ;;
@@ -250,17 +246,12 @@ BOARD_OWNER=$(project_get "$PROJECT" 'board.owner')
 [ -n "$BOARD_NUM" ] && [ -n "$BOARD_OWNER" ] || die "planner: '$PROJECT' has no board in the registry. Add:
   \"board\": { \"number\": <n>, \"owner\": \"<github user or org>\" }"
 
-LOCK_KEY="planner-$PROJECT"
-acquire_lock "$LOCK_KEY"
+acquire_lock "planner-$PROJECT"
 export QUARTERDECK_RUN_ID="$(tr '/' '_' <<<"$REPO")-planner-$(date +%s)"
 working_on "sprint plan for board #$BOARD_NUM"
 say "quarterdeck: planner reading $REPO project #$BOARD_NUM"
 
-TMP=$(mktemp -d); trap 'drop_base_worktree; rm -rf "$TMP"; rm -rf "$QUARTERDECK_LOCK"' EXIT
-# Read the base branch, never whatever branch the owner's checkout happens to have open (issue 247; fails open to the
-# local base branch, and to the live checkout as a last resort, since a flaky fetch must not block routine work).
-READ_DIR="$WORKDIR"
-if bw=$(base_worktree "$WORKDIR" "$(project_get "$PROJECT" default_branch main)" "$LOCK_KEY"); then READ_DIR="$bw"; fi
+TMP=$(mktemp -d); trap 'drop_base_worktree; rm -rf "$TMP"; release_lock' EXIT
 python3 "$QUARTERDECK_DIR/bin/board.py" snapshot "$BOARD_OWNER" "$BOARD_NUM" "$REPO" > "$TMP/snap.json" 2>>"$LOG_FILE" \
   || die "planner: could not read the board (see $LOG_FILE)"
 jq -e '.items' "$TMP/snap.json" >/dev/null 2>&1 || die "planner: the board snapshot did not parse"
@@ -323,6 +314,7 @@ RESULT: PLANNED <n> items
   or, instead of both lines, the single line
 RESULT: NOTHING_TO_PLAN"
 
+base_worktree "planner-$PROJECT"
 result=$(claude_run "$READ_DIR" "$prompt" "Read,Grep,Glob"); rc=$?
 case $rc in
   0) : ;;

@@ -161,7 +161,7 @@ ck "  the draft is printed: titles, bodies and acceptance checks" 'grep -q "Add 
 ck "  report only calls no gh write (it may read the tracker's titles)" '! grep -qE "^gh (issue (create|edit|comment)|pr |api)" "$T/gh-calls" && no_gh_writes'
 ck "  the run is recorded as DRAFTED" '[ "$(last_verdict)" = DRAFTED ]'
 ck "the model call has Read, Grep and Glob and nothing else: no gh, no Edit, no Write, no shell" '[ "$(jq -r .tools "$T/claude-calls" | head -1)" = "Read,Grep,Glob" ] && jq -r .allow "$T/claude-calls" | grep -qE "^Read\(" && ! jq -r .allow "$T/claude-calls" | grep -qE "Edit|Write|Bash|gh|Web"'
-ck "  it works in the project folder and the fake provider (not the claude binary) answered" '[ "$(jq -r .workdir "$T/claude-calls" | head -1)" = "$T/work" ] && [ ! -e "$T/claude-was-run" ]'
+ck "  it works in a throwaway copy of the default branch and the fake provider (not the claude binary) answered" '[ "$(jq -r .workdir "$T/claude-calls" | head -1)" = "$T/workspace/wt-base-planner-tp-tickets" ] && [ ! -e "$T/claude-was-run" ]'
 pyck "$PYHEAD"'
 import subprocess
 rec = [json.loads(l) for l in open(T + "/claude-calls") if l.strip()]

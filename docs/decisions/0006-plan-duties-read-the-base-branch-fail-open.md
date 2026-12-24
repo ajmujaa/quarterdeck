@@ -1,27 +1,28 @@
-# 0006. Plan and advisory duties read the base branch, and fail open when they cannot
+# 0006. Planning reads the default branch, and one cycle keeps one commit
 
 Status: accepted
 Date: 2026-12-24
-Paths: bin/lib.sh, duties/purser.sh, duties/panel.sh, duties/planner.sh, duties/foreman.sh, duties/harbourmaster.sh, duties/joiner.sh, duties/shipwright.sh, bin/cycle
-Keywords: purser, panel, planner, foreman, harbourmaster, base branch, worktree, FETCH_HEAD, fail open, cycle, pinned commit
+Paths: bin/lib.sh, bin/cycle, duties/purser.sh, duties/panel.sh, duties/planner.sh, duties/foreman.sh, duties/harbourmaster.sh, duties/joiner.sh, duties/shipwright.sh
+Keywords: purser, panel, planner, foreman, harbourmaster, base branch, worktree, fail open, cycle, pinned commit
 
 ## What was chosen
 
-The purser, the dev panel, the planner, the foreman and the harbourmaster used to read the owner's live checkout, on whatever branch was open — so a plan or a set of requirements could be written against code the build never sees, since the shipwright already builds from `origin/<default>`. They now read a throwaway worktree of the base branch, made by one shared helper (`base_worktree` in `bin/lib.sh`), the same shape as the surveyor's own fix for the same fault (ADR 0005): a dedicated `refs/quarterdeck/...` ref, never `FETCH_HEAD`, removed afterwards.
+The purser, the dev panel, the planner, the foreman and the harbourmaster read the owner's live checkout, on whatever branch was open, while the shipwright built from `origin/<default>`. A plan could describe code the build never saw. They now read a throwaway worktree of the commit a build would start from.
 
-- **Fail open, not fail closed.** ADR 0005 made the surveyor refuse to review rather than fall back to the wrong code, because a review gates nothing if it is wrong quietly. These five duties gate nothing either way — they are advisory, and the harness runs the project's own checks before anything merges — so a flaky fetch falls back to the local base branch instead of stopping the run. The surveyor's fail-closed choice stands for the surveyor; it is not extended here.
-- **`--target`, `--from` and `--path` keep the live checkout.** When a person points the dev panel, a decision panel or the joiner at specific files or a specific note, that is the subject, not a stand-in for "the code" — reading anything else would be surprising. Each of these says which branch it read.
-- **A cycle pins one commit for both its plan and its build.** `bin/cycle` calls `base_worktree` once, after the dev panel's ruling and before the shipwright runs, and records the commit on the cycle (`state/cycles/<id>.json`). The shipwright, given that commit, checks it out directly rather than re-resolving the base branch itself — so the remote moving mid-cycle cannot put the plan and the build on different commits.
+- **One place decides which commit that is:** `base_commit` in `bin/lib.sh`, which the shipwright uses too. It is the default branch as `origin` has it now, else the last copy of it in this checkout, else the local branch.
+- **A cycle picks the commit once, before the purser,** and keeps it in its record as `base_commit`. The plan and the build read it, also when the default branch moves in between or the cycle is resumed later. If that commit is gone, the stage stops.
+- **Outside a cycle it fails open.** With no network, planning goes on from the last copy. If there is no default branch to read at all, it reads the checkout and says so. A wrong plan is read by a person before anything is built. The surveyor stays strict (0005): its review is posted.
+- **What a person points at is read as it is.** `panel --target`, the other panels and the joiner keep the live checkout, and print which branch that is.
 
 ## Options rejected, and what each costs
 
-- **Fail closed, like the surveyor:** would turn a routine network hiccup into a stopped plan, backlog or board sync for no safety gained — nothing these duties do merges or publishes on its own.
-- **Let the shipwright re-fetch for a pinned cycle:** the ADR this issue follows found the opposite fault once already (#246) — two stages each resolving "the base branch" independently can still land on two different commits.
+- **Pin the commit after the panel:** the branch can move while the panel argues, and the build then starts from code the plan never saw.
+- **Return the worktree path on standard output:** the caller needs `$( )`, a subshell, so the clean-up on exit never learns what to remove. The first version did this and left a worktree behind on every run.
 
 ## What is hard to reverse
 
-- Nothing. Each is one helper and five call sites.
+- Nothing. Each duty calls one helper.
 
 ## What would make this wrong
 
-- A checkout whose `origin` is not the project's own repository: `base_worktree` would read someone else's base branch, quietly. The shipwright already needs the same `origin`, so this is an existing assumption, not a new one.
+- A cycle resumed long after it stopped builds on an old commit, and its pull request may conflict. Start a new cycle then.

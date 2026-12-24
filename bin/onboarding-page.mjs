@@ -14,11 +14,9 @@ function load() {
   return null;
 }
 const pw = load();
-// Chromium keeps files of its own under the home folder on Linux; its home is not the one the suite checks for strays
-const BH = path.join(process.env.T || "/tmp", "browser-home"), BROWSER_ENV = {...process.env, HOME: BH, XDG_CONFIG_HOME: BH, XDG_CACHE_HOME: BH};
 if (!pw) { console.log("skip no playwright here"); process.exit(3); }
 let browser;
-try { browser = await pw.chromium.launch({headless: true, env: BROWSER_ENV, ...(process.env.QD_CHROME ? {executablePath: process.env.QD_CHROME} : {})}); }
+try { browser = await pw.chromium.launch({headless: true, ...(process.env.QD_CHROME ? {executablePath: process.env.QD_CHROME} : {})}); }
 catch (e) { console.log("skip no browser: " + String(e.message).split("\n")[0]); process.exit(3); }
 if (process.argv[2] === "probe") { await browser.close(); process.exit(0); }
 

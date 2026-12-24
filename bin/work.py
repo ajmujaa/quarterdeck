@@ -131,6 +131,10 @@ def rows(project=None):
     """What needs you, then what is in progress. The 20 newest jobs are looked at: older ones are on `qtdeck cycle --status`."""
     away = dash().load_dismissed()                          # what you put away here or dismissed on the dashboard
     got = [row(r) for r in records(project)[:20] if (r.get("status") == "running" or f"cycle:{r['id']}" not in away) and not settled(r)]
+    return ordered(got)
+
+
+def ordered(got):
     return [x for x in got if x["group"] == "needs"] + [x for x in got if x["group"] == "progress"]
 
 
@@ -196,6 +200,35 @@ def list_text(got, width=80, spent=None, budget=None):
 
 
 KEYS = {"answer": "a answer", "stop": "s stop", "continue": "c continue", "diff": "d see the change", "hide": "x put away", "remove": "r throw away"}
+
+
+def page(jobs, projects, store, estimate, shown=lambda x: x):
+    """What the dashboard's Work page shows (GET /api/jobs), as plain data. `jobs`: rows(). `store(project)`: its tickets and drafts. `estimate(project)`: what a
+    job costs there. `shown`: the credential scan. A project is `on` when a job may be built there."""
+    out = {"jobs": jobs, "projects": [], "drafts": [], "next": []}
+    for name, e in projects.items():
+        duties = e.get("duties") or []
+        on = e.get("cycle") is True and "shipwright" in duties
+        out["projects"].append({"name": name, "on": on, "full": {"purser", "panel"} <= set(duties)})
+        if on:
+            s = store(name)
+            out["drafts"] += [{**shown(x), "project": name, "estimate": estimate(name)} for x in s["drafts"]]
+            out["next"] += [{"project": name, "id": t["id"], "title": shown(t["title"])} for t in s["tickets"] if t.get("source") == "local" and t.get("status") == "open"]
+    return out
+
+
+def begin(project, did, size=None, checks=None):
+    """Put a draft's tickets on the list and start a job for the first one. The draft goes only once the job has started, so nothing paid for is lost."""
+    import tickets
+    if checks is not None:
+        tickets.draft_set_acceptance(project, did, 0, checks)
+    want = tickets.draft_get(project, did)["tickets"]
+    t = tickets.local_add(project, want)[0]
+    if t["status"] == "open" and t["acceptance"] != want[0]["acceptance"]:          # already on the list from an earlier try: the checks shown last are the ones that count
+        tickets.update(project, t["id"], acceptance=want[0]["acceptance"])
+    got = dash().start_cycle(project, None, True, t["id"], size)
+    tickets.draft_remove(project, did)
+    return got
 
 
 def frame(got, w, h, sel, project=None, opened=None, top=0, note=""):
@@ -439,9 +472,7 @@ def start(project, words, screen):
         else:
             print(f"Nothing was started. The draft is kept. To put it on the list:\n  qtdeck ticket file {project} {dr['id']} --local --apply")
             return 0
-    made = tickets.local_add(project, dr["tickets"])
-    tickets.draft_remove(project, dr["id"])
-    got = d.start_cycle(project, None, True, made[0]["id"], size)
+    got = begin(project, dr["id"], size)
     if screen:
         live(project, got["id"])
     else:

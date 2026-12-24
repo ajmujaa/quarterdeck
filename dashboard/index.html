@@ -188,8 +188,8 @@ let S = null, lastOk = 0, returnFocus = null, curLog = null;
 let showQuiet = false, filter = "";
 let keptSel = localStorage.getItem("quarterdeck.project") || "";          // the project the owner chose; it is kept while they are on a page that has no project scope
 let sel = keptSel;                                                         // the project the current page shows: keptSel on a page with a scope (see syncSel), "" on Home, Settings and the rest
-let view = localStorage.getItem("quarterdeck.view") || "overview";
-if(view === "work") view = "projects";                                     // Work was renamed Projects: a remembered view of the old name opens the new place
+let view = localStorage.getItem("quarterdeck.view") || (EXT.groups ? "work" : "overview");
+if(view === "work" && !EXT.groups) view = "projects";                                     // Work was renamed Projects: a remembered view of the old name opens the new place
 // An add-on's place (EXT.places) sits in the rail beside the projects but is not one. Kept apart from `sel` so the forty
 // places that read a project name never see it. "" means a project, or all of them.
 let atPlace = localStorage.getItem("quarterdeck.place") || "";
@@ -666,6 +666,7 @@ const NAV_GROUPS = [
   {id:"library",     label:"Library",     ic:"book",        views:["documents","panels","notes","showcase"]},
   {id:"settings",    label:"Settings",    ic:"gear",        views:["settings"]},
 ];
+NAV_GROUPS.unshift(...(EXT.groups || []));                 // assets/work.js, served when QUARTERDECK_UI=simple
 const groupOf = v => NAV_GROUPS.find(g => g.views.includes(v)) || (v === "mission" ? NAV_GROUPS.find(g => g.id === "projects") : undefined);
 // The tab last used in a place. The Projects place was called Work: a tab remembered under that name is still honoured.
 const lastTab = g => { try{ for(const k of g.id === "projects" ? ["projects", "work"] : [g.id]){ const t = localStorage.getItem("quarterdeck.tab." + k); if(t && g.views.includes(t)) return t; } }catch(e){} return g.views[0]; };
@@ -920,7 +921,7 @@ function renderNav(){
       : "Every run writes without asking: it posts, pushes and opens pull requests by itself. Click for details.";
   }
   const tabs = atPlace ? (EXT.places.find(pl => pl.id === atPlace) || {tabs: []}).tabs
-    : [["overview","Home","house"],["inbox","Needs you","exclamation-triangle"],["projects","Projects","briefcase"],["crew","Agents","robot"]];
+    : [...(EXT.groups ? [["work","Work","inbox"]] : [["overview","Home","house"]]),["inbox","Needs you","exclamation-triangle"],["projects","Projects","briefcase"],["crew","Agents","robot"]];
   setHtml($("#mobile-bottom"), tabs.map(([id,label,ic]) => (() => { const on = view === id || (id === "projects" && groupOf(view) && groupOf(view).id === "projects" && view !== "inbox"); return `<button class="${on ? "on" : ""}" ${on ? 'aria-current="page"' : ""} ${act("go", id)} aria-label="${label}">${slIcon(ic)}${label}</button>`; })()).join("")
     + `<button ${act("toggleMobileMenu")} aria-label="More navigation">${slIcon("list")}More</button>`);
 }

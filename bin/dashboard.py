@@ -350,6 +350,9 @@ EXT = {"state": {}, "health": {}, "attention": [], "events": [], "post": {}, "st
        "words": [], "misheard": [], "commands": [], "describe": [], "rules": [], "schema": [], "shots": [], "vet": {}}
 
 
+_work.dash = lambda: sys.modules[__name__]            # `qtdeck work` imports this file; here it is already running
+
+
 class _Core:
     def __getattr__(self, name):
         try:
@@ -4646,6 +4649,41 @@ def ticket_file_api(b):
     return 200, {"started": True, "count": len(dr["tickets"]), "repo": repo}
 
 
+def jobs_view():
+    """GET /api/jobs: the Work page. The jobs are the same rows `qtdeck work` shows."""
+    import tickets as _tk
+    projects, locks = read_json(PROJECTS_FILE, {}), running_locks()
+    out = _work.page(_work.rows(), projects, _tk.load, cycle_estimate, _ticket_shown)
+    on = [p["name"] for p in out["projects"] if p["on"]]
+    return {**out, "drafting": [n for n in on if _ticket_running(n, "draft", locks)], "draft_errors": {n: e for n in on if (e := _ticket_error(n, "draft"))},
+            "spent": round(spent_today(), 2), "budget": daily_budget(), "request_limit": _tk.REQUEST_MAX}
+
+
+def ticket_start_api(b):
+    """The Work page's Start work: the checks as the owner left them, the tickets on the list, and a job for the first one. One click."""
+    no_demo("start work")
+    if b.get("confirm") is not True:
+        return 400, {"error": "confirm is required: this spends money and writes a local branch"}
+    project, checks, size = b.get("project"), b.get("checks"), b.get("size")
+    if size not in ("quick", "standard"):
+        return 400, {"error": "the size is quick or standard"}
+    if not isinstance(checks, list) or not all(isinstance(c, str) for c in checks):
+        return 400, {"error": "checks is a list of sentences"}
+    try:
+        ent = _ticket_entry(project)
+        if ent.get("cycle") is not True:                     # before anything is written down
+            return 400, {"error": f"'{project}' has not opted in to full cycles: switch it on with: qtdeck enable {project} cycle"}
+        if over_budget():
+            return 409, {"error": "today's budget is spent: the job would stop at once"}
+        got = _work.begin(project, b.get("draft"), size, [c for c in checks if c.strip()])
+    except ValueError as e:
+        return 409 if "already running" in str(e) else 400, {"error": str(e)}
+    except Exception as e:
+        return 500, {"error": _why(e)}
+    _ticket_log("start", project)
+    return 200, got
+
+
 def ticket_discard_api(b):
     import tickets as _tk
     no_demo("discard a draft")
@@ -6375,7 +6413,8 @@ class Handler(BaseHTTPRequestHandler):
                 html = (ROOT / "dashboard" / "index.html").read_text()
             except Exception:
                 return self._send(500, "dashboard/index.html is missing", "text/plain")
-            html = html.replace("__QUARTERDECK_EXT__", "".join(f'<script src="{u}"></script>\n' for u in EXT["scripts"]))
+            simple = env_flag("QUARTERDECK_UI") == "simple"                    # the Work page (assets/work.js), off unless asked for
+            html = html.replace("__QUARTERDECK_EXT__", "".join(f'<script src="{u}"></script>\n' for u in (["/assets/work.js"] if simple else []) + EXT["scripts"]))
             nonce = secrets.token_urlsafe(16)                                  # this response's scripts, and no one else's, may run
             return self._send(200, html.replace("__QUARTERDECK_NONCE__", nonce), "text/html; charset=utf-8", nonce=nonce)
 
@@ -6418,6 +6457,13 @@ class Handler(BaseHTTPRequestHandler):
                 w = DEMO["world"]; pr = (q.get("project") or [""])[0]
                 return self._demo_reply((200, {"project": pr, "opted_in": pr in w.cycle_projects(), **cycle_estimate_calc(
                     [r["cost"] for r in w.cycle_records().values() if r["project"] == pr and r["status"] == "awaiting-review"], 15.0, 25.0, w.spend(w.elapsed())["today"])}))
+            if u.path == "/api/jobs":               # invented records, the real shape
+                w = DEMO["world"]; away = w.state().get("dismissed_missions") or {}
+                recs = [r for r in sorted(w.cycle_records().values(), key=lambda r: r["started"], reverse=True) if f"cycle:{r['id']}" not in away]
+                est = lambda pr: cycle_estimate_calc([r["cost"] for r in recs if r["project"] == pr and r["status"] == "awaiting-review"], 15.0, 25.0, w.spend(w.elapsed())["today"])
+                got = _work.page(_work.ordered([_work.row(r) for r in recs]), {n: {"duties": p["duties"], "cycle": n in w.cycle_projects()} for n, p in demo.PROJECTS.items()},
+                                 lambda n: {"tickets": w.ticket_list(n), "drafts": w.ticket_drafts(n)}, est)
+                return self._demo_reply((200, {**got, "drafting": [], "draft_errors": {}, "spent": round(w.spend(w.elapsed())["today"], 2), "budget": 25.0, "request_limit": 2000}))
             if u.path == "/api/project-agents":     # the made-up projects have no folders: none, and nothing is read from disk
                 return self._demo_reply((200, {"project": (q.get("project") or [""])[0], "agents": [], "coverage": projagents.coverage([])}))
             if u.path == "/api/ready":              # invented inputs, the real checklist code
@@ -6511,6 +6557,11 @@ class Handler(BaseHTTPRequestHandler):
             code, body = project_agents_api((q.get("project") or [""])[0])
             return self._send(code, json.dumps(body))
 
+        if u.path == "/api/jobs":
+            try:
+                return self._send(200, json.dumps(jobs_view()))
+            except Exception as e:
+                return self._send(500, json.dumps({"error": _why(e)}))
         if u.path == "/api/tickets":
             try:
                 return self._send(200, json.dumps(tickets_view((q.get("project") or [""])[0])))
@@ -6790,7 +6841,7 @@ class Handler(BaseHTTPRequestHandler):
             code, body = attach_api(b)
             return self._send(code, json.dumps(body))
 
-        for path_, fn_ in (("/api/ticket/draft", ticket_draft_api), ("/api/ticket/file", ticket_file_api), ("/api/ticket/discard", ticket_discard_api), ("/api/repo", repo_api),
+        for path_, fn_ in (("/api/ticket/draft", ticket_draft_api), ("/api/ticket/file", ticket_file_api), ("/api/ticket/discard", ticket_discard_api), ("/api/ticket/start", ticket_start_api), ("/api/repo", repo_api),
                          ("/api/ready/prove", ready_prove_api), ("/api/ready/prove-stop", ready_prove_stop_api), ("/api/docs/draft", docs_draft_api), ("/api/docs/apply", docs_apply_api), ("/api/decisions/suggest", decisions_suggest_api), ("/api/decisions/pick", decisions_pick_api), ("/api/project/duties", project_duties_api), ("/api/project/verify", project_verify_api),
                          ("/api/project/guardrails", project_guardrails_api)):
             if u.path == path_:
@@ -6899,7 +6950,7 @@ class Handler(BaseHTTPRequestHandler):
 
         if u.path == "/api/cycle/start":
             try:
-                got = start_cycle(b.get("project"), b.get("issue"), b.get("confirm"), b.get("ticket"))
+                got = start_cycle(b.get("project"), b.get("issue"), b.get("confirm"), b.get("ticket"), b.get("size"))
             except ValueError as e:
                 return self._send(409 if "already running" in str(e) or "budget" in str(e) else 400, json.dumps({"error": str(e)}))
             except Exception as e:
@@ -6909,7 +6960,7 @@ class Handler(BaseHTTPRequestHandler):
         if u.path in ("/api/cycle/answer", "/api/cycle/stop", "/api/cycle/continue"):
             try:
                 got = (answer_cycle(b.get("id"), b.get("answer"), b.get("confirm")) if u.path.endswith("answer")
-                       else (stop_cycle if u.path.endswith("stop") else continue_cycle)(b.get("id"), b.get("confirm")))
+                       else stop_cycle(b.get("id"), b.get("confirm")) if u.path.endswith("stop") else continue_cycle(b.get("id"), b.get("confirm"), b.get("limit")))
             except ValueError as e:
                 return self._send(409 if re.search("budget|not waiting|not running|nothing to continue", str(e)) else 400, json.dumps({"error": str(e)}))
             except Exception as e:

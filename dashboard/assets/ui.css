@@ -1039,3 +1039,29 @@ body{min-height:100dvh}
 .flow-kid.run .flow-dot,.flow-root.run .flow-dot{background:var(--ok);animation:flowpulse 1.4s ease-in-out infinite}
 .flow-kid.run b{color:var(--ink)}
 @keyframes flowpulse{0%,100%{box-shadow:0 0 0 0 var(--ok-edge)}50%{box-shadow:0 0 0 6px transparent}}
+
+/* The Work page (assets/work.js, only with QUARTERDECK_UI=simple): one column, the request first, then what needs you */
+.wk{display:flex;flex-direction:column;gap:var(--s5);max-width:760px}
+.wk-ask .card-b,.wk-draft .card-b{padding-top:20px}
+.wk-row{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s3);margin:var(--s3) 0}
+.wk-row sl-select{width:220px;max-width:100%}
+.wk-spent{margin-left:auto}
+.wk-err{color:var(--bad);margin-top:var(--s2)}
+.wk-t{font:600 16px/1.35 var(--font-ui);color:var(--ink);overflow-wrap:anywhere}
+.wk-body{margin:6px 0 var(--s4);color:var(--ink-2);line-height:1.55;overflow-wrap:anywhere;white-space:pre-line}
+.wk-draft sl-select,.wk-more{margin-top:var(--s4)}
+.wk-draft .sub{margin:var(--s4) 0}
+.wk-more ol{margin:var(--s2) 0 0 20px;color:var(--ink-2)}
+.wk-more summary{cursor:pointer;color:var(--ink-2)}
+.wk-sec h2{font:600 15px/1.3 var(--font-ui);margin-bottom:var(--s3)}
+.wk-sec h2 .count{color:var(--dim);font-weight:500}
+.wk-job{padding:18px 20px 20px;border:1px solid var(--line);border-radius:var(--r);background:var(--card)}
+.wk-job+.wk-job{margin-top:var(--s3)}
+.wk-job.on{border-color:var(--accent-edge)}
+.wk-top{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s2) var(--s3);margin-bottom:var(--s3)}
+.wk-job .btns{margin-top:var(--s4)}
+.wk-num{max-width:220px}
+.wk-next{display:flex;align-items:center;justify-content:space-between;gap:var(--s3);padding:12px 0;border-top:1px solid var(--line)}
+.wk-next span{min-width:0;overflow-wrap:anywhere}
+.wk-next small{display:block;color:var(--dim)}
+.wk-calm{color:var(--dim)}

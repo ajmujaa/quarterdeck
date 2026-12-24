@@ -4786,6 +4786,16 @@ check("decisions: the survey counts only NNNN-slug.md files under docs/decisions
       and _rd9._decisions_item("p", _none9)["state"] == "todo" and _rd9._decisions_item("p", _none9)["action"] == "qtdeck run p logkeeper --suggest"
       and _rd9._decisions_item("p", {"docs": {"present": {"readme": []}, "missing": {}}})["state"] == "unknown" and _rd9._decisions_item("p", None)["state"] == "unknown")
 
+# a quick cycle needs only the shipwright, and the next step names a command that works for the duties that are on
+_ci = lambda duties, on=True: _rd9._cycle_item("p", {"cycle": on, "duties": duties})
+_na = lambda duties, src="local": _rd9.next_action("p", {"duties": duties}, [{"key": "verify", "state": "done"}, _ci(duties)], {"tickets": [{"id": 4, "status": "open", "source": src, "issue": 9}]})["command"]
+check("cycle item: done with the shipwright alone (quick) or with the purser and the panel; not when it is off or nothing can build",
+      [_ci(x)["state"] for x in (["shipwright"], ["shipwright", "purser", "panel"], [])] == ["done", "done", "todo"] and _ci(["shipwright"], None)["state"] == "todo"
+      and "quick" in _ci(["shipwright"])["detail"] and "quick" not in _ci(["shipwright", "purser", "panel"])["detail"] and "the shipwright is off" in _ci([])["detail"])
+check("  the next step asks for the quick size when the purser or the panel is off, and only then",
+      [_na(["shipwright"]), _na(["shipwright", "purser", "panel"]), _na(["shipwright", "purser"], "github")]
+      == ["qtdeck cycle p --ticket 4 --size quick", "qtdeck cycle p --ticket 4", "qtdeck cycle p --issue 9 --size quick"])
+
 # the decisions card: what the page is shown, and what the two buttons refuse
 _dcd = Path(tempfile.mkdtemp(prefix="qd-dc-"))
 _dc_sv = (d.STATE, d.PROJECTS_FILE, d._ready_start, d.running_locks)

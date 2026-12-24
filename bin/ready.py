@@ -324,15 +324,18 @@ def _agents_item(name, entry, record):
 
 def _cycle_item(name, entry):
     duties = entry.get("duties", [])
-    ok = entry.get("cycle") is True and "purser" in duties and "panel" in duties
+    ok = entry.get("cycle") is True and "shipwright" in duties
     if ok:
-        return {"key": "cycle", "label": "Cycles", "state": "done", "detail": "Allowed: a ticket can go through the purser, the dev panel and the shipwright in one go. A cycle spends model money.", "action": ""}
-    missing = [d for d in ("purser", "panel") if d not in duties]
+        if "purser" in duties and "panel" in duties:
+            detail = "Allowed: a ticket can go through the purser, the dev panel and the shipwright in one go. A cycle spends model money."
+        else:
+            detail = "Allowed at the quick size: the shipwright builds a ticket without a plan. Switch on the purser and the panel for the standard size. A cycle spends model money."
+        return {"key": "cycle", "label": "Cycles", "state": "done", "detail": detail, "action": ""}
     why = []
     if entry.get("cycle") is not True:
         why.append("it is not switched on")
-    if missing:
-        why.append("the " + " and ".join(missing) + " " + ("is" if len(missing) == 1 else "are") + " off")
+    if "shipwright" not in duties:
+        why.append("the shipwright is off")
     return {"key": "cycle", "label": "Cycles", "state": "todo", "detail": "Optional: a whole ticket in one go needs cycles (" + " and ".join(why) + "). A cycle spends model money, so it is on only when you say so.",
             "action": f"qtdeck enable {name} cycle"}
 
@@ -364,6 +367,7 @@ def next_action(name, entry, items, tk=None, path=None):
             cmd = f"qtdeck enable {name} cycle"
             return {"kind": "enable-cycle", "text": f"Allow cycles so ticket {t['id']} can be built: {cmd}", "command": cmd}
         cmd = f"qtdeck cycle {name} --ticket {t['id']}" if t.get("source") != "github" else f"qtdeck cycle {name} --issue {t.get('issue')}"
+        cmd += "" if {"purser", "panel"} <= set(entry.get("duties", [])) else " --size quick"        # the standard size needs both to plan a ticket
         return {"kind": "mission", "text": f"Start a mission from ticket {t['id']}: {cmd}", "command": cmd}
     cmd = f"qtdeck ticket new {name} \"<what you want built>\""
     word = "next" if (tk or {}).get("tickets") else "first"

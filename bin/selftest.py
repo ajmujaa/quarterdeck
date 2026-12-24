@@ -4886,6 +4886,25 @@ except _tix7.TicketError as _e7:
     _tix7_err2 = str(_e7)
 check("draft_set_acceptance: a check over 300 chars raises TicketError naming the 300-character limit", _tix7_err2 and "300" in _tix7_err2, _tix7_err2)
 
+# ---- qtdeck work: daily spend summary in list_text and frame note (ticket #9) ----
+import work as _wk9
+_wk9_job = {"group": "needs", "title": "Add a reset button", "says": "Needs you", "detail": "The surveyor has 1 finding.", "project": "app", "cost": 1.5, "id": "cyc-abc"}
+_wk9_lt = _wk9.list_text([_wk9_job], spent=3.5, budget=10.0)
+check("work: list_text with a daily budget appends '$X.XX of $Y.YY today' as the last non-blank line",
+      [l for l in _wk9_lt if l][-1] == "$3.50 of $10.00 today")
+_wk9_lt2 = _wk9.list_text([_wk9_job], spent=3.5, budget=None)
+check("work: list_text with no daily budget appends '$X.XX today' (no 'of' clause) as the last non-blank line",
+      [l for l in _wk9_lt2 if l][-1] == "$3.50 today")
+_wk9_lt3 = _wk9.list_text([], spent=0.75, budget=5.0)
+check("work: list_text on an empty job list still appends the spend line",
+      [l for l in _wk9_lt3 if l][-1] == "$0.75 of $5.00 today")
+_wk9_lt4 = _wk9.list_text([_wk9_job])
+check("work: list_text with no spend arguments omits the spend line",
+      not any("today" in l for l in _wk9_lt4))
+_wk9_fr = _wk9.frame([], 80, 10, 0, note="$1.50 of $6.00 today")
+check("work: frame passes note to the pinned bottom area; a spend summary passed as note does not scroll with the job list",
+      any("$1.50 of $6.00 today" in t for t, _ in _wk9_fr) and ("$1.50 of $6.00 today", "head") in _wk9_fr[-2:])
+
 print()
 if FAILS:
     print(f"  {len(FAILS)} check(s) failed")

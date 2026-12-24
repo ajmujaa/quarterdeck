@@ -542,6 +542,7 @@ rm -f "$T/gh-calls"
 cyc tp --ticket "$T7" --apply
 BR7=$(store ".tickets | map(select(.id == $T7)) | .[0].branch")
 ck "cycle --ticket --apply: purser, dev panel and shipwright ran in order, then it stops: awaiting-review (the reviewers are not on for this project)" '[ "$RC" = 0 ] && [ "$(jq -r .status "$REC")" = awaiting-review ] && [ "$(jq -r "[.stages[] | select(.state == \"done\") | .id] | join(\" \")" "$REC")" = "purser panel shipwright" ] && [ "$(stg human .state)" = waiting ]'
+ck "  code without a test is said out loud, and the builder was asked for one" '[ "$(jq -r .untested "$REC")" = true ] && grep -q "No test came with it" <<<"$OUT" && grep -q "Add or extend one test that fails without your change" "$T/claude-calls"'
 ck "  the record keeps ticket: n and issue: null, and no pull request" '[ "$(jq -r .ticket "$REC")" = "$T7" ] && [ "$(jq -r .issue "$REC")" = null ] && [ "$(jq -r .pr "$REC")" = null ] && [ "$(jq -r .apply "$REC")" = true ] && [ "$(jq -r .kind "$REC")" = cycle ] && [ "$(jq -r .project "$REC")" = tp ]'
 ck "  the shipwright stage is a BRANCH, and the verify result is in the record" '[ "$(stg shipwright .verdict)" = BRANCH ] && grep -q "verify exit 0" <<<"$(stg shipwright .detail)"'
 ck "  the local branch exists with one commit; origin has no new branch; gh was never called" '[ "$BR7" = "ticket/$T7-cycle-me-to-a-branch" ] && [ "$(git -C "$T/work" rev-list --count main..$BR7)" = 1 ] && [ "$(refs_now)" = "$refs_before" ] && nogh'

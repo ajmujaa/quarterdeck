@@ -580,8 +580,16 @@ if [ -n "$TICKET" ]; then
   skip_pr_stages
   FOUND="$QUARTERDECK_HOME/state/findings/$PROJECT-diff-${THEAD:0:12}-surveyor.json"
   [ "$(stage_state r1:surveyor)" != done ] || rec_set --slurpfile f "$FOUND" '.findings = $f[0].findings' || finish failed "could not read what the surveyor found ($FOUND)" 1
+  # code changed and no test with it: said out loud, because the owner is the next one to check (a change of documents only needs none)
+  UNTESTED=false
+  while IFS= read -r f; do
+    if is_test_path "$f" || [[ "$f" == *selftest* ]]; then UNTESTED=false; break; fi
+    case "$f" in *.md|*.txt|*.rst) ;; *) UNTESTED=true ;; esac
+  done < <(safe_git -C "$WORKDIR" -c core.quotepath=false diff --no-ext-diff --no-textconv --no-renames --diff-filter=d --name-only "$TBASE...$THEAD")
+  rec_set --argjson u "$UNTESTED" '.untested = $u'
   FN=$(jq '(.findings // []) | length' "$REC"); IV=$(stage_get r1:inspector .verdict)
   case "$(stage_state r1:surveyor):$FN" in done:0) RSAY="The surveyor found nothing wrong in it." ;; done:*) RSAY="The surveyor has $FN finding(s), listed below." ;; *) RSAY="The surveyor did not read it (it is off for this project)." ;; esac
+  [ "$UNTESTED" = false ] || RSAY="$RSAY No test came with it."
   case "$IV" in UNPROVEN*|BROKEN*) RSAY="$RSAY The inspector says $IV: $(stage_get r1:inspector .detail)" ;; esac
   stage_patch human "$(jq -nc '{title:"Human review", duty:"human", state:"waiting", verdict:"WAITING", detail:"a person reads the local branch and decides", url:"", cost:0, runs:[]}')"
   DISCARD_CMD=$(printf 'git -C %s branch -D %s' "$WORKDIR" "$TBRANCH")

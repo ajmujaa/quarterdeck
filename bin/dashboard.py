@@ -2114,7 +2114,7 @@ def cycle_mission(r, out):
     running = next((x for x in stages if x.get("state") == "running"), None)
     local_done = isinstance(r.get("ticket"), int) and not isinstance(r.get("ticket"), bool) and isinstance(r.get("branch"), str) and r.get("branch")
     body = {"running": f"The cycle is working on {running.get('title') if running else 'its next stage'}.",
-            "awaiting-review": (f"The crew built it on the local branch {r['branch']}, as one commit. Nothing was pushed and no pull request exists." if local_done else (r.get("final") or "")) + f" It cost {_money(cost)} in all.",
+            "awaiting-review": (f"The crew built it on the local branch {r['branch']}, as one commit. Nothing was pushed and no pull request exists.{' No test came with it.' if r.get('untested') is True else ''}" if local_done else (r.get("final") or "")) + f" It cost {_money(cost)} in all.",
             "nothing": r.get("final") or "There was nothing to build.",
             "report-only": r.get("final") or "A report-only cycle: nothing was written."}.get(status, r.get("final") or "No reason was recorded.")
     card = _work.card({**r, "status": status})

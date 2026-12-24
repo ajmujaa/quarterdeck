@@ -177,7 +177,7 @@ A run starts cold, reads only what its job needs, and ends with a one-line verdi
 | purser | Turns a backlog issue into something a stranger could start cold. |
 | harbourmaster | Keeps the project board honest about what is actually happening. |
 | planner | Turns the open backlog into a sprint plan you read. It moves nothing until you approve. |
-| shipwright | Takes one issue to a branch and a pull request, in a throwaway worktree. |
+| shipwright | Takes one issue to a branch and a pull request, in a throwaway worktree. It is asked to bring a test that fails without the change; when a local ticket is built without one, the result says "No test came with it". |
 | trials | Writes the test that reproduces a bug and proves it fails first. |
 | caulker | Fixes exactly the problem that was found. |
 | assayer | Writes tests, as a different agent from the one that built the change. |

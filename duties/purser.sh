@@ -60,6 +60,7 @@ done
 [[ "$ISSUE" =~ ^[0-9]+$ ]] || [ -n "$TICKET" ] || die "purser: which issue? --issue <number> (or --ticket <number> for a local ticket)"
 
 acquire_lock "purser-$PROJECT"
+trap 'drop_base_worktree; release_lock' EXIT
 if [ -n "$TICKET" ]; then
   # A local ticket: the text is in the data folder (bin/tickets.py), nothing is read from GitHub, and nothing is written to it.
   ticket_load "$PROJECT" "$TICKET"
@@ -142,7 +143,8 @@ RESULT: READY <n> requirement(s)
   or, instead of both lines, the single line
 RESULT: NEEDS_HUMAN <what must be decided or split first>"
 
-result=$(claude_run "$WORKDIR" "$prompt"); rc=$?
+base_worktree "purser-$PROJECT"
+result=$(claude_run "$READ_DIR" "$prompt"); rc=$?
 case $rc in
   0) : ;;
   2) say "quarterdeck: usage limit reached — nothing written"; exit 0 ;;

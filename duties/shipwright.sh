@@ -95,7 +95,6 @@ slug=$(tr '[:upper:]' '[:lower:]' <<<"$title" | sed -E 's/[^a-z0-9]+/-/g; s/^-+|
 BRANCH="fix/${ISSUE}-${slug}"
 [ -z "$TICKET" ] || BRANCH="ticket/${TICKET}-${slug:-ticket}"
 WT="$QUARTERDECK_HOME/workspace/wt-${PROJECT}-${KEY}"
-BASE_REF="origin/$BASE"
 
 cleanup_wt() { safe_git -C "$SOURCE_REPO_DIR" worktree remove --force "$WT" >/dev/null 2>&1 || true; }
 trap 'cleanup_wt; release_lock' EXIT
@@ -117,15 +116,11 @@ if [ -n "$TICKET" ] && safe_git -C "$SOURCE_REPO_DIR" rev-parse --verify -q "ref
   fi
 fi
 
-# Always branch from the freshest base, never from whatever the working copy
+# Always branch from the freshest base (or the commit this cycle's plan was written against), never from whatever the working copy
 # happens to be sitting on.
-guard 120 "${SAFE_GIT[@]}" -C "$SOURCE_REPO_DIR" fetch -q origin "$BASE" 2>>"$LOG_FILE" || log "fetch failed; using local $BASE"
+BASE_REF=$(base_commit "$SOURCE_REPO_DIR" "$BASE" "ship-$PROJECT-$KEY") || die "could not find $BASE to build from"
 cleanup_wt
-if ! safe_git -C "$SOURCE_REPO_DIR" worktree add -q --detach "$WT" "origin/$BASE" 2>>"$LOG_FILE"; then
-  BASE_REF="$BASE"
-  safe_git -C "$SOURCE_REPO_DIR" worktree add -q --detach "$WT" "$BASE" 2>>"$LOG_FILE" \
-    || die "could not create a worktree at $WT"
-fi
+safe_git -C "$SOURCE_REPO_DIR" worktree add -q --detach "$WT" "$BASE_REF" 2>>"$LOG_FILE" || die "could not create a worktree at $WT"
 worktree_pin "$WT" || die "could not pin the worktree's .git file"
 # -B, not -b: a previous dry run on this issue leaves the branch behind, and a
 # re-run should start again from base rather than refuse to run at all.

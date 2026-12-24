@@ -181,6 +181,8 @@ A run starts cold, reads only what its job needs, and ends with a one-line verdi
 | logkeeper | Keeps the log of decisions: a record from a decision panel's ruling (`--panel`), or from your own notes (`--text FILE`). `--suggest` reads the code and lists the decisions it implies; `--pick N --why "..."` records one with your reason. |
 | panel | Puts several crew members on one question and makes them disagree before a chair rules. |
 
+The purser, the dev panel, the planner, the foreman and the harbourmaster read your default branch as `origin` has it, in a throwaway worktree: the code a build starts from. With no network they use the last copy on this computer. The other panels and the joiner look at your checkout as it is, and print which branch that is.
+
 Beyond the single duties:
 
 - **One bounded cycle.** `bin/qtdeck cycle <project> --issue <n>` takes one issue through requirements, a plan, a build, tests written by a different agent, five reviewers side by side and a capped number of fixes, then stops for you to read the pull request and merge it. It is off unless the project opts in, report-only unless you pass `--apply`, resumable, and it stops before any stage that would cross your daily or per-run budget.

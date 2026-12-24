@@ -79,7 +79,7 @@ if [ -n "$REQUEST$FILE_DRAFT" ]; then
   [ -f "$TK" ] || die "planner: bin/tickets.py is missing"
   acquire_lock "planner-$PROJECT-tickets"
   export QUARTERDECK_RUN_ID="$(tr '/' '_' <<<"${REPO:-$PROJECT}")-planner-tickets-$(date +%s)"
-  TMP=$(mktemp -d); trap 'rm -rf "$TMP"; rm -rf "$QUARTERDECK_LOCK"' EXIT
+  TMP=$(mktemp -d); trap 'drop_base_worktree; rm -rf "$TMP"; release_lock' EXIT
   TO_GITHUB=0; [ -n "$REPO" ] && [ "$LOCAL" != 1 ] && TO_GITHUB=1
 
   _remember() { # called by file_issues for each issue made: <index> <url> <title>
@@ -203,7 +203,8 @@ RESULT: DRAFTED <n> tickets
   or, instead of both lines, the single line
 RESULT: NOTHING_TO_DRAFT"
 
-  result=$(claude_run "$WORKDIR" "$prompt" "Read,Grep,Glob"); rc=$?
+  base_worktree "planner-$PROJECT-tickets"
+  result=$(claude_run "$READ_DIR" "$prompt" "Read,Grep,Glob"); rc=$?
   case $rc in
     0) : ;;
     2) say "quarterdeck: usage limit reached — nothing written"; exit 0 ;;
@@ -250,7 +251,7 @@ export QUARTERDECK_RUN_ID="$(tr '/' '_' <<<"$REPO")-planner-$(date +%s)"
 working_on "sprint plan for board #$BOARD_NUM"
 say "quarterdeck: planner reading $REPO project #$BOARD_NUM"
 
-TMP=$(mktemp -d); trap 'rm -rf "$TMP"; rm -rf "$QUARTERDECK_LOCK"' EXIT
+TMP=$(mktemp -d); trap 'drop_base_worktree; rm -rf "$TMP"; release_lock' EXIT
 python3 "$QUARTERDECK_DIR/bin/board.py" snapshot "$BOARD_OWNER" "$BOARD_NUM" "$REPO" > "$TMP/snap.json" 2>>"$LOG_FILE" \
   || die "planner: could not read the board (see $LOG_FILE)"
 jq -e '.items' "$TMP/snap.json" >/dev/null 2>&1 || die "planner: the board snapshot did not parse"
@@ -313,7 +314,8 @@ RESULT: PLANNED <n> items
   or, instead of both lines, the single line
 RESULT: NOTHING_TO_PLAN"
 
-result=$(claude_run "$WORKDIR" "$prompt" "Read,Grep,Glob"); rc=$?
+base_worktree "planner-$PROJECT"
+result=$(claude_run "$READ_DIR" "$prompt" "Read,Grep,Glob"); rc=$?
 case $rc in
   0) : ;;
   2) say "quarterdeck: usage limit reached — nothing written"; exit 0 ;;

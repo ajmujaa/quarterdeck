@@ -380,6 +380,14 @@ say "  $ID · $([ "$APPLY" = 1 ] && echo apply || echo 'report only') · ceiling
 
 # ---- 1. the purser -------------------------------------------------------------------------------------------------
 if [ -n "$TICKET" ]; then SUBJ=(--ticket "$TICKET"); else SUBJ=(--issue "$ISSUE"); fi
+# One commit for the whole cycle, picked once and kept in the record: the plan is written against it and the build starts from it, even when the
+# default branch moves in between or the cycle is resumed later.
+if [ -z "$(jq -r '.base_commit // empty' "$REC")" ]; then
+  c=$(base_commit "$WORKDIR" "$(project_get "$PROJECT" default_branch main)" "$ID") || finish failed "there is no $(project_get "$PROJECT" default_branch main) branch in $WORKDIR to plan against" 1
+  rec_set --arg c "$c" '.base_commit = $c'
+fi
+export QUARTERDECK_BASE_COMMIT="$(jq -r .base_commit "$REC")"
+
 simple_stage purser "Purser" purser "${SUBJ[@]}" $([ "$APPLY" = 1 ] && echo --apply)
 [ "$LST" = failed ] && finish failed "the purser failed: $LD. Resume with: qtdeck cycle --resume $ID" 1
 [ "$LV" = NEEDS_HUMAN ] && finish needs-human "the purser could not write requirements: $LD" 0

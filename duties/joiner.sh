@@ -46,6 +46,7 @@ OUT="$QUARTERDECK_HOME/workspace/${PROJECT}-joiner-$(date +%Y-%m-%d).md"
 
 working_on "interface: ${SCOPE:-everything}"
 say "quarterdeck: joiner reading ${SCOPE:-the interface} in $PROJECT"
+say_checkout
 
 prompt="$(preamble "$PROJECT")
 

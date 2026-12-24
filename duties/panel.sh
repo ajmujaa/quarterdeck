@@ -146,7 +146,7 @@ STAMP="$(date +%Y-%m-%d)"
 PANEL_ID="${RESUME:-${PROJECT}-${PANEL}-$(date +%s)}"
 TX="$QUARTERDECK_HOME/state/panels/$PANEL_ID.json"
 mkdir -p "$QUARTERDECK_HOME/state/panels"
-TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"; release_lock' EXIT
+TMP="$(mktemp -d)"; trap 'trap "" TERM INT; drop_base_worktree; rm -rf "$TMP"; release_lock' EXIT      # a second stop must not cut the clean-up short
 
 # ---- what the panel is looking at -------------------------------------------
 # The harness gathers the target itself rather than trusting each seat to fetch
@@ -219,6 +219,9 @@ ${issues:-(none)}"
     OUT="$QUARTERDECK_HOME/workspace/${PROJECT}-panel-${PANEL}-${STAMP}.md"
     ;;
 esac
+
+# A plan is argued over the code a build starts from. Every other panel looks at what is in front of its owner: the live checkout, and it says so.
+if [ "$MODE" = plan ]; then base_worktree "panel-$PROJECT-${ISSUE:-ticket$TICKET}"; else READ_DIR="$WORKDIR"; say_checkout; fi
 
 tx() { local t; t="$(mktemp)"; jq "$@" "$TX" > "$t" && mv "$t" "$TX"; }
 # A seat's model: QUARTERDECK_MODEL_SEAT_<NAME> (Settings, per seat; NAVAL_ARCHITECT for naval-architect) wins over the crew file's `model:`.
@@ -332,7 +335,7 @@ most $PER_SEAT items, fewer if that is the honest number.
 End your reply with exactly these two lines and nothing after them:
 ITEMS_JSON: <one-line JSON array of $ITEM_SHAPE>
 RESULT: ITEMS <count>"
-    out="$(claude_run "$WORKDIR" "$p")"; rc=$?
+    out="$(claude_run "$READ_DIR" "$p")"; rc=$?
     printf '%s' "$out" > "$TMP/r1.$seat.txt"; echo "$rc" > "$TMP/r1.$seat.rc"
   ) &
 done
@@ -448,7 +451,7 @@ this to resolve conflicts, not to count votes.
 End your reply with exactly these two lines and nothing after them:
 STANCES_JSON: <one-line JSON array of {\"id\":\"the item id\",\"stance\":\"agree|dispute|extend\",\"note\":\"one or two sentences, with a file where you have one\"}>
 RESULT: STANCES <count>"
-      out="$(claude_run "$WORKDIR" "$p")"; rc=$?
+      out="$(claude_run "$READ_DIR" "$p")"; rc=$?
       printf '%s' "$out" > "$TMP/r2.$seat.txt"; echo "$rc" > "$TMP/r2.$seat.rc"
     ) &
   done
@@ -557,7 +560,7 @@ esac
 
 export QUARTERDECK_RUN_ID="${PANEL_ID}-ruling"
 seat_env dockmaster
-result="$(claude_run "$WORKDIR" "$ruling_prompt")"; rc=$?
+result="$(claude_run "$READ_DIR" "$ruling_prompt")"; rc=$?
 [ $rc = 2 ] && { tx '.status="stalled" | .verdict="usage limit before the ruling"'; say "quarterdeck: usage limit before the ruling — the argument is kept in $TX"; exit 0; }
 HEADLINE="$(grep -o 'HEADLINE: .*' <<<"$result" | tail -1 | sed 's/^HEADLINE: //' | cut -c1-80)"
 RULING="$(grep -o 'RULING_JSON: .*' <<<"$result" | tail -1 | sed 's/^RULING_JSON: //')"

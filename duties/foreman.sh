@@ -46,7 +46,9 @@ FROM="${FROM/#\~/$HOME}"
 # Keyed by the document, not just the project: two findings documents can be
 # filed at once (two fixes filing two different items in the same project),
 # and only refiling the SAME document should wait.
-acquire_lock "foreman-$PROJECT-$(basename "$FROM" | tr -c 'A-Za-z0-9._-' '_')"
+KEY="foreman-$PROJECT-$(basename "$FROM" | tr -c 'A-Za-z0-9._-' '_')"
+acquire_lock "$KEY"
+trap 'drop_base_worktree; release_lock' EXIT
 export QUARTERDECK_RUN_ID="$(tr '/' '_' <<<"$REPO")-foreman-$(date +%s)"
 
 # What is already filed. Given to the model so it can dedupe against reality
@@ -99,7 +101,8 @@ RESULT: FILE <count>
   or
 RESULT: NONE <reason>"
 
-result=$(claude_run "$WORKDIR" "$prompt"); rc=$?
+base_worktree "$KEY"
+result=$(claude_run "$READ_DIR" "$prompt"); rc=$?
 [ $rc = 2 ] && { say "quarterdeck: usage limit reached — nothing filed"; exit 0; }
 [ $rc = 0 ] && [ -n "$result" ] || { record_run "$PROJECT" foreman ERROR "run failed"; die "foreman run failed"; }
 

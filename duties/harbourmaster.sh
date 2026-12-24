@@ -64,7 +64,7 @@ export QUARTERDECK_RUN_ID="$(tr '/' '_' <<<"$REPO")-board-$(date +%s)"
 working_on "board #$BOARD_NUM"
 say "quarterdeck: harbourmaster reading $REPO project #$BOARD_NUM"
 
-SNAP=$(mktemp); trap 'rm -f "$SNAP"; release_lock' EXIT
+SNAP=$(mktemp); trap 'drop_base_worktree; rm -f "$SNAP"; release_lock' EXIT
 NOTES_DOC="$QUARTERDECK_HOME/workspace/${PROJECT}-board-$(date +%Y-%m-%d).md"
 python3 "$QUARTERDECK_DIR/bin/board.py" snapshot "$BOARD_OWNER" "$BOARD_NUM" "$REPO" > "$SNAP" 2>>"$LOG_FILE" \
   || die "could not read the board (see $LOG_FILE)"
@@ -161,7 +161,8 @@ RESULT: BOARD <moves> move(s), <notes> note(s)
   or
 RESULT: CLEAN"
 
-  result=$(claude_run "$WORKDIR" "$prompt"); rc=$?
+  base_worktree "harbourmaster-$PROJECT"
+  result=$(claude_run "$READ_DIR" "$prompt"); rc=$?
   if [ $rc = 2 ]; then
     say "quarterdeck: usage limit reached — applying the facts only"
   elif [ $rc != 0 ] || [ -z "$result" ]; then

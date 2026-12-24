@@ -44,6 +44,13 @@ chk("  and the line under it adds something: what the limit stopped, what the su
     W.card(rec("stopped-ceiling", final="stopped at the cycle ceiling: this cycle has cost $4.50 of its $5. To go on, give"))["body"] == "This cycle has cost $4.50 of its $5."
     and [W.card(rec("awaiting-review", branch="b", **f))["body"].split("It is on")[0] for f in ({}, {"findings": [], "untested": False}, {"findings": [1, 2], "untested": True})] == ["", "The surveyor found nothing wrong. ", "The surveyor has 2 findings. No test came with it. "])
 chk("nothing to change is finished, not something that needs you", c["nothing"]["group"] == "done" and all(c[k]["group"] == "needs" for k in c if k != "nothing"))
+chk("r remove branch is in the key line for awaiting-review with branch, not for other states or no branch",
+    "remove" in W.row(rec("awaiting-review", branch="b"))["actions"]
+    and "remove" not in W.row(rec("awaiting-review"))["actions"]
+    and "remove" not in W.row(rec("needs-human", question={"stage": "p", "text": "q"}))["actions"]
+    and "remove" not in W.row(rec("running", stages=[{"id": "s", "duty": "shipwright", "title": "S", "state": "running"}]))["actions"]
+    and "remove" not in W.row(rec("nothing"))["actions"]
+    and "remove" not in W.row(rec("report-only"))["actions"])
 # ---- 2
 bad = ESC + "[31mred" + ESC + "]0;title\x07 \x9b2Jx \u202eevil\u200b\x08\ttab\r\nnext"
 chk("control, escape and direction characters never reach the terminal; the words and line ends do", W.plain(bad) == "red x evil tab\nnext", repr(W.plain(bad)))
@@ -156,6 +163,41 @@ rc, out, err = qd("do", "it", cwd=T + "/other/sub"); chk("the project is the one
 rc, out, err = qd("do", "it", cwd=T); chk("  outside every project it asks which", rc == 2 and "--project" in err, err)
 chk("  neither asked a model", len(open(T + "/claude-calls").read().splitlines()) == n)
 rc, out, err = qd("another", "one", "--project", "tp", cwd=T); chk("with nobody to say yes, the draft is kept and nothing starts", rc == 0 and "draft" in out and "ticket file tp d" in out and len(recs()) == 3, out + err)
+# ---- 6: r removes an awaiting-review branch with guards
+tmpl = next(r for r in recs() if r.get("apply") is True)
+def mk_br(name, msg):
+    subprocess.run(["git", "-C", T + "/work", "checkout", "-q", "-b", name, "main"], check=True, capture_output=True)
+    subprocess.run(["git", "-C", T + "/work", "commit", "--allow-empty", "-q", "-m", msg], check=True, capture_output=True)
+    subprocess.run(["git", "-C", T + "/work", "checkout", "-q", "main"], check=True, capture_output=True)
+def mk_cyc(cid, ticket, title, branch):
+    r = {**tmpl, "id": cid, "ticket": ticket, "title": title, "status": "awaiting-review", "branch": branch,
+         "review": f"git -C {T}/work diff main...{branch}", "findings": None, "untested": False}
+    json.dump(r, open(T + "/state/cycles/" + cid + ".json", "w"))
+mk_br("r-co", "Quarterdeck r-co commit")
+mk_cyc("cyc-tp-t10-1", 10, "Checked out", "r-co")
+subprocess.run(["git", "-C", T + "/work", "worktree", "add", "-q", T + "/wt-r", "r-co"], check=True, capture_output=True)
+t = Term(); ok = t.see("Needs you"); t.key("r")
+chk("r is refused when the branch is checked out in a worktree", ok and t.see("checked out"), t.buf)
+t.key("q"); t.end()
+subprocess.run(["git", "-C", T + "/work", "worktree", "remove", "-f", T + "/wt-r"], capture_output=True)
+os.remove(T + "/state/cycles/cyc-tp-t10-1.json"); subprocess.run(["git", "-C", T + "/work", "branch", "-D", "r-co"], capture_output=True)
+mk_br("r-fc", "a commit without the magic word")
+mk_cyc("cyc-tp-t11-1", 11, "Foreign commit", "r-fc")
+t = Term(); ok = t.see("Needs you"); t.key("r")
+chk("r is refused when the branch has commits Quarterdeck did not make", ok and t.see("did not make"), t.buf)
+t.key("q"); t.end()
+os.remove(T + "/state/cycles/cyc-tp-t11-1.json"); subprocess.run(["git", "-C", T + "/work", "branch", "-D", "r-fc"], capture_output=True)
+mk_br("r-ok", "Quarterdeck r-ok commit")
+mk_cyc("cyc-tp-t12-1", 12, "Remove branch test", "r-ok")
+t = Term(); ok = t.see("Needs you"); t.key("r"); ok = ok and t.see("Remove branch r-ok"); t.key("n\n")
+chk("n at the confirmation leaves the branch and the job on the list", ok and t.see("Needs you") and len([x for x in W.rows("tp") if x.get("branch") == "r-ok"]) == 1, t.buf)
+t.key("r"); ok = t.see("Remove branch r-ok"); t.key("y\n")
+ok2 = t.see("Branch"); t.key("q")
+chk("y deletes the branch; the job is gone on the next refresh", ok and ok2 and t.end() == 0)
+chk("  the branch is gone and the job no longer needs you",
+    subprocess.run(["git", "-C", T + "/work", "show-ref", "--verify", "-q", "refs/heads/r-ok"], capture_output=True).returncode != 0
+    and not any(x.get("branch") == "r-ok" for x in W.rows("tp")))
+os.remove(T + "/state/cycles/cyc-tp-t12-1.json")
 sys.exit(1 if fails else 0)
 PY
 python3 "$T/t.py"; rc=$?

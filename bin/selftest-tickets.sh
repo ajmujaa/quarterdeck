@@ -656,6 +656,11 @@ ck "a caulker that says nothing usable used its one try: the owner still gets th
 cp "$T/hook.keep" "$T/claude-hook"; crew_replies; TC=$(addt "Nothing to fix"); cyc tp --ticket "$TC" --apply
 ck "the surveyor finds nothing: no fix round and no second reading" '[ "$(jq -r .status "$REC")" = awaiting-review ] && [ "$(jq "[.stages[] | select(.id == \"caulk1\" or .id == \"r2:surveyor\")] | length" "$REC")" = 0 ]'
 st_registry '["planner","purser","panel","shipwright","surveyor","inspector"]' '{"cycle":true,"repo":"","verify":"PYTHONPATH=. python3 -c \"import app\"","forbidden_paths":["secrets/"]}'
+# plan-first: the plan is shown, and nothing is built, until the owner answers
+crew_replies; TP=$(addt "Show me the plan"); : > "$T/claude-calls"; cyc tp --ticket "$TP" --apply --size plan-first; PID=$ID
+ck "plan-first: it stops with the plan, step by step, and nothing is built" '[ "$RC" = 0 ] && [ "$(jq -r .status "$REC")" = needs-human ] && [ "$(jq -c "[.question.stage, .question.plan]" "$REC")" = "[\"plan\",[{\"title\":\"Make counter_reset return zero\",\"do\":\"return 0\"}]]" ] && ! grep -q "Build this one ticket" "$T/claude-calls" && grep -q -- "--answer $PID" <<<"$OUT"'
+: > "$T/claude-calls"; cyc --answer "$PID" "yes, but keep the old name"
+ck "  answered: it builds that plan with the owner's words in front, asks nothing again and repeats no planning" '[ "$ID" = "$PID" ] && [ "$(jq -r .status "$REC")" = awaiting-review ] && ! grep -qE "REQUIREMENTS_JSON|RULING_JSON" "$T/claude-calls" && jq -r "select(.prompt | contains(\"Build this one ticket\")) | .prompt" "$T/claude-calls" | grep -A1 "^BEGIN OWNER ANSWER" | grep -q "keep the old name"'
 # the limit of a cycle holds inside a step too, and the reason a step ended is said (the stand-in's calls cost 0.05 each, the panel makes four)
 cp "$REAL/bin/limits.py" "$T/bin/"; export QUARTERDECK_CALL_BUDGET=1
 TL=$(addt "Stay under the limit"); : > "$T/claude-calls"

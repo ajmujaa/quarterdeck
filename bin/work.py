@@ -31,6 +31,8 @@ import outscan                                                         # noqa: E
 
 CAN_GO_ON = ("failed", "stopped", "stopped-cap", "stopped-ceiling")
 STEP = {"purser": "Planning", "panel": "Planning", "shipwright": "Building"}
+SIZES = {"quick": "Quick: build and review.", "standard": "Standard: requirements, a plan, build and review.",
+         "plan-first": "Standard, and it shows you the plan before it builds."}
 ESCAPES = re.compile(r"(?:\x1b\[|\x9b)[0-?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)?|\x1b.?")
 
 
@@ -62,7 +64,7 @@ def card(r):
         title = STEP.get(now.get("duty"), "Reviewing") if now else "Working"
         return {"group": "progress", "title": title, "body": f"{now.get('title')} is at work." if now else "The next step is starting.", "actions": ["stop"]}
     if q:
-        return {"group": "needs", "title": f"The {q.get('stage')} asks you", "body": str(q.get("text") or "")[:2000], "actions": ["answer"]}
+        return {"group": "needs", "title": "Check the plan" if q.get("stage") == "plan" else f"The {q.get('stage')} asks you", "body": str(q.get("text") or "")[:2000], "actions": ["answer"]}
     n = re.match(r"(\d+) finding", final)
     title = {"awaiting-review": "Ready for you", "needs-human": f"{n[1]} {'finding' if n[1] == '1' else 'findings'} still open" if n else "Needs you",
              "stopped-ceiling": f"Reached your limit at ${cost:.2f}", "stopped-cap": "Reached today's limit", "stopped": "You stopped it", "failed": "Failed",
@@ -88,8 +90,9 @@ def job(r):
 def row(r):
     c = card(r)
     return {"id": r.get("id"), "project": r.get("project"), "ticket": r.get("ticket"), "issue": r.get("issue"), "title": one_line(r.get("title") or job(r)), "status": r.get("status"),
-            "group": c["group"], "says": one_line(c["title"]), "detail": one_line(c["body"]), "actions": c["actions"] + (["diff"] + ([] if r.get("pr") else ["remove"]) if r.get("status") == "awaiting-review" and r.get("branch") else []) + (["hide"] if c["group"] == "needs" and r.get("status") != "awaiting-review" and "answer" not in c["actions"] else []), "cost": round(float(r.get("cost") or 0), 2),
-            "limit": (r.get("budget") or {}).get("ceiling"), "started": r.get("started"), "branch": r.get("branch"), "pr": r.get("pr")}
+            "group": c["group"], "says": one_line(c["title"]), "detail": one_line(c["body"]), "actions": c["actions"] + (["diff"] + ([] if r.get("pr") else ["remove"]) if r.get("status") == "awaiting-review" and r.get("branch") else []) + (["hide"] if c["group"] == "needs" and r.get("status") != "awaiting-review" else []), "cost": round(float(r.get("cost") or 0), 2),
+            "limit": (r.get("budget") or {}).get("ceiling"), "started": r.get("started"), "branch": r.get("branch"), "pr": r.get("pr"),
+            "plan": [{k: one_line(x.get(k) or "") for k in ("title", "do")} for x in ((r.get("question") or {}).get("plan") or [])[:20]] if "answer" in c["actions"] else []}
 
 
 def dash():
@@ -588,13 +591,13 @@ def start(project, words, screen):
         if note:
             print(note)
             note = ""
-        plan = "Quick: build and review." if size == "quick" else "Standard: requirements, a plan, build and review."
+        plan = SIZES[size]
         cost = f"{project}'s jobs have cost ${est['min']:.2f} to ${est['max']:.2f}." if est["basis"] == "own" else "The first measured job cost about $7."
         limit = f"Stops at ${est['ceiling']:.2f}" + (f", and can stop from about ${est['stops_from']:.2f}" if est["stops_from"] < est["ceiling"] else "") + "."
         print("\n".join(["", *wrap(plan, 80), *wrap(f"{limit} {cost}", 80), *wrap("It builds on a new local branch. Nothing is pushed or merged.", 80), *(wrap(f"It starts with ticket 1. The other {n - 1} stay on the list.", 80) if n > 1 else []), ""]))
-        a = ask("Start? [y] yes" + (f"  [s] {'standard' if size == 'quick' else 'quick'} size" if full else "") + "  [e] edit checks  [n] keep the draft: ").lower()
+        a = ask("Start? [y] yes" + ("  [s] another size" if full else "") + "  [e] edit checks  [n] keep the draft: ").lower()
         if a == "s" and full:
-            size = "standard" if size == "quick" else "quick"
+            size = [*SIZES, *SIZES][[*SIZES].index(size) + 1]
         elif a in ("y", "yes"):
             break
         elif a == "e":

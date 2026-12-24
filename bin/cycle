@@ -20,10 +20,11 @@
 #   qtdeck cycle <project> --ticket 3 [--apply]    the same for a LOCAL ticket (qtdeck ticket): purser, dev panel and shipwright with --ticket, the surveyor
 #                                                   and the inspector on the local branch ticket/3-..., then it STOPS for you. What they found is in
 #                                                   the record ("findings"). Nothing is pushed and no pull request is opened, so the stages that need
-#                                                   one (assayer, marshal, lookout, pilot, caulker) are recorded as
-#                                                   skipped, with the reason. The record has "ticket": 3 and "issue": null.
+#                                                   one (assayer, marshal, lookout, pilot) are recorded as skipped, with the
+#                                                   reason. One fix round: the caulker, then the surveyor again. The record has "ticket": 3 and "issue": null.
 #   qtdeck cycle <project> ... --size quick        for one small job: no purser and no panel (the ticket's acceptance checks are the plan), the
 #                                                   surveyor and the inspector review it, and at most one fix round. standard, all of the above, is the default.
+#   qtdeck cycle <project> ... --size plan-first   standard, but it stops with the plan before anything is built. Your answer (--answer) goes to the builder.
 #   qtdeck cycle --resume <id>                     a stopped or crashed cycle goes on at the failed stage; a finished stage is never repeated
 #   qtdeck cycle --resume <id> --limit <usd>       the same with a higher limit, which that cycle then keeps whatever Settings says
 #   qtdeck cycle --answer <id> "<text>"            the purser or the shipwright asked you something: your answer (at most 2000 characters) goes to every
@@ -62,7 +63,7 @@ PANEL_ROUNDS="${QUARTERDECK_CYCLE_PANEL_ROUNDS:-1}"
 REVIEWERS="surveyor marshal lookout pilot inspector"
 QUICK_SKIPS=" purser panel assayer marshal lookout pilot "
 
-LIMIT_SET="" STOPPING=0 ANSWERING=0 ANSWER="" SIZE="" PROJECT="" ISSUE="" TICKET="" APPLY=0 RESUME="" STATUS_ID="" WANT_STATUS=0 WANT_RESUME=0
+LIMIT_SET="" STOPPING=0 ANSWERING=0 ANSWER="" SIZE="" PLAN_FIRST=false PROJECT="" ISSUE="" TICKET="" APPLY=0 RESUME="" STATUS_ID="" WANT_STATUS=0 WANT_RESUME=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --issue)  ISSUE="${2:-}"; need_num "--issue" "$ISSUE"; shift ;;
@@ -71,7 +72,7 @@ while [ $# -gt 0 ]; do
     --answer) ANSWERING=1; WANT_RESUME=1; RESUME="${2:-}"; ANSWER="${3:-}"; [ $# -lt 3 ] || shift; [ $# -lt 2 ] || shift ;;
     --stop)   STOPPING=1; WANT_RESUME=1; RESUME="${2:-}"; shift ;;
     --limit)  LIMIT_SET="${2:-}"; shift; [[ "$LIMIT_SET" =~ ^[0-9]{1,6}(\.[0-9]{1,2})?$ ]] || die "cycle: --limit is an amount in dollars, like 20" ;;
-    --size)   SIZE="${2:-}"; shift; case "$SIZE" in quick|standard) ;; *) die "cycle: --size is quick or standard" ;; esac ;;
+    --size)   SIZE="${2:-}"; shift; case "$SIZE" in quick|standard) ;; plan-first) SIZE=standard; PLAN_FIRST=true ;; *) die "cycle: --size is quick or standard, or plan-first" ;; esac ;;
     # --resume and --status take a cycle id, or a project (with --ticket n): then the latest cycle of that project (of that ticket) is meant
     --resume) WANT_RESUME=1; case "${2:-}" in ""|--*) ;; *) if [ -f "$CYCLES/$2.json" ] || ! project_exists "$2"; then RESUME="$2"; else PROJECT="$2"; fi; shift ;; esac ;;
     --status) WANT_STATUS=1; case "${2:-}" in ""|--*) ;; *) if [ -f "$CYCLES/$2.json" ] || ! project_exists "$2"; then STATUS_ID="$2"; else PROJECT="$2"; fi; shift ;; esac ;;
@@ -148,7 +149,7 @@ if [ -n "$RESUME" ]; then
   [[ "$RESUME" =~ ^[A-Za-z0-9._-]+$ ]] || die "cycle: that is not a cycle id"
   REC="$CYCLES/$RESUME.json"
   [ -f "$REC" ] && [ "$(jq -r .kind "$REC" 2>/dev/null)" = cycle ] || die "cycle: no cycle called $RESUME"
-  ID="$RESUME"; SIZE=$(jq -r '.size // "standard"' "$REC"); PROJECT=$(jq -r .project "$REC"); ISSUE=$(jq -r '.issue // empty' "$REC"); TICKET=$(jq -r '.ticket // empty' "$REC"); APPLY=$(jq -r 'if .apply then 1 else 0 end' "$REC")
+  ID="$RESUME"; SIZE=$(jq -r '.size // "standard"' "$REC"); PLAN_FIRST=$(jq -r '.plan_first // false' "$REC"); PROJECT=$(jq -r .project "$REC"); ISSUE=$(jq -r '.issue // empty' "$REC"); TICKET=$(jq -r '.ticket // empty' "$REC"); APPLY=$(jq -r 'if .apply then 1 else 0 end' "$REC")
   [ -z "$LIMIT_SET" ] || gt "$LIMIT_SET" "$(jq -r '.cost // 0' "$REC")" || die "cycle: $ID has cost \$$(jq -r '.cost // 0' "$REC"): the new limit must be more than that"
   CEILING=${LIMIT_SET:-$(jq -r --arg c "$CEILING" '.budget.raised // $c' "$REC")}
   [ "$APPLY" = 1 ] || die "cycle: $ID was a report-only run; there is nothing to resume. Run it again with --apply."
@@ -185,6 +186,7 @@ else
 fi
 [ -n "$SIZE" ] || SIZE=standard
 [ "$SIZE" = standard ] || MAX_CAULK=1
+[ "$PLAN_FIRST" = false ] || project_has_duty "$PROJECT" panel || die "cycle: plan-first needs the dev panel, which writes the plan, and it is not enabled for '$PROJECT' (duties[] in the registry)"
 # What names this cycle: a GitHub issue, or a local ticket. The lock, the id, the plan file and the messages follow from it.
 if [ -n "$TICKET" ]; then KEY="t$TICKET"; LABEL="ticket #$TICKET"; PLAN_N="ticket$TICKET"; else KEY="$ISSUE"; LABEL="#$ISSUE"; PLAN_N="$ISSUE"; fi
 project_exists "$PROJECT" || die "unknown project '$PROJECT' (see: qtdeck projects)"
@@ -216,9 +218,9 @@ trap 'if [ -n "${REC:-}" ] && [ -f "$REC" ] && [ "$(jq -r .status "$REC" 2>/dev/
 if [ -z "$RESUME" ]; then
   ID="cyc-$(tr -c 'A-Za-z0-9._\n-' '-' <<<"$PROJECT")-$KEY-$(date +%s)"
   REC="$CYCLES/$ID.json"
-  jq -n --arg id "$ID" --arg p "$PROJECT" --arg size "$SIZE" --argjson i "${ISSUE:-null}" --argjson tk "${TICKET:-null}" --argjson a "$([ "$APPLY" = 1 ] && echo true || echo false)" \
+  jq -n --arg id "$ID" --arg p "$PROJECT" --arg size "$SIZE" --argjson pf "$PLAN_FIRST" --argjson i "${ISSUE:-null}" --argjson tk "${TICKET:-null}" --argjson a "$([ "$APPLY" = 1 ] && echo true || echo false)" \
         --arg at "$(now)" --argjson t "$(date +%s)" --argjson ceil "$CEILING" --arg daily "${QUARTERDECK_DAILY_BUDGET:-}" --arg call "${QUARTERDECK_CALL_BUDGET:-}" \
-    '{kind:"cycle", id:$id, project:$p, size:$size, issue:$i} + (if $tk == null then {} else {ticket:$tk, branch:null, review:""} end) + {apply:$a, status:"running", final:"", started:$at, finished:null, t0:$t, seconds:null,
+    '{kind:"cycle", id:$id, project:$p, size:$size, plan_first:$pf, issue:$i} + (if $tk == null then {} else {ticket:$tk, branch:null, review:""} end) + {apply:$a, status:"running", final:"", started:$at, finished:null, t0:$t, seconds:null,
       pr:null, prnum:null, cost:0, notes:[],
       budget:{ceiling:$ceil, daily:($daily | tonumber? // null), call:($call | tonumber? // null)}, stages:[]}' > "$REC"
 else
@@ -497,6 +499,12 @@ if [ "$LST" != skipped ]; then
   esac
   # The build gets this cycle's own copy: the plan file is per issue, so another cycle or panel may have written it again by the time this one resumes.
   [ -f "$CYCLES/$ID.plan.md" ] || cp "$PLAN" "$CYCLES/$ID.plan.md" || finish failed "could not keep the plan ($PLAN)" 1
+fi
+# plan-first: the plan is a question to the owner. Answered, it is not asked again, and the answer stands in the builder's prompt like any other.
+if [ "$PLAN_FIRST:$APPLY:$LST" = true:1:done ] && [ "$(jq '[(.answers // [])[] | select(.stage == "plan")] | length' "$REC")" = 0 ]; then
+  steps=$(sed -nE 's/^## [0-9]+\. (.+)/T\1/p; s/^\*\*Do this\.\*\* (.+)/D\1/p' "$CYCLES/$ID.plan.md" | jq -Rnc 'reduce inputs as $l ([]; if ($l | startswith("T")) then . + [{title: $l[1:], do: ""}] elif length > 0 then .[-1].do = $l[1:] else . end)')
+  rec_set --argjson p "$steps" --arg at "$(now)" '.question = {stage: "plan", at: $at, plan: $p, text: ("The plan is ready and nothing is built yet. " + ([$p | to_entries[] | "\(.key + 1). \(.value.title)"] | join(" ")))}'
+  finish needs-human "$(jq -r .question.text "$REC") The whole plan: $CYCLES/$ID.plan.md   Build it: qtdeck cycle --answer $ID \"yes\"   Or write what to do differently instead of yes." 0
 fi
 PLAN_ARGS=(); [ "$LST" = skipped ] || PLAN_ARGS=(--plan "$CYCLES/$ID.plan.md")
 

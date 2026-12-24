@@ -54,10 +54,12 @@ if [ -f "$QUARTERDECK_DIR/bin/decisions.sh" ]; then source "$QUARTERDECK_DIR/bin
 acquire_lock "marshal-$PROJECT-$PR"
 export QUARTERDECK_RUN_ID="$(tr '/' '_' <<<"$REPO")-marshal-$PR"
 WT="$QUARTERDECK_HOME/workspace/wt-marshal-${PROJECT}-${PR}"
+REF="refs/quarterdeck/${WT##*/}"
 TMP="$(mktemp -d)"
 cleanup() {
   [ "${BASH_SUBSHELL:-0}" = 0 ] || return 0
   safe_git -C "$SOURCE_REPO_DIR" worktree remove --force "$WT" >/dev/null 2>&1 || true
+  safe_git -C "$SOURCE_REPO_DIR" update-ref -d "$REF" >/dev/null 2>&1 || true
   rm -rf "$TMP"
 }
 trap 'cleanup; release_lock' EXIT
@@ -103,8 +105,8 @@ if [ -n "$hits" ]; then
 fi
 
 # ---- 2. the security crew reads the head, read only -------------------------------------------------------------
-guard 180 "${SAFE_GIT[@]}" -C "$SOURCE_REPO_DIR" fetch -q origin "pull/$PR/head" 2>>"$LOG_FILE" || die "could not fetch pull/$PR/head"
-worktree_at "$SOURCE_REPO_DIR" "$WT" FETCH_HEAD || die "could not create a worktree at $WT"
+guard 180 "${SAFE_GIT[@]}" -C "$SOURCE_REPO_DIR" fetch -q --no-tags --no-write-fetch-head origin "+pull/$PR/head:$REF" 2>>"$LOG_FILE" || die "could not fetch pull/$PR/head"
+worktree_at "$SOURCE_REPO_DIR" "$WT" "$REF" || die "could not create a worktree at $WT"
 SEATS=$(crew_by_discipline security | tr '\n' ' '); SEATS="$(xargs <<<"$SEATS")"
 [ -n "$SEATS" ] || die "marshal: no crew sits on the security panel (see: qtdeck crew)"
 ADR_SPEC=""; GRAPH_BLOCK=""

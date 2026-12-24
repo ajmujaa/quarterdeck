@@ -79,6 +79,7 @@ acquire_lock "lookout-$PROJECT-$PR"
 export QUARTERDECK_RUN_ID="$(tr '/' '_' <<<"$REPO")-lookout-$PR"
 SERVER=""
 WT="$QUARTERDECK_HOME/workspace/wt-lookout-${PROJECT}-${PR}"
+REF="refs/quarterdeck/${WT##*/}"
 WTB="$QUARTERDECK_HOME/workspace/wt-lookout-base-${PROJECT}-${PR}"
 EVID="$QUARTERDECK_HOME/state/lookout/${PROJECT}-pr${PR}"        # the pictures: this duty's own evidence, under its own state
 TMP="$(mktemp -d)"
@@ -87,6 +88,7 @@ cleanup() {
   [ -n "$SERVER" ] && kill "$SERVER" 2>/dev/null
   safe_git -C "$SOURCE_REPO_DIR" worktree remove --force "$WT" >/dev/null 2>&1 || true
   safe_git -C "$SOURCE_REPO_DIR" worktree remove --force "$WTB" >/dev/null 2>&1 || true
+  safe_git -C "$SOURCE_REPO_DIR" update-ref -d "$REF" >/dev/null 2>&1 || true
   rm -rf "$TMP" ${PX_SCRATCH:+"$PX_SCRATCH"}
 }
 trap 'cleanup; release_lock' EXIT
@@ -139,8 +141,8 @@ shoot_from() { # shoot_from <worktree> <prefix> -> fills $EVID/<prefix>/ ; retur
 }
 
 rm -rf "$EVID"; mkdir -p "$EVID/head" "$EVID/base"
-guard 180 "${SAFE_GIT[@]}" -C "$SOURCE_REPO_DIR" fetch -q origin "pull/$PR/head" 2>>"$LOG_FILE" || blocked "could not fetch pull/$PR/head"
-worktree_at "$SOURCE_REPO_DIR" "$WT" FETCH_HEAD || blocked "could not create a worktree at $WT"
+guard 180 "${SAFE_GIT[@]}" -C "$SOURCE_REPO_DIR" fetch -q --no-tags --no-write-fetch-head origin "+pull/$PR/head:$REF" 2>>"$LOG_FILE" || blocked "could not fetch pull/$PR/head"
+worktree_at "$SOURCE_REPO_DIR" "$WT" "$REF" || blocked "could not create a worktree at $WT"
 why=$(qd_app_net_refused) && blocked "$why"            # on Linux the app is started only on the owner's opt-in: refused before anything is built
 px_prepare check "$WT" || blocked "${PX_WHY:-the macOS sandbox could not be applied}, and a pull request's code is never run without it"
 if [ -n "$BUILD" ]; then

@@ -73,10 +73,12 @@ if [ -n "$PR" ]; then KEY="pr$PR"; else KEY="diff-$(printf '%s' "$DBASE" | tr -c
 acquire_lock "infra-$PROJECT-$KEY"
 export QUARTERDECK_RUN_ID="$(tr '/' '_' <<<"$REPO")-infra-$KEY"
 WT="$QUARTERDECK_HOME/workspace/wt-infra-${PROJECT}-${KEY}"
+REF="refs/quarterdeck/${WT##*/}"
 TMP="$(mktemp -d)"
 cleanup() {
   [ "${BASH_SUBSHELL:-0}" = 0 ] || return 0
   safe_git -C "$SOURCE_REPO_DIR" worktree remove --force "$WT" >/dev/null 2>&1 || true
+  safe_git -C "$SOURCE_REPO_DIR" update-ref -d "$REF" >/dev/null 2>&1 || true
   rm -rf "$TMP"
 }
 trap 'cleanup; release_lock' EXIT
@@ -88,8 +90,8 @@ if [ -n "$PR" ]; then
   meta=$(guard 60 "$GH" pr view "$PR" -R "$REPO" --json number,title,body,state,headRefOid 2>>"$LOG_FILE") || die "cannot read $REPO#$PR"
   title=$(jq -r .title <<<"$meta"); sha=$(jq -r '.headRefOid // ""' <<<"$meta"); body=$(jq -r '.body // ""' <<<"$meta")
   url="https://github.com/$REPO/pull/$PR"
-  guard 180 "${SAFE_GIT[@]}" -C "$SOURCE_REPO_DIR" fetch -q origin "pull/$PR/head" 2>>"$LOG_FILE" || blocked "could not fetch pull/$PR/head"
-  worktree_at "$SOURCE_REPO_DIR" "$WT" FETCH_HEAD || blocked "could not create a worktree at $WT"
+  guard 180 "${SAFE_GIT[@]}" -C "$SOURCE_REPO_DIR" fetch -q --no-tags --no-write-fetch-head origin "+pull/$PR/head:$REF" 2>>"$LOG_FILE" || blocked "could not fetch pull/$PR/head"
+  worktree_at "$SOURCE_REPO_DIR" "$WT" "$REF" || blocked "could not create a worktree at $WT"
   guard 120 "${SAFE_GIT[@]}" -C "$SOURCE_REPO_DIR" fetch -q origin "$BASE" 2>>"$LOG_FILE" || true
   baseref="origin/$BASE"; safe_git -C "$SOURCE_REPO_DIR" rev-parse --verify -q "$baseref^{commit}" >/dev/null || baseref="$BASE"
   subject="pull request #$PR"

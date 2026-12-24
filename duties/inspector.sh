@@ -108,14 +108,19 @@ working_on "$([ -n "$DBASE" ] || echo "PR ")$what — $title"
 say "quarterdeck: inspector on ${REPO:-$PROJECT}$what — $title"
 
 WT="$QUARTERDECK_HOME/workspace/wt-inspect-${PROJECT}-${PR}"
-cleanup_wt() { safe_git -C "$SOURCE_REPO_DIR" worktree remove --force "$WT" >/dev/null 2>&1 || true; }
+REF=""
+cleanup_wt() {
+  safe_git -C "$SOURCE_REPO_DIR" worktree remove --force "$WT" >/dev/null 2>&1 || true
+  safe_git -C "$SOURCE_REPO_DIR" update-ref -d "$REF" >/dev/null 2>&1 || true
+}
 trap 'cleanup_wt; release_lock' EXIT
 
 # Build the pull request's own head, not the branch name — a fork's branch does
 # not exist locally, and refs/pull/N/head always does.
-[ -n "$DBASE" ] || guard 180 "${SAFE_GIT[@]}" -C "$SOURCE_REPO_DIR" fetch -q origin "pull/$PR/head" 2>>"$LOG_FILE" \
+[ -n "$DBASE" ] || REF="refs/quarterdeck/${WT##*/}"
+[ -n "$DBASE" ] || guard 180 "${SAFE_GIT[@]}" -C "$SOURCE_REPO_DIR" fetch -q --no-tags --no-write-fetch-head origin "+pull/$PR/head:$REF" 2>>"$LOG_FILE" \
   || die "could not fetch pull/$PR/head"
-worktree_at "$SOURCE_REPO_DIR" "$WT" "${DHEAD:-FETCH_HEAD}" || die "could not create a worktree at $WT"
+worktree_at "$SOURCE_REPO_DIR" "$WT" "${DHEAD:-$REF}" || die "could not create a worktree at $WT"
 
 # Run the project's own check here rather than trusting the description or a
 # green tick on a stale commit.

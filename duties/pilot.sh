@@ -82,12 +82,14 @@ export QUARTERDECK_RUN_ID="$(tr '/' '_' <<<"$REPO")-pilot-$PR"
 # The app and everything it started die with the run, whatever happens.
 SERVER=""
 WT="$QUARTERDECK_HOME/workspace/wt-pilot-${PROJECT}-${PR}"
+REF="refs/quarterdeck/${WT##*/}"
 EVID="$QUARTERDECK_HOME/state/pilot/${PROJECT}-pr${PR}"          # the run's own evidence, under the duty's own state
 TMP="$(mktemp -d)"
 cleanup() {
   [ "${BASH_SUBSHELL:-0}" = 0 ] || return 0      # only the duty itself cleans up, never a subshell it started
   [ -n "$SERVER" ] && kill "$SERVER" 2>/dev/null
   safe_git -C "$SOURCE_REPO_DIR" worktree remove --force "$WT" >/dev/null 2>&1 || true
+  safe_git -C "$SOURCE_REPO_DIR" update-ref -d "$REF" >/dev/null 2>&1 || true
   rm -rf "$TMP" ${PX_SCRATCH:+"$PX_SCRATCH"}
 }
 trap 'cleanup; release_lock' EXIT
@@ -119,8 +121,8 @@ working_on "PR #$PR — $title"
 say "quarterdeck: pilot on $REPO#$PR — $title"
 
 # ---- build the pull request's own head, not a branch name ---------------------------------------
-guard 180 "${SAFE_GIT[@]}" -C "$SOURCE_REPO_DIR" fetch -q origin "pull/$PR/head" 2>>"$LOG_FILE" || blocked "could not fetch pull/$PR/head"
-worktree_at "$SOURCE_REPO_DIR" "$WT" FETCH_HEAD || blocked "could not create a worktree at $WT"
+guard 180 "${SAFE_GIT[@]}" -C "$SOURCE_REPO_DIR" fetch -q --no-tags --no-write-fetch-head origin "+pull/$PR/head:$REF" 2>>"$LOG_FILE" || blocked "could not fetch pull/$PR/head"
+worktree_at "$SOURCE_REPO_DIR" "$WT" "$REF" || blocked "could not create a worktree at $WT"
 # The pull request's own build and start commands run as every project command does: a scratch HOME, no secrets, and on a Mac inside the sandbox
 # (files private, writes in the worktree only, loopback network only). On Linux the app is started only on the owner's opt-in (qd_app_net_refused):
 # refused here, before anything is built.

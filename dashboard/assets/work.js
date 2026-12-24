@@ -1,4 +1,4 @@
-// The Work page: say what you want, answer what is asked, watch what runs. Served only when QUARTERDECK_UI=simple (config/quarterdeck.env).
+// The Work page: say what you want, answer what is asked, watch what runs. Not served when QUARTERDECK_UI=classic (config/quarterdeck.env).
 // It uses the page's own helpers (btn, card, act, post) and reads one address, GET /api/jobs, which gives the same rows as `qtdeck work`.
 // Everything a model wrote goes through esc(): it is shown as text, never as markup. Every write is one click that posts confirm:true.
 "use strict";
@@ -84,6 +84,7 @@ function jobCard(j){
 const section = (title, rows, n = rows.length) => `<section class="wk-sec" aria-label="${title}"><h2>${title}${n ? ` <span class="count">${n}</span>` : ""}</h2>${rows.join("")}</section>`;
 
 function page(){
+  if(S.first_run && !FR.gone){ loadFirstRun(); return firstRunCard(); }
   if(W.demo !== demo()) Object.assign(W, {demo: demo(), data: null, at: 0, asked: "", request: "", draftError: "", project: "", checks: {}, size: {}, answer: {}, limit: {}});      // real jobs never stay on screen in Demo mode
   setTimeout(load, 0);
   if(!W.data) return W.error ? emptyState({title: "The list could not be read", body: W.error, label: "Try again", click: act("wkReload")}) : `<sl-skeleton effect="sheen" style="height:140px"></sl-skeleton>`;
@@ -109,7 +110,7 @@ async function loadJob(id){
   redraw(); focusSoon("#wk-job h2");
 }
 function decidePage(){
-  const back = `<p>${btn("All work", {size: "small", click: act("go", "work")})}</p>`, j = W.job;
+  const back = `<p>${btn("Back", {size: "small", click: act("wkBack")})}</p>`, j = W.job;
   if(!W.open) return emptyState({title: "No job is open", body: "Pick one on the Work page.", label: "All work", click: act("go", "work")});
   if(W.jobError) return back + emptyState({title: "This job could not be shown", body: W.jobError, label: "Try again", click: act("wkOpen", W.open)});
   if(!j) return back + `<sl-skeleton effect="sheen" style="height:140px"></sl-skeleton>`;
@@ -144,7 +145,8 @@ const leave = async msg => { toast(msg); go("work"); await after(); };
 const job = id => W.data.jobs.find(j => j.id === id);
 const draftOf = (p, id) => W.data.drafts.find(d => d.project === p && d.id === id);
 const actions = {
-  wkOpen: id => { W.open = id; if(view === "job") routeTouch(); else go("job"); loadJob(id); redraw(); },
+  wkBack: () => go(W.from || "work"),
+  wkOpen: id => { if(view !== "job") W.from = view; W.open = id; if(view === "job") routeTouch(); else go("job"); loadJob(id); redraw(); },
   wkMerge: async () => {
     const j = W.job, p = j.pr_info;
     if(!await confirmDlg(`It merges pull request #${p.number} into ${p.base} and deletes its branch on GitHub. It is refused if anything was pushed since this page was drawn.`, {title: "Merge it?", ok: "Merge"})) return;
@@ -213,7 +215,9 @@ const actions = {
     if(await post("/api/mission/action", {id: "cycle:" + id, action: "dismiss"})) await after();
   },
 };
-window.QD_EXT.groups = [{id: "work", label: "Work", ic: "inbox", views: ["work"]}];
+window.QD_EXT.groups = [{id: "work", label: "Work", ic: "inbox", views: ["work"], badge: () => W.data ? W.data.jobs.filter(j => j.group === "needs").length : 0},
+  {id: "history", label: "History", ic: "clock-history", views: ["history"]}];
+window.QD_EXT.rail = ["work", "history", "settings"];
 window.QD_EXT.views.push({id: "work", label: "Work", ic: "inbox", title: "Work", sub: "Say what you want. Get back a checked change. You decide.", render: page});
 window.QD_EXT.views.push({id: "job", label: "Decide", ic: "inbox", title: "Decide", hidden: true, sub: "What was built, what was checked, and what you do with it.", render: decidePage});
 window.QD_EXT.routeId = v => v === "job" ? W.open : "";

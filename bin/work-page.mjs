@@ -83,9 +83,25 @@ try {
   await button("#wk-job", "Merge into").click(); await here("#confirm-dlg[open]"); await sleep(300); await page.locator("#confirm-yes").click(); await here(".wk-ask #wk-request");
   ok("Merge is pinned to the commit that was shown", /pr merge 7 -R demo\/hub .*--match-head-commit [0-9a-f]{40}/.test(calls()), calls());
 
+  const rail = () => page.locator("#dock-links .rail-btn span:not(.dotn)").allInnerTexts();
+  ok("the menu holds four things", JSON.stringify(await rail()) === '["Work","History","Settings","More tools"]', JSON.stringify(await rail()));
+  await page.locator("#dock-links .rail-btn", {hasText: "History"}).click(); await here(".wk-next");
+  const hist = await text("#view");
+  ok("History lists what is over, how it ended and what it cost", /Discarded · hub · \$1\.50/.test(hist) && /Merged · hub/.test(hist) && !/Job number 91/.test(hist), hist); await shot("9-history");
+  await button("#view", "Open").click(); await here("#wk-job"); await button("#wk-job", "Back").click();
+  ok("  a job opened from it goes back to it", await here(".wk-next") && /#\/history\/history/.test(page.url()), page.url());
+  await page.locator("#dock-links .rail-btn", {hasText: "Settings"}).click(); await here(".set-card");
+  const heads = () => page.locator("#view > .set-card > h2, #view .set-card > h2").evaluateAll(hs => hs.filter(h => h.checkVisibility()).map(h => h.textContent));
+  ok("Settings is short, with the rest one click away", JSON.stringify(await heads()) === '["Projects","Spend limits","Connections"]', JSON.stringify(await heads())); await shot("10-settings");
+  await page.locator("#view .wk-more summary").click(); ok("  and that click shows it", (await heads()).includes("Appearance") && (await heads()).includes("This version"));
+  await page.locator("#dock-links .rail-btn", {hasText: "More tools"}).click(); await here("#more[open]"); await sleep(400);
+  ok("More tools holds every other place", /Home.*Brain.*Projects.*Agents.*Connections.*Library/.test(await text("#more-links")), await text("#more-links")); await shot("11-more");
+  await page.locator("#more-links button", {hasText: "Agents"}).click(); await sleep(500);
+  ok("  and opens it", /#\/agents\//.test(page.url()) && await page.locator('#dock-links .rail-btn.on', {hasText: "More tools"}).count() === 1, page.url());
+
   await page.evaluate(() => { location.hash = "#/work/inbox"; }); await sleep(500);
   ok("an address from before still opens its page", /#\/projects\/inbox/.test(page.url()), page.url());
-  await page.goBack(); await here(".wk-ask");
+  await page.goBack(); await sleep(400); ok("  and Back leaves it", /#\/agents\//.test(page.url()), page.url()); await page.evaluate(() => go("work")); await here(".wk-ask");
   await page.setViewportSize({width: 390, height: 844}); await sleep(500);
   ok("at 390 pixels nothing sticks out and no button wraps", await fits()); await shot("3-phone");
   await page.setViewportSize({width: 1280, height: 1000});
@@ -95,6 +111,7 @@ try {
   ok("  and its own invented jobs are shown", /Remember the last-used currency/.test(await text("#view")) && !/Job number/.test(await text("#view")), await text("#view")); await shot("4-demo");
   await button(".wk-job:has-text('recipe card')", "Review").click();
   ok("  and the Decide view of one", await here("#wk-job .wk-diff") && /print\.css/.test(await text("#wk-job"))); await sleep(300); await shot("8-demo-decide");
+  await page.locator("#dock-links .rail-btn", {hasText: "History"}).click(); ok("  and its own history", await here(".wk-next") && /Sort places by distance/.test(await text("#view")));
   await page.evaluate(() => { document.documentElement.dataset.theme = "light"; }); await sleep(200); await shot("5-light");
   ok("no error in the console", errors.length === 0, errors.join(" | "));
 } catch (e) { bad++; console.log("FAIL the page test stopped: " + String(e.message).split("\n")[0]); }

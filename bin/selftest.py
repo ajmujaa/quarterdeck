@@ -3854,11 +3854,11 @@ check("cycle: the Mission list reads S.cycles and the page has no control that s
 _ws = importlib.util.spec_from_file_location("work", ROOT / "bin" / "work.py")
 _wm = importlib.util.module_from_spec(_ws); _ws.loader.exec_module(_wm)
 check("settled: a cycle whose pr_state is merged or closed is settled without a git check or network call",
-      _wm.settled({**_cy, "pr_state": "merged"}) is True and _wm.settled({**_cy, "pr_state": "closed"}) is True)
-check("settled: pr_state open or absent is not settled; without a branch it falls through to False",
-      _wm.settled({**_cy, "pr_state": "open"}) is False and _wm.settled({**_cy}) is False)
+      (_wm.settled({**_cy, "pr_state": "merged"}), _wm.settled({**_cy, "pr_state": "closed"})) == ("Merged", "Closed without merging"))
+check("settled: pr_state open or absent is not settled; without a branch it falls through to nothing",
+      _wm.settled({**_cy, "pr_state": "open"}) == "" and _wm.settled({**_cy}) == "")
 check("settled: a running record is not settled even when pr_state is merged",
-      _wm.settled({**_cy, "status": "running", "pr_state": "merged"}) is False)
+      _wm.settled({**_cy, "status": "running", "pr_state": "merged"}) == "")
 # ---- _sync_cycle_pr_records: a merged PR is written as pr_state to the cycle record; already-synced records are skipped ----
 import stat as _stat
 _sc_td = _tf.mkdtemp()
@@ -3879,7 +3879,7 @@ try:
           _scn == 1 and _scr.get("pr_state") == "merged" and _scr.get("status") == "awaiting-review")
     _scf.write_text(_json.dumps({**_cy, "status": "stopped-ceiling"}))
     check("sync cycle pr: a cycle that stopped at its limit and whose pull request was merged since is settled too",
-          d._sync_cycle_pr_records() == 1 and _wm.settled(_json.loads(_scf.read_text())) is True)
+          d._sync_cycle_pr_records() == 1 and _wm.settled(_json.loads(_scf.read_text())) == "Merged")
     check("sync cycle pr: a cycle whose pr_state is already set is not updated on the next pass",
           d._sync_cycle_pr_records() == 0)
 finally:

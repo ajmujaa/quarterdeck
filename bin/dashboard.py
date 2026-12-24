@@ -6477,8 +6477,8 @@ class Handler(BaseHTTPRequestHandler):
                 html = (ROOT / "dashboard" / "index.html").read_text()
             except Exception:
                 return self._send(500, "dashboard/index.html is missing", "text/plain")
-            simple = env_flag("QUARTERDECK_UI") == "simple"                    # the Work page (assets/work.js), off unless asked for
-            html = html.replace("__QUARTERDECK_EXT__", "".join(f'<script src="{u}"></script>\n' for u in (["/assets/work.js"] if simple else []) + EXT["scripts"]))
+            simple = env_flag("QUARTERDECK_UI") != "classic"                   # the short menu and its pages (assets/work.js, history.js); "classic" is the dashboard as it was
+            html = html.replace("__QUARTERDECK_EXT__", "".join(f'<script src="{u}"></script>\n' for u in (["/assets/work.js", "/assets/history.js"] if simple else []) + EXT["scripts"]))
             nonce = secrets.token_urlsafe(16)                                  # this response's scripts, and no one else's, may run
             return self._send(200, html.replace("__QUARTERDECK_NONCE__", nonce), "text/html; charset=utf-8", nonce=nonce)
 
@@ -6528,6 +6528,8 @@ class Handler(BaseHTTPRequestHandler):
                 t = next((x for x in w.ticket_list(r["project"]) if x["id"] == r.get("ticket")), {})
                 pr = {"number": r["prnum"], "open": True, "draft": False, "conflict": False, "base": "main", "passed": 3, "failed": 0, "pending": 0} if r.get("pr") else None
                 return self._demo_reply((200, {**_work.decide(r, r.get("demo_diff", ""), "0" * 40, t.get("acceptance", []), pr, "demo/demo"), "why": ""}))
+            if u.path == "/api/history":
+                return self._demo_reply((200, {"jobs": DEMO["world"].job_history()}))
             if u.path == "/api/jobs":               # invented records, the real shape
                 w = DEMO["world"]; away = w.state().get("dismissed_missions") or {}
                 recs = [r for r in sorted(w.cycle_records().values(), key=lambda r: r["started"], reverse=True) if f"cycle:{r['id']}" not in away]
@@ -6634,10 +6636,17 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200 if got else 404, json.dumps(got or {"error": "there is no such job"}))
             except Exception as e:
                 return self._send(500, json.dumps({"error": _why(e)}))
+        if u.path == "/api/history":
+            try:
+                return self._send(200, json.dumps({"jobs": _work.history()}))
+            except Exception as e:
+                return self._send(500, json.dumps({"error": _why(e)}))
         if u.path == "/api/jobs":
             try:
                 return self._send(200, json.dumps(jobs_view()))
             except Exception as e:
+                if demo_on():                                   # Demo was switched on while this was read: answer from it
+                    return self.do_GET()
                 return self._send(500, json.dumps({"error": _why(e)}))
         if u.path == "/api/tickets":
             try:

@@ -556,6 +556,7 @@ function routeState(){
   return {group: g ? g.id : "", view, place: atPlace, id: view === "mission" ? missionId : view === "log" ? logRouteId() : EXT.routeId ? EXT.routeId(view) : "",
           project: !atPlace && projects.includes(sel) ? sel : "", addon: !atPlace && view === "inbox" ? scopeAddon : "", brain: view === "brain" && !atPlace ? brainMode : ""};
 }
+const parseRoute = (h, known) => { const r = routeMod.parseHash(h, known); return !r.ok && EXT.rail ? {...r, group: "work", view: "work"} : r; };       // an address that is not ours opens the first page
 const routeHash = () => routeMod ? routeMod.buildHash(routeState()) : "";
 // Make the address say what the page now shows: a new entry, or (replace, or the same address) the current one rewritten.
 function pushRoute(replace = false){
@@ -607,7 +608,7 @@ function applyRoute(r, draw = true){
 function initRoute(){
   if(routeReady || !routeMod) return;
   const h = location.hash;
-  if(h && h !== "#" && !routeMod.isPairHash(h)) applyRoute(routeMod.parseHash(h, routeKnown()), false);
+  if(h && h !== "#" && !routeMod.isPairHash(h)) applyRoute(parseRoute(h, routeKnown()), false);
   else{
     if(!(S.projects || []).some(p => p.name === keptSel)) keptSel = "";
     if(!VIEWS.some(x => x.id === view && (x.place || "") === atPlace)) view = atPlace || "overview";
@@ -622,7 +623,7 @@ function routeNav(){
   if(!routeMod || !routeReady || routeApplying) return;
   const h = location.hash;
   if(routeMod.isPairHash(h) || h === routeApplied) return;     // a pairing link reloads the page (below); an address already shown is left alone
-  const r = routeMod.parseHash(h, routeKnown());
+  const r = parseRoute(h, routeKnown());
   applyRoute(r);
   if(!r.ok || routeHash() !== h) pushRoute(true);              // an address that was not ours is rewritten as the page it opened (Home), never kept
 }
@@ -632,7 +633,7 @@ function routeBack(hash){
   const at = history.state.qd;
   for(let i = at - 1; i >= 0 && i >= at - 8; i--){
     if(routeLog[i] !== hash) continue;
-    applyRoute(routeMod.parseHash(hash, routeKnown()));     // drawn now; the popstate that follows finds the address already shown and does nothing
+    applyRoute(parseRoute(hash, routeKnown()));     // drawn now; the popstate that follows finds the address already shown and does nothing
     history.go(i - at);
     return true;
   }
@@ -667,7 +668,7 @@ const NAV_GROUPS = [
   {id:"library",     label:"Library",     ic:"book",        views:["documents","panels","notes","showcase"]},
   {id:"settings",    label:"Settings",    ic:"gear",        views:["settings"]},
 ];
-NAV_GROUPS.unshift(...(EXT.groups || []));                 // assets/work.js, served when QUARTERDECK_UI=simple
+NAV_GROUPS.unshift(...(EXT.groups || []));                 // assets/work.js, served unless QUARTERDECK_UI=classic
 const groupOf = v => NAV_GROUPS.find(g => g.views.includes(v)) || NAV_GROUPS.find(g => g.id === (v === "mission" ? "projects" : v === "job" ? "work" : ""));
 // The tab last used in a place. The Projects place was called Work: a tab remembered under that name is still honoured.
 const lastTab = g => { try{ for(const k of g.id === "projects" ? ["projects", "work"] : [g.id]){ const t = localStorage.getItem("quarterdeck.tab." + k); if(t && g.views.includes(t)) return t; } }catch(e){} return g.views[0]; };
@@ -909,11 +910,13 @@ function renderMore(){
     .concat(EXT.places.map(pl => [pl.label, pl.ic, atPlace === pl.id, ["selectPlace", pl.id]]));
   setHtml($("#more-links"), items.map(([l, ic, on, call]) => `<button class="${on ? "on" : ""}" ${on ? 'aria-current="page"' : ""} ${act("seq", ["closeMobileMenu"], call)}>${slIcon(ic)}${esc(l)}</button>`).join(""));
 }
+const inRail = g => !EXT.rail || EXT.rail.includes(g.id);           // the simple pages keep a short rail; every other place is under More tools
 function renderNav(){
   renderProjSwitch();
   const fo = focusNow(), cur = groupOf(view), need = obsAttention(false).length;       // the badge counts everything that needs you, whichever project the page shows
-  setHtml($("#dock-links"), NAV_GROUPS.map(g => railBtn(g.label, g.ic, !atPlace && cur && cur.id === g.id, act("dockGo", lastTab(g)), "", g.id === "projects" ? need : 0)).join("")
-    + EXT.places.map(pl => railBtn(pl.label, pl.ic, atPlace === pl.id, act("selectPlace", pl.id), "", pl.badge ? pl.badge() : 0)).join("")
+  const more = EXT.rail ? railBtn("More tools", "list", !!atPlace || (cur && !inRail(cur)), act("toggleMobileMenu"), "", need) : "";
+  setHtml($("#dock-links"), NAV_GROUPS.filter(inRail).map(g => railBtn(g.label, g.ic, !atPlace && cur && cur.id === g.id, act("dockGo", lastTab(g)), "", g.badge ? g.badge() : g.id === "projects" ? need : 0)).join("") + more
+    + (EXT.rail ? [] : EXT.places).map(pl => railBtn(pl.label, pl.ic, atPlace === pl.id, act("selectPlace", pl.id), "", pl.badge ? pl.badge() : 0)).join("")
     + (fo ? `<button class="rail-btn focus ${fo.endsAt < Date.now() ? "over" : ""}" ${act("dockGo", "brain")} title="Focus: ${esc(fo.names.join(" + "))}" aria-label="Focus timer"><b class="fclock">${focusClock(fo)}</b><span>Focus</span></button>` : ""));
   const sys = S.system;
   for(const wp of [$("#writes-pill"), $("#writes-pill2")]){
@@ -922,7 +925,7 @@ function renderNav(){
       : "Every run writes without asking: it posts, pushes and opens pull requests by itself. Click for details.";
   }
   const tabs = atPlace ? (EXT.places.find(pl => pl.id === atPlace) || {tabs: []}).tabs
-    : [...(EXT.groups ? [["work","Work","inbox"]] : [["overview","Home","house"]]),["inbox","Needs you","exclamation-triangle"],["projects","Projects","briefcase"],["crew","Agents","robot"]];
+    : EXT.rail ? NAV_GROUPS.filter(inRail).map(g => [g.views[0], g.label, g.ic]) : [["overview","Home","house"],["inbox","Needs you","exclamation-triangle"],["projects","Projects","briefcase"],["crew","Agents","robot"]];
   setHtml($("#mobile-bottom"), tabs.map(([id,label,ic]) => (() => { const on = view === id || (id === "projects" && groupOf(view) && groupOf(view).id === "projects" && view !== "inbox"); return `<button class="${on ? "on" : ""}" ${on ? 'aria-current="page"' : ""} ${act("go", id)} aria-label="${label}">${slIcon(ic)}${label}</button>`; })()).join("")
     + `<button ${act("toggleMobileMenu")} aria-label="More navigation">${slIcon("list")}More</button>`);
 }
@@ -2766,7 +2769,7 @@ function viewSettings(){
   const d = setData, row = (k, v, hint) => `<div class="set-row"><span class="set-k">${esc(k)}</span><span class="set-v">${v}</span>${hint ? `<span class="sub">${hint}</span>` : ""}</div>`;
   const up = d.uptime_seconds < 3600 ? Math.floor(d.uptime_seconds / 60) + " minutes" : d.uptime_seconds < 86400 ? Math.floor(d.uptime_seconds / 3600) + " hours" : Math.floor(d.uptime_seconds / 86400) + " days";
   const sec = (title, body) => `<section class="card set-card"><h2>${title}</h2>${body}</section>`;
-  return sec("Appearance", row("Theme", `<div style="max-width:220px">${slSelect({id: "theme-sel", label: "Theme", cls: "nolabel", value: themeNow(), size: "small", options: [["auto", "Auto"], ["light", "Light"], ["dark", "Dark"]], change: actOn("change", "setTheme", T.sel)})}</div>`, "Auto follows this computer's light or dark setting. Saved in this browser only.")
+  const rest = sec("Appearance", row("Theme", `<div style="max-width:220px">${slSelect({id: "theme-sel", label: "Theme", cls: "nolabel", value: themeNow(), size: "small", options: [["auto", "Auto"], ["light", "Light"], ["dark", "Dark"]], change: actOn("change", "setTheme", T.sel)})}</div>`, "Auto follows this computer's light or dark setting. Saved in this browser only.")
       + row("Calm", slSwitch("Calm", {checked: calmOn(), change: actOn("change", "toggleCalm", T.checked), attrs: 'class="js-calm"'}),
         "Larger text and more space, one column, Helm folded away, and only what needs you: everything else waits behind Show everything. Nothing moves or counts up. Saved in this browser only."))
     + sec("Your data", row("Data folder", `<code>${esc(d.data_folder)}</code>`, esc(d.data_why))
@@ -2779,7 +2782,7 @@ function viewSettings(){
       + row("Voice", esc(d.voice) + ", speed " + esc(d.voice_speed), "Speech recognition and the voice run on this computer.")
       + row("Attention timeline", d.attention ? "On" : "Off", "Counts and times only, from your registered projects.")
       + `<p class="sub" style="margin-top:12px">To change any of these, edit <code>${esc((d.env_files[1] || d.env_files[0] || "config/quarterdeck.env"))}</code> and restart the dashboard.</p>`)
-    + sec("Spend limits", limitsCard(d))
+    + (EXT.settings ? "" : sec("Spend limits", limitsCard(d)))
     + sec("Billing: your plan or an API key", billingCard(d.billing))
     + sec("Packs", (d.packs || []).map(x => row(x.label, `<code>${esc(x.id)}</code> ${packPill(x.status)}`, "")).join("")
       + ((d.packs || []).some(x => x.status === "experimental") ? `<p class="sub" style="margin-top:12px">${esc(PACK_NOTE)}</p>` : ""))
@@ -2787,6 +2790,7 @@ function viewSettings(){
       <p style="margin-top:8px"><button class="mlink link" ${act("dockGo", "connections")}>Connections</button> reads only what you switch on, and any credential you enter stays in a private file on this computer.</p>`)
     + sec("This version", row("Version", `<code>${esc(d.commit || "unknown")}</code>`, "Running for " + up + ".")
       + `<p class="sub" style="margin-top:12px">To update, get the new version of the program and restart the dashboard. Your data folder is not touched.</p>`);
+  return EXT.settings ? EXT.settings(sec, limitsCard(d), rest) : rest;
 }
 // Who pays for each duty's model calls. The key field is write-only: the server answers with a presence flag, so there is never a value to show.
 function billingCard(b){
@@ -2819,7 +2823,7 @@ async function setBilling(duty, mode){
 }
 // The dollar limits a person can set. A limit that is empty is the program's default; one above the default is marked, so a loosened limit is never a surprise.
 const LIMIT_ROWS = [["call", "Per model call", "The most one call may spend. A call past this has gone wrong."],
-                    ["cycle", "Per cycle", "The most one cycle may spend. It cannot be less than the per-call limit."],
+                    ["cycle", "Per job", "The most one job may spend. It cannot be less than the per-call limit."],
                     ["day", "Per day, automatic work", "Queued and scheduled work starts nothing new once today's spend reaches this. A run you start by hand is never stopped by it."]];
 function limitsCard(d){
   const L = d.limits || {limits: {}, spent_today: 0}, capNow = d.billing && d.billing.caps && d.billing.caps.daily_usd != null ? d.billing.caps.daily_usd : "";

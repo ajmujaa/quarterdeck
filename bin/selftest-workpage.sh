@@ -1,9 +1,9 @@
 #!/bin/bash
-# The Work page of the dashboard (assets/work.js, QUARTERDECK_UI=simple): a request becomes a draft, a draft becomes a job, a question is answered, a limit is raised.
+# The Work page of the dashboard (assets/work.js, the default): a request becomes a draft, a draft becomes a job, a question is answered, a limit is raised.
 # A real dashboard on a free port in a throwaway Quarterdeck, the fake model, a real git repository, no network and no real model.
 #   1  GET /api/jobs and POST /api/ticket/start: the shapes and the refusals; the draft is kept when the job cannot start
 #      GET /api/job and POST /api/job/action (the Decide view): the change, the checks, a pull request pushed at the commit shown, a branch thrown away
-#   2  without the setting nothing of it is served
+#   2  with QUARTERDECK_UI=classic nothing of it is served
 #   3  the page in a headless browser, at 1280 and 390 pixels, by keyboard and in Demo mode (skipped, saying so, when this machine has none)
 # QD_KEEP_SHOTS=<folder> copies the pictures there.
 ST_PROVIDER=fake
@@ -53,13 +53,13 @@ P
 up() { # up <the setting>
   [ -z "$DASH" ] || { kill "$DASH" 2>/dev/null; wait "$DASH" 2>/dev/null; }
   PORT=$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1]); s.close()'); export QD_PORT="$PORT"
-  QUARTERDECK_UI="$1" QUARTERDECK_DASHBOARD_PORT="$PORT" python3 "$T/bin/dashboard.py" > "$T/dash.log" 2>&1 & DASH=$!
+  ${1:+env QUARTERDECK_UI="$1"} env QUARTERDECK_DASHBOARD_PORT="$PORT" python3 "$T/bin/dashboard.py" > "$T/dash.log" 2>&1 & DASH=$!
   st_http_up "http://127.0.0.1:$PORT/api/health" || { echo "  FAIL  the dashboard did not start: $(tail -3 "$T/dash.log" | tr '\n' ' ')"; exit 1; }
 }
-up ""
-ck "without the setting the page does not carry the Work page" '! curl -s "http://127.0.0.1:$PORT/" | grep '"'"'src=./assets/work.js'"'"' >/dev/null'
-up simple
-ck "with it, it does" 'curl -s "http://127.0.0.1:$PORT/" | grep '"'"'src=./assets/work.js'"'"' >/dev/null'
+up classic
+ck "with the classic setting the page does not carry the Work page" '! curl -s "http://127.0.0.1:$PORT/" | grep '"'"'src=./assets/work.js'"'"' >/dev/null'
+unset QUARTERDECK_UI; up
+ck "with no setting, it does" 'curl -s "http://127.0.0.1:$PORT/" | grep '"'"'src=./assets/work.js'"'"' >/dev/null'
 ck "the setting works from your own config file, with quotes and without" 'cd "$T/bin" && for v in "=simple" "=\"simple\"" "=simple   # on"; do mkdir -p "$T/cfg/config"; echo "QUARTERDECK_UI$v" > "$T/cfg/config/quarterdeck.env"; [ "$(env -u QUARTERDECK_UI python3 -c "import projectroots as p, pathlib; print(p.env_flag(\"QUARTERDECK_UI\", \"\", (pathlib.Path(\"$T/cfg\"),)))")" = simple ] || break; v=ok; done; [ "$v" = ok ]'
 ck "an unpaired reader gets nothing from /api/jobs" '[ "$(curl -s -o /dev/null -w "%{http_code}" "http://127.0.0.1:$PORT/api/jobs")" = 401 ]'
 
@@ -110,6 +110,13 @@ chk("a branch that is not what the crew built is said to have moved, and is not 
 hub("branch", "-f", "ticket/2-x", r["head"])
 code, got = act(2, "discard")
 chk("one that is goes, with the command that brings it back", code == 200 and r["head"][:12] in got["undo"] and hub("branch", "--list", "ticket/2-x") == "" and "cyc-hub-t2-1" not in [x["id"] for x in w.rows()])
+hist = lambda: {x["id"]: x["outcome"] for x in w.history()}
+chk("  and is in the history as discarded, while what waits for you is not in it", hist() == {"cyc-hub-t2-1": "Discarded"})
+d.write_json(d.CYCLES / "cyc-hub-t3-1.json", {**d.read_json(d.CYCLES / "cyc-hub-t3-1.json", {}), "status": "stopped"}); d.mission_action({"id": "cycle:cyc-hub-t3-1", "action": "dismiss"}); hub("branch", "-f", "ticket/4-x", "main")
+d.write_json(d.CYCLES / "cyc-hub-t4-1.json", {**r, "id": "cyc-hub-t4-1", "ticket": 4, "branch": "ticket/4-x"})
+d.write_json(d.CYCLES / "cyc-hub-t5-1.json", {**r, "id": "cyc-hub-t5-1", "ticket": 5, "branch": "ticket/5-x"})
+d.write_json(d.CYCLES / "cyc-hub-t6-1.json", {**r, "id": "cyc-hub-t6-1", "ticket": 6, "status": "nothing", "branch": None})
+chk("  each other end has its own word", hist() == {"cyc-hub-t2-1": "Discarded", "cyc-hub-t3-1": "Put away", "cyc-hub-t4-1": "Merged", "cyc-hub-t5-1": "Branch removed", "cyc-hub-t6-1": "Nothing needed changing"})
 sys.exit(bool(bad))
 P
 ) || fails=$((fails + 1))
@@ -120,7 +127,7 @@ if node "$REAL/bin/work-page.mjs" probe >/dev/null 2>&1; then
   printf '%s\n' "$OUT" | sed -n -e 's/^ok /  ok    /p' -e 's/^FAIL /  FAIL  /p'
   nf=$(printf '%s\n' "$OUT" | grep -c '^FAIL '); fails=$((fails + nf))
   if [ "$RC" != 0 ] && [ "$nf" = 0 ]; then printf '  FAIL  the page test crashed: %s\n' "$(printf '%s\n' "$OUT" | tail -3 | tr '\n' ' ')"; fails=$((fails + 1)); fi
-  ck "names, headings, contrast and labels pass the accessibility check, in both themes" 'env -u QUARTERDECK_DASHBOARD_PORT QUARTERDECK_UI=simple node "$REAL/bin/a11y-check.mjs" --views work 2>&1 | tail -1 | jq -e ".views == 4 and .issues == 0"'
+  ck "names, headings, contrast and labels pass the accessibility check, in both themes" 'env -u QUARTERDECK_DASHBOARD_PORT QUARTERDECK_UI=simple node "$REAL/bin/a11y-check.mjs" --views work,history,settings 2>&1 | tail -1 | jq -e ".views == 12 and .issues == 0"'
   [ -z "${QD_KEEP_SHOTS:-}" ] || cp -R "$T/shots/." "$QD_KEEP_SHOTS"
 else
   st_skip_browser "the Work page itself is not run"

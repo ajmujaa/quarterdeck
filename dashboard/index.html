@@ -3191,7 +3191,7 @@ $("#run-dlg").addEventListener("sl-after-hide", e => {            // back to the
   setTimeout(() => focusRun(key), 60);                           // after Shoelace has let go of focus
 });
 /* ---- spend ---- */
-const usd = v => v == null ? "none" : "$" + (v >= 100 ? v.toFixed(0) : v.toFixed(2));
+const usd = v => { const n = v == null || v === "" ? NaN : Number(v); return Number.isFinite(n) ? "$" + n.toFixed(n >= 100 ? 0 : 2) : "none"; };   // the server sends the spend limits as text
 // Rough cost of one fix by tier until real fixes have run, then the measured
 // average replaces it. Shown as an estimate either way.
 const TIER_GUESS = {mechanical: 2, routine: 5, intricate: 11, hard: 16};
@@ -5491,6 +5491,14 @@ function pageMeta(v){
        ${(p.guardrails||[]).length ? btn(p.guardrails.length + " guardrails", {size: "small", click: act("showGuardrails")}) : ""}`;
   return {kicker, title, sub, acts, p, scope, project: null};
 }
+// A page that throws says what went wrong instead of leaving the last thing it drew (often its loading placeholders) on screen for good.
+function drawPage(draw){
+  try{ return draw(); }
+  catch(e){
+    console.error(e);
+    return `<div role="alert">${emptyState({title: "This page could not be shown.", body: "The other pages still work. The error was: " + (e && e.message || e), label: "Reload", click: act("reloadPage")})}</div>`;
+  }
+}
 function render(){
   if(!S) return;
   syncSel();
@@ -5537,9 +5545,9 @@ function render(){
   renderTabs(v.id);
   const hadTab = $("#view").contains(document.activeElement) && document.activeElement.tagName === "SL-TAB";
   if(needsProject) setHtml($("#view"), emptyState({kicker: v.label, title: "No projects yet.", body: "This page fills in once a project is added.", label: "Add a project", click: act("openAttach")}));
-  else if(!brainMounted) setHtml($("#view"), fleetNote + (({overview:viewCommandCenterNew, projects:viewProjects, brain:viewBrain, missions:viewMissions, notes:viewNotes, timeline:viewTimeline, inbox:viewInbox, mission:viewMission,
+  else if(!brainMounted) setHtml($("#view"), fleetNote + drawPage(({overview:viewCommandCenterNew, projects:viewProjects, brain:viewBrain, missions:viewMissions, notes:viewNotes, timeline:viewTimeline, inbox:viewInbox, mission:viewMission,
                            showcase:viewShowcase, operations:viewOperations, panels:viewPanels, documents:viewDocuments,
-                           board:viewBoard, prs:viewPrs, spend:viewSpend, crew:viewCrew, fleet:viewFleet, connections:viewConnections, settings:viewSettings, ledger:viewLedger, log:viewLog})[v.id] || v.render)());
+                           board:viewBoard, prs:viewPrs, spend:viewSpend, crew:viewCrew, fleet:viewFleet, connections:viewConnections, settings:viewSettings, ledger:viewLedger, log:viewLog})[v.id] || v.render));
   if(runBack && Date.now() < runBack.until && (!document.activeElement || document.activeElement === document.body)) setTimeout(() => focusRun(runBack.key), 40);   // the poll re-draws the rows: the Run button the dialog gave focus back to keeps it
   if(hadTab) setTimeout(() => { const t = $("#view sl-tab[active]"); if(t) t.focus(); }, 60);
   for(const k of keep){ const c = document.getElementById(k.id); if(!c) continue; c.value = k.v;

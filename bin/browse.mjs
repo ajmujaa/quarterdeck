@@ -100,7 +100,8 @@ async function launch(base) {
   const args = [
     `--proxy-server=http://127.0.0.1:${dead.address().port}`, `--proxy-bypass-list=<-loopback>;${host}`,
     `--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE ${hostname.replace(/^\[|\]$/g, "")}`,
-    "--webrtc-ip-handling-policy=disable_non_proxied_udp",
+    // the same rule under both its names: Chromium 158 ignores the first and let STUN packets out to another loopback port
+    "--webrtc-ip-handling-policy=disable_non_proxied_udp", "--force-webrtc-ip-handling-policy=disable_non_proxied_udp",
   ];
   if (process.env.QUARTERDECK_BROWSE_NETLOG) args.push(`--log-net-log=${process.env.QUARTERDECK_BROWSE_NETLOG}`);   // the selftest reads it to prove no name was looked up
   try {

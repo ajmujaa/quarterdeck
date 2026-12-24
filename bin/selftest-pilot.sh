@@ -68,6 +68,7 @@ JS
 QUARTERDECK_APP_NET=share QUARTERDECK_BROWSE="$T/lxbrowse.mjs" lxduty st_duty pilot --pr 4 --apply
 ck "on Linux with QUARTERDECK_APP_NET=share the app is started through bwrap with --share-net, and the run goes on (PASSED)" '[ "$(last_verdict)" = PASSED ] && grep -- "--share-net" "$T/lxbin/bwrap.log" | grep -q "http.server" && grep -- "--unshare-all" "$T/lxbin/bwrap.log" | grep -q "http.server"'
 git -C "$T/work" checkout -q main
+rm -rf "$T/state/findings" "$T"/workspace/*pilot*.md          # that run rightly wrote both; the checks below look for none
 
 # the plan format is checked by the harness before anything is driven
 printf '%s' '{"base":"http://127.0.0.1:1","flows":[
@@ -85,7 +86,7 @@ ck "  a flow that expects nothing is refused as proving nothing" 'jq -r ".errors
 
 # ---- round 5 H2: the page under check cannot open a WebSocket to another address, and the browser keeps its own sandbox ----------------------
 ck "H2 the driver closes every WebSocket that is not to the app's own address, and launches Chromium with its renderer sandbox on" 'grep -q "routeWebSocket" "$REAL/bin/browse.mjs" && grep -q "chromiumSandbox: true" "$REAL/bin/browse.mjs"'
-ck "M4 the driver launches Chromium behind a dead proxy with only the app bypassing it, no name lookups, and no WebRTC UDP outside the proxy" '( for f in "--proxy-server=" "--proxy-bypass-list=<-loopback>;" "--host-resolver-rules=MAP \* ~NOTFOUND , EXCLUDE" "--webrtc-ip-handling-policy=disable_non_proxied_udp" "serviceWorkers: \"block\""; do grep -q -e "$f" "$REAL/bin/browse.mjs" || exit 1; done )'
+ck "M4 the driver launches Chromium behind a dead proxy with only the app bypassing it, no name lookups, and no WebRTC UDP outside the proxy" '( for f in "--proxy-server=" "--proxy-bypass-list=<-loopback>;" "--host-resolver-rules=MAP \* ~NOTFOUND , EXCLUDE" "--webrtc-ip-handling-policy=disable_non_proxied_udp" "--force-webrtc-ip-handling-policy=disable_non_proxied_udp" "serviceWorkers: \"block\""; do grep -q -e "$f" "$REAL/bin/browse.mjs" || exit 1; done )'
 if st_have_browser; then
   WSP=$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1]); s.close()')
   WSE=$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1]); s.close()')
@@ -237,10 +238,13 @@ RESULT: PLAN 1 flow(s)'
   git -C "$T/work" checkout -q main
   PR_TITLE="Needs settings" st_pr 2 feat-env ok.html '<!doctype html><html><body><p id="hi">Welcome</p><form><input id="email"><button id="go">Sign in</button></form></body></html>' \
     err.html '<!doctype html><html><body><h1>Configuration Error</h1><p>Missing Supabase environment variables</p></body></html>' index.html 'placeholder' .env 'FROM_DOTENV=1'
-  ENVSTART="[ -n \"\$SUPABASE_URL\" ] && cp ok.html index.html || cp err.html index.html; env > \"$T/seen-env.txt\"; exec python3 -m http.server \"\$PORT\" --bind 127.0.0.1 # $MARK"
+  # the app prints its environment, and its output is in the duty's log: on Linux the sandbox has no other way out of the worktree
+  seen() { sed -n 's/^SEEN //p' "$T"/logs/*pilot*.log > "$T/seen-env.txt"; rm -f "$T"/logs/*pilot*.log; }
+  ENVSTART="[ -n \"\$SUPABASE_URL\" ] && cp ok.html index.html || cp err.html index.html; env | sed 's/^/SEEN /'; exec python3 -m http.server \"\$PORT\" --bind 127.0.0.1 # $MARK"
   st_registry '["pilot"]' "$(jq -nc --arg s "$ENVSTART" '{qa:{start:$s, ready:"/"}}')"
   st_noreplies; st_reply default "$OKPLAN"; : > "$T/claude-calls"; rm -rf "$T/state/findings" "$T/state/pilot" "$T"/workspace/*pilot*.md "$T/gh-calls"
   OWNER_SENTINEL=owner-secret-do-not-pass st_duty pilot --pr 2 --apply
+  seen
   ck "an app that shows only a configuration error is BLOCKED with what it says, not FAILED and not PASSED" '[ "$(last_verdict)" = BLOCKED ] && grep -q "Missing Supabase environment variables" <<<"$(last_detail)" && ! grep -qE "FAILED|PASSED" <<<"$(last_verdict)"'
   shot=$(sed -n 's/.*(screenshot: \([^)]*\)).*/\1/p' <<<"$(last_detail)" | head -1)
   ck "  with the picture of that screen, taken by the harness under the duty's own state" '[ -s "$shot" ] && [[ "$shot" == "$T/state/pilot/"* ]]'
@@ -250,6 +254,7 @@ RESULT: PLAN 1 flow(s)'
   st_registry '["pilot"]' "$(jq -nc --arg s "$ENVSTART" '{qa:{start:$s, ready:"/", env:{SUPABASE_URL:"http://127.0.0.1:54321", SUPABASE_ANON_KEY:"synthetic-key", FEATURE_LEVEL:3}}}')"
   st_noreplies; st_reply default "$OKPLAN"; : > "$T/claude-calls"; rm -rf "$T/state/findings" "$T/state/pilot"
   OWNER_SENTINEL=owner-secret-do-not-pass st_duty pilot --pr 2 --apply
+  seen
   ck "the same app with qa.env set renders its form and is judged normally: PASSED" '[ "$(last_verdict)" = PASSED ]'
   ck "  the qa.env values (strings and numbers) reached the app, and still nothing else of the owner's did" 'grep -q "^SUPABASE_URL=http://127.0.0.1:54321$" "$T/seen-env.txt" && grep -q "^SUPABASE_ANON_KEY=synthetic-key$" "$T/seen-env.txt" && grep -q "^FEATURE_LEVEL=3$" "$T/seen-env.txt" && ! grep -q "owner-secret-do-not-pass" "$T/seen-env.txt" && ! grep -q "FROM_DOTENV" "$T/seen-env.txt"'
   ck "  the models were asked, because there was an app to plan against" '[ "$(wc -l < "$T/claude-calls" | tr -d " ")" = 3 ]'

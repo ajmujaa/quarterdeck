@@ -60,6 +60,11 @@ done
 [[ "$ISSUE" =~ ^[0-9]+$ ]] || [ -n "$TICKET" ] || die "purser: which issue? --issue <number> (or --ticket <number> for a local ticket)"
 
 acquire_lock "purser-$PROJECT"
+trap 'drop_base_worktree; release_lock' EXIT
+# Read the base branch, never whatever branch the owner's checkout happens to have open (issue 247; fails open to the
+# local base branch, and to the live checkout as a last resort, since a flaky fetch must not block routine work).
+READ_DIR="$WORKDIR"
+if bw=$(base_worktree "$WORKDIR" "$(project_get "$PROJECT" default_branch main)" "purser-$PROJECT"); then READ_DIR="$bw"; fi
 if [ -n "$TICKET" ]; then
   # A local ticket: the text is in the data folder (bin/tickets.py), nothing is read from GitHub, and nothing is written to it.
   ticket_load "$PROJECT" "$TICKET"
@@ -142,7 +147,7 @@ RESULT: READY <n> requirement(s)
   or, instead of both lines, the single line
 RESULT: NEEDS_HUMAN <what must be decided or split first>"
 
-result=$(claude_run "$WORKDIR" "$prompt"); rc=$?
+result=$(claude_run "$READ_DIR" "$prompt"); rc=$?
 case $rc in
   0) : ;;
   2) say "quarterdeck: usage limit reached — nothing written"; exit 0 ;;

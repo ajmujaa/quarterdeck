@@ -457,6 +457,20 @@ if [ "$APPLY" != 1 ]; then
   finish report-only "report only: the purser and the dev panel ran (they write nothing outside Quarterdeck's own folders). Each later stage is listed with what it would do. Add --apply to run them." 0
 fi
 
+# ---- pin the commit the plan was written against, so the build reads the exact same one (issue 247) ---------------------------------
+# The panel's own base_worktree call already fetched and read origin/<base> (or the local base on a flaky fetch); this
+# is the one the shipwright must build from too, or the base could move between the plan and the build even though
+# both nominally read "the same branch". Pinned once per cycle: a resume never re-fetches, so the record's commit
+# field is this cycle's single source of truth from here on.
+if [ -z "$(jq -r '.commit // empty' "$REC")" ]; then
+  BASE_BRANCH=$(project_get "$PROJECT" default_branch main)
+  bw=$(base_worktree "$WORKDIR" "$BASE_BRANCH" "cycle-$PROJECT-$KEY") || finish failed "could not read $BASE_BRANCH to pin the commit to build from" 1
+  commit=$(safe_git -C "$bw" rev-parse HEAD) || finish failed "could not read the commit of the worktree just made of $BASE_BRANCH" 1
+  drop_base_worktree
+  rec_set --arg c "$commit" '.commit = $c'
+fi
+export QUARTERDECK_BASE_COMMIT="$(jq -r .commit "$REC")"
+
 # ---- 3. the shipwright, on a local ticket: a local branch, then stop for a person -----------------------------------------------------
 if [ -n "$TICKET" ]; then
   if [ "$(stage_state shipwright)" != done ]; then

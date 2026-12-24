@@ -117,14 +117,23 @@ if [ -n "$TICKET" ] && safe_git -C "$SOURCE_REPO_DIR" rev-parse --verify -q "ref
   fi
 fi
 
-# Always branch from the freshest base, never from whatever the working copy
-# happens to be sitting on.
-guard 120 "${SAFE_GIT[@]}" -C "$SOURCE_REPO_DIR" fetch -q origin "$BASE" 2>>"$LOG_FILE" || log "fetch failed; using local $BASE"
 cleanup_wt
-if ! safe_git -C "$SOURCE_REPO_DIR" worktree add -q --detach "$WT" "origin/$BASE" 2>>"$LOG_FILE"; then
-  BASE_REF="$BASE"
-  safe_git -C "$SOURCE_REPO_DIR" worktree add -q --detach "$WT" "$BASE" 2>>"$LOG_FILE" \
-    || die "could not create a worktree at $WT"
+if [ -n "${QUARTERDECK_BASE_COMMIT:-}" ]; then
+  # A cycle already pinned the exact commit its plan was written against (issue 247): build from that commit
+  # directly, never re-resolving $BASE, or the remote could move between the plan and this build even though both
+  # nominally read "the same branch".
+  BASE_REF="$QUARTERDECK_BASE_COMMIT"
+  safe_git -C "$SOURCE_REPO_DIR" worktree add -q --detach "$WT" "$QUARTERDECK_BASE_COMMIT" 2>>"$LOG_FILE" \
+    || die "could not create a worktree at the cycle's pinned commit $QUARTERDECK_BASE_COMMIT"
+else
+  # Always branch from the freshest base, never from whatever the working copy
+  # happens to be sitting on.
+  guard 120 "${SAFE_GIT[@]}" -C "$SOURCE_REPO_DIR" fetch -q origin "$BASE" 2>>"$LOG_FILE" || log "fetch failed; using local $BASE"
+  if ! safe_git -C "$SOURCE_REPO_DIR" worktree add -q --detach "$WT" "origin/$BASE" 2>>"$LOG_FILE"; then
+    BASE_REF="$BASE"
+    safe_git -C "$SOURCE_REPO_DIR" worktree add -q --detach "$WT" "$BASE" 2>>"$LOG_FILE" \
+      || die "could not create a worktree at $WT"
+  fi
 fi
 worktree_pin "$WT" || die "could not pin the worktree's .git file"
 # -B, not -b: a previous dry run on this issue leaves the branch behind, and a

@@ -46,8 +46,14 @@ FROM="${FROM/#\~/$HOME}"
 # Keyed by the document, not just the project: two findings documents can be
 # filed at once (two fixes filing two different items in the same project),
 # and only refiling the SAME document should wait.
-acquire_lock "foreman-$PROJECT-$(basename "$FROM" | tr -c 'A-Za-z0-9._-' '_')"
+LOCK_KEY="foreman-$PROJECT-$(basename "$FROM" | tr -c 'A-Za-z0-9._-' '_')"
+acquire_lock "$LOCK_KEY"
+trap 'drop_base_worktree; release_lock' EXIT
 export QUARTERDECK_RUN_ID="$(tr '/' '_' <<<"$REPO")-foreman-$(date +%s)"
+# Read the base branch, never whatever branch the owner's checkout happens to have open (issue 247; fails open to the
+# local base branch, and to the live checkout as a last resort, since a flaky fetch must not block routine work).
+READ_DIR="$WORKDIR"
+if bw=$(base_worktree "$WORKDIR" "$(project_get "$PROJECT" default_branch main)" "$LOCK_KEY"); then READ_DIR="$bw"; fi
 
 # What is already filed. Given to the model so it can dedupe against reality
 # rather than guess — the most common failure of an issue-filing agent is
@@ -99,7 +105,7 @@ RESULT: FILE <count>
   or
 RESULT: NONE <reason>"
 
-result=$(claude_run "$WORKDIR" "$prompt"); rc=$?
+result=$(claude_run "$READ_DIR" "$prompt"); rc=$?
 [ $rc = 2 ] && { say "quarterdeck: usage limit reached — nothing filed"; exit 0; }
 [ $rc = 0 ] && [ -n "$result" ] || { record_run "$PROJECT" foreman ERROR "run failed"; die "foreman run failed"; }
 

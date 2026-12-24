@@ -1397,6 +1397,35 @@ for n in os.listdir(nm):
         one(e, os.path.join(out, n))
 PY
 }
+# base_worktree <source-repo> <base-branch> <key> -> worktree path on stdout. A plan or advisory duty (purser, panel's
+# dev mode, planner, foreman, harbourmaster) must read the base branch, never whatever the owner's checkout happens to
+# have open (issue 247, the same fault #246/ADR 0005 fixed for the surveyor) — but unlike the surveyor these duties
+# FAIL OPEN: a flaky fetch falls back to the local base branch rather than refusing to run, because nothing here gates
+# a merge. Fetched into a ref of its own, never FETCH_HEAD: several of these duties can fetch in the same checkout at
+# the same moment, and each fetch empties that file (ADR 0005 again). <key> is the caller's own lock key, so two
+# concurrent callers never collide on worktree path or ref.
+BASE_WT="" BASE_WT_SRC="" BASE_WT_REF=""
+base_worktree() {
+  local src=$1 base=$2 key=$3 wt ref
+  wt="$QUARTERDECK_HOME/workspace/wt-base-${key}"
+  ref="refs/quarterdeck/${wt##*/}"
+  if guard 180 "${SAFE_GIT[@]}" -C "$src" fetch -q --no-tags --no-write-fetch-head origin "+refs/heads/$base:$ref" 2>>"${LOG_FILE:-/dev/null}" \
+     && worktree_at "$src" "$wt" "$ref"; then
+    BASE_WT="$wt"; BASE_WT_SRC="$src"; BASE_WT_REF="$ref"; printf '%s' "$wt"; return 0
+  fi
+  safe_git -C "$src" update-ref -d "$ref" >/dev/null 2>&1 || true
+  if worktree_at "$src" "$wt" "$base"; then
+    BASE_WT="$wt"; BASE_WT_SRC="$src"; BASE_WT_REF=""; printf '%s' "$wt"; return 0
+  fi
+  BASE_WT=""; BASE_WT_SRC=""; BASE_WT_REF=""
+  return 1
+}
+drop_base_worktree() { # cleans up whatever base_worktree last made, if anything; a no-op otherwise, so a trap can call it unconditionally
+  [ -n "$BASE_WT" ] || return 0
+  safe_git -C "$BASE_WT_SRC" worktree remove --force "$BASE_WT" >/dev/null 2>&1 || true
+  [ -z "$BASE_WT_REF" ] || safe_git -C "$BASE_WT_SRC" update-ref -d "$BASE_WT_REF" >/dev/null 2>&1 || true
+  BASE_WT=""; BASE_WT_SRC=""; BASE_WT_REF=""
+}
 _qd_nm_borrowed() { # _qd_nm_borrowed <physical-worktree> — the node_modules target worktree_at linked, if the link is still exactly that; else nothing
   local rec t; rec=$(cat "$1.nmlink" 2>/dev/null) || return 0
   t=$(readlink "$1/node_modules" 2>/dev/null) || return 0

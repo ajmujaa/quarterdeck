@@ -44,6 +44,10 @@ export QUARTERDECK_RUN_ID="$(tr '/' '_' <<<"$(project_get "$PROJECT" repo)")-joi
 
 OUT="$QUARTERDECK_HOME/workspace/${PROJECT}-joiner-$(date +%Y-%m-%d).md"
 
+# The joiner always reads the live checkout, whatever branch it has open (unlike purser/panel/planner/foreman/
+# harbourmaster, which read the base branch per issue 247) — so it says which branch that is.
+log "joiner: reading the live checkout, branch $(safe_git -C "$WORKDIR" rev-parse --abbrev-ref HEAD 2>/dev/null || echo '?')"
+
 working_on "interface: ${SCOPE:-everything}"
 say "quarterdeck: joiner reading ${SCOPE:-the interface} in $PROJECT"
 

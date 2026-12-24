@@ -55,6 +55,14 @@ ck "a head that moved: ERROR, no model asked, nothing posted or marked as review
 ck "  no worktree is left, and the owner's checkout is unchanged" 'no_worktree && [ "$(owner)" = "$before" ]'
 cp "$T/pr-1.bak" "$T/ghdata/pr-1.json"
 
+# ---- a change that is only in this checkout -------------------------------------------------------------------------------
+LOCAL=$(jq -r .headRefOid "$T/ghdata/pr-1.json")
+fresh; st_duty surveyor --diff main --head "$LOCAL" --apply
+ck "a local branch: the reviewer reads that commit and its diff, and the findings file names it" '[ "$(last_verdict)" = CLEAN ] && grep -q "ONLY IN THE PR" "$T/seen" && ! grep -q "OWNER VERSION" "$T/seen" && jq -r .prompt "$T/claude-calls" | grep -q "^+PR VERSION" && [ "$(jq -r .head "$T/state/findings/tp-diff-${LOCAL:0:12}-surveyor.json")" = "$LOCAL" ]'
+ck "  GitHub is not asked or told anything, and nothing is left behind" '[ ! -s "$T/gh-calls" ] && no_worktree && [ "$(refs)" = "$refs_before" ] && [ "$(owner)" = "$before" ]'
+st_duty surveyor --diff main; ck "  --diff without a full commit id in --head is refused" '[ "$RC" != 0 ] && grep -q "full commit id" <<<"$OUT"'
+st_duty surveyor --diff "--output=x" --head "$LOCAL"; ck "  and so is a base that is not a name" '[ "$RC" != 0 ] && grep -q "branch or commit name" <<<"$OUT"'
+
 # ---- stopped half way ---------------------------------------------------------------------------------------------------
 fresh; touch "$T/stop-it"; st_duty surveyor --pr 1 --apply
 ck "stopped during the review: no worktree, ref or lock is left" '[ "$(refs)" = "$refs_before" ] && [ -s "$T/seen" ] && [ "$RC" != 0 ] && no_worktree && [ ! -d "$T/state/surveyor-tp-1.lock" ]'

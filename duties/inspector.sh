@@ -12,6 +12,8 @@
 #
 #   qtdeck run <p> inspector --pr 218
 #   qtdeck run <p> inspector --pr 218 --issue 204 --apply
+#   qtdeck run <p> inspector --diff <base> --head <commit> [--ticket 3] [--apply]    a change that is only in this checkout, against what the local
+#                                                     ticket asks for: the verdict goes in the ledger, nothing goes to GitHub
 #
 # Contract:
 #   TEST_JSON: {"exists":bool,"name":"","given":"","when":"","then":"","where":""}
@@ -36,25 +38,39 @@ ADR_ON=0; ADR_BLOCK=""
 if [ -f "$QUARTERDECK_DIR/bin/decisions.sh" ]; then source "$QUARTERDECK_DIR/bin/decisions.sh"; ADR_ON=1; fi
 VERIFY=$(project_get "$PROJECT" verify)
 
-APPLY=0 PR="" ISSUE=""
+APPLY=0 PR="" ISSUE="" DBASE="" DHEAD="" TICKET=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --apply) APPLY=1 ;;
     --pr)    PR="${2:-}"; need_num "--pr" "$PR"; shift ;;
     --issue) ISSUE="${2:-}"; need_num "--issue" "$ISSUE"; shift ;;
+    --diff)  DBASE="${2:-}"; shift ;;
+    --head)  DHEAD="${2:-}"; shift ;;
+    --ticket) TICKET="${2:-}"; need_num "--ticket" "$TICKET"; shift ;;
     *) die "inspector: unknown argument '$1'" ;;
   esac
   shift
 done
 [ "${QUARTERDECK_DRY_RUN:-1}" = 0 ] && APPLY=1
+what="#$PR"
+if [ -n "$DBASE$DHEAD" ]; then
+  [ -z "$PR$ISSUE" ] || die "inspector takes --pr <number> or --diff <base> --head <commit>, not both"
+  need_local_diff inspector "$DBASE" "$DHEAD"
+  PR="diff-${DHEAD:0:12}" what="@${DHEAD:0:8}"
+fi
 [ -n "$PR" ] || die "inspector needs a pull request: --pr <number>"
 
 # Keyed by the PR, not just the project — matching the worktree below, which
 # already isolates the build per PR. Two different PRs inspect side by side;
 # the same PR twice still waits.
 acquire_lock "inspector-$PROJECT-$PR"
-export QUARTERDECK_RUN_ID="$(tr '/' '_' <<<"$REPO")-inspect-$PR"
+export QUARTERDECK_RUN_ID="$(tr '/' '_' <<<"${REPO:-$PROJECT}")-inspect-$PR"
 
+if [ -n "$DBASE" ]; then
+  title=$(safe_git -C "$SOURCE_REPO_DIR" log -1 --format=%s "$DHEAD") claim="$(safe_git -C "$SOURCE_REPO_DIR" log -1 --format=%B "$DHEAD")"
+  [ -z "$TICKET" ] || { ticket_load "$PROJECT" "$TICKET"; claim="THE TICKET THIS CHANGE WAS BUILT FOR
+$TK_TEXT"; }
+else
 meta=$(guard 60 "$GH" pr view "$PR" -R "$REPO" --json number,title,body,state,headRefName,isCrossRepository 2>>"$LOG_FILE") \
   || die "cannot read $REPO#$PR"
 if why=$(fork_refuse "$meta"); then
@@ -86,8 +102,10 @@ $issue"
   fi
 fi
 
-working_on "PR #$PR — $title"
-say "quarterdeck: inspector on $REPO#$PR — $title"
+fi
+
+working_on "$([ -n "$DBASE" ] || echo "PR ")$what — $title"
+say "quarterdeck: inspector on ${REPO:-$PROJECT}$what — $title"
 
 WT="$QUARTERDECK_HOME/workspace/wt-inspect-${PROJECT}-${PR}"
 cleanup_wt() { safe_git -C "$SOURCE_REPO_DIR" worktree remove --force "$WT" >/dev/null 2>&1 || true; }
@@ -95,9 +113,9 @@ trap 'cleanup_wt; release_lock' EXIT
 
 # Build the pull request's own head, not the branch name — a fork's branch does
 # not exist locally, and refs/pull/N/head always does.
-guard 180 "${SAFE_GIT[@]}" -C "$SOURCE_REPO_DIR" fetch -q origin "pull/$PR/head" 2>>"$LOG_FILE" \
+[ -n "$DBASE" ] || guard 180 "${SAFE_GIT[@]}" -C "$SOURCE_REPO_DIR" fetch -q origin "pull/$PR/head" 2>>"$LOG_FILE" \
   || die "could not fetch pull/$PR/head"
-worktree_at "$SOURCE_REPO_DIR" "$WT" FETCH_HEAD || die "could not create a worktree at $WT"
+worktree_at "$SOURCE_REPO_DIR" "$WT" "${DHEAD:-FETCH_HEAD}" || die "could not create a worktree at $WT"
 
 # Run the project's own check here rather than trusting the description or a
 # green tick on a stale commit.
@@ -114,7 +132,8 @@ fi
 # deployed, and they fail for reasons no local check can see — a preview that
 # will not deploy, a runner the change broke. Read by the harness, so the model
 # is told the facts rather than left to fetch them.
-CI_JSON=$(guard 60 "$GH" pr view "$PR" -R "$REPO" --json statusCheckRollup 2>>"$LOG_FILE" || echo '{}')
+CI_JSON='{}' HEAD_SHA=""
+[ -n "$DBASE" ] || CI_JSON=$(guard 60 "$GH" pr view "$PR" -R "$REPO" --json statusCheckRollup 2>>"$LOG_FILE" || echo '{}')
 ci() { jq -r --argjson want "$1" '[.statusCheckRollup[]?
         | ((.conclusion // .state // .status // "") | ascii_upcase) as $s
         | select($want | index([$s]))] ' <<<"$CI_JSON"; }
@@ -122,7 +141,7 @@ ci() { jq -r --argjson want "$1" '[.statusCheckRollup[]?
 # description is the part that says why — "GitHub couldn't verify an account for
 # the commit" is a diagnosis, "FAILURE" is not. So fetch every description a
 # failing status has carried on this commit, from the status history.
-HEAD_SHA=$(guard 30 "$GH" pr view "$PR" -R "$REPO" --json headRefOid --jq .headRefOid 2>>"$LOG_FILE" || true)
+[ -n "$DBASE" ] || HEAD_SHA=$(guard 30 "$GH" pr view "$PR" -R "$REPO" --json headRefOid --jq .headRefOid 2>>"$LOG_FILE" || true)
 CI_WHY='{}'
 [ -n "$HEAD_SHA" ] && CI_WHY=$(guard 30 "$GH" api "repos/$REPO/commits/$HEAD_SHA/statuses" --jq '
     [.[] | select(.state == "failure" or .state == "error") | {context, description}]
@@ -135,14 +154,31 @@ CI_FAILING=$(ci '["FAILURE","ERROR","CANCELLED","TIMED_OUT","ACTION_REQUIRED"]' 
                  | "\($n) — \($why[$n] // .description // .conclusion // .state)") | join("\n")')
 CI_PENDING=$(ci '["PENDING","IN_PROGRESS","QUEUED","WAITING","EXPECTED"]' | jq -r 'map(.name // .context) | join(", ")')
 CI_PASSING=$(ci '["SUCCESS","NEUTRAL","SKIPPED"]' | jq -r 'length')
-say "  checks on GitHub: $CI_PASSING passing${CI_FAILING:+, failing: $(tr '\n' ';' <<<"$CI_FAILING")}${CI_PENDING:+, still running: $CI_PENDING}"
+[ -n "$DBASE" ] || say "  checks on GitHub: $CI_PASSING passing${CI_FAILING:+, failing: $(tr '\n' ';' <<<"$CI_FAILING")}${CI_PENDING:+, still running: $CI_PENDING}"
 
 ADR_SPEC=""; GRAPH_BLOCK=""
 if [ "$ADR_ON" = 1 ]; then
-  names="$(guard 60 "$GH" pr diff "$PR" -R "$REPO" --name-only 2>>"$LOG_FILE" || true)"
+  if [ -n "$DBASE" ]; then names=$(safe_git -C "$SOURCE_REPO_DIR" diff --no-ext-diff --name-only "$DBASE...$DHEAD" 2>>"$LOG_FILE")
+  else names="$(guard 60 "$GH" pr diff "$PR" -R "$REPO" --name-only 2>>"$LOG_FILE" || true)"; fi
   adr_block "$PROJECT" "$(project_get "$PROJECT" default_branch main)" "$names" "$claim"
   ADR_SPEC=$'ADR: <cites ADR n | matches ADR n | searched <records>>\n'
   graph_block "$PROJECT" "$(project_get "$PROJECT" default_branch main)" "$names"
+fi
+
+if [ -n "$DBASE" ]; then
+  SUBJECT="the change on a local branch" CHECKS="This change is only on a local branch: there is no pull request and there are no checks on GitHub."
+  CLAIM=$(printf '%s\n' "$claim" | untrusted "ticket text")
+else
+  CLAIM=$(printf '%s\n' "$claim" | untrusted "pull request and issue text")
+  SUBJECT="pull request $what" CHECKS="The pull request's own checks on GitHub, read by the harness:
+  passing       : $CI_PASSING
+$(printf 'failing       : %s\nstill running : %s\n' "${CI_FAILING:-none}" "${CI_PENDING:-none}" | untrusted "CI check names and descriptions")
+
+A failing check is evidence. Say whether it fails because of this change — the
+code is wrong — or because of something outside it: the pipeline, an account,
+a flaky runner. Use its description to name the cause when it tells you. A pull
+request whose own checks fail is not PROVEN, whatever the reason, and the
+harness will not let it be."
 fi
 
 prompt="$(preamble "$PROJECT")
@@ -151,12 +187,12 @@ $(crew_role inspector)
 
 --- THIS INSPECTION ---
 
-You are looking at the working tree of pull request #$PR, checked out at its own
+You are looking at the working tree of $SUBJECT, checked out at its own
 head. The change is already applied around you, and its diff is below (read by the harness; you have no git).
 
-$(wt_diff "$WT" "origin/$(project_get "$PROJECT" default_branch main)" | untrusted "diff of pull request #$PR")
+$(wt_diff "$WT" "${DBASE:-origin/$(project_get "$PROJECT" default_branch main)}" | untrusted "diff of $SUBJECT")
 
-$(printf '%s\n' "$claim" | untrusted "pull request and issue text")
+$CLAIM
 
 The project's verify command was run here by the harness, before you saw it:
   command : ${VERIFY:-none configured}
@@ -164,15 +200,7 @@ The project's verify command was run here by the harness, before you saw it:
   output  :
 $(printf '%s\n' "$verify_out" | untrusted "output of the verify command")
 
-The pull request's own checks on GitHub, read by the harness:
-  passing       : $CI_PASSING
-$(printf 'failing       : %s\nstill running : %s\n' "${CI_FAILING:-none}" "${CI_PENDING:-none}" | untrusted "CI check names and descriptions")
-
-A failing check is evidence. Say whether it fails because of this change — the
-code is wrong — or because of something outside it: the pipeline, an account,
-a flaky runner. Use its description to name the cause when it tells you. A pull
-request whose own checks fail is not PROVEN, whatever the reason, and the
-harness will not let it be.
+$CHECKS
 
 Answer one question: if this merges, is the thing it claims to fix actually
 fixed? Read the code as it now stands and trace the failing path the issue
@@ -200,7 +228,7 @@ ${ADR_SPEC}RESULT: PROVEN <one line> | UNPROVEN <one line> | BROKEN <one line>"
 
 result=$(claude_run "$WT" "$prompt"); rc=$?
 [ $rc = 2 ] && { say "quarterdeck: usage limit reached — nothing posted"; exit 0; }
-[ $rc = 0 ] && [ -n "$result" ] || { record_run "$PROJECT" inspector ERROR "run failed on #$PR"; die "inspector run failed"; }
+[ $rc = 0 ] && [ -n "$result" ] || { record_run "$PROJECT" inspector ERROR "run failed on $what"; die "inspector run failed"; }
 
 testjson=$(grep -o 'TEST_JSON: .*' <<<"$result" | tail -1 | sed 's/^TEST_JSON: //')
 verdict=$(grep -Eo '^RESULT: (PROVEN|UNPROVEN|BROKEN) .*' <<<"$result" | tail -1 | sed 's/^RESULT: //')
@@ -212,7 +240,7 @@ if [ "$ADR_ON" = 1 ]; then
   [ -n "$adr" ] || verdict=""
 fi
 [ -n "$verdict" ] || {
-  record_run "$PROJECT" inspector ERROR "unparseable contract on #$PR"
+  record_run "$PROJECT" inspector ERROR "unparseable contract on $what"
   die "contract did not parse — nothing posted (see logs/runs/$QUARTERDECK_RUN_ID.json)"; }
 
 state=${verdict%% *}
@@ -224,12 +252,12 @@ if [ "$state" = PROVEN ] && [ -n "$CI_FAILING" ]; then
   detail="$detail — but its own checks fail: $(tr '\n' ';' <<<"$CI_FAILING" | sed 's/;$//; s/;/; /g')"
 fi
 
-body_out="**Inspection — #$PR**
+body_out="**Inspection — $what**
 
 **$state.** $detail
 
 _Verify_: \`${VERIFY:-none configured}\` exited \`$verify_rc\` on this branch.
-_Checks on GitHub_: $CI_PASSING passing${CI_FAILING:+ · **failing:** $(tr '\n' ';' <<<"$CI_FAILING" | sed 's/;$//; s/;/; /g')}${CI_PENDING:+ · still running: $CI_PENDING}${ADR_NOTE}"
+$([ -n "$DBASE" ] && echo "_Checks on GitHub_: none, this is a local branch" || echo "_Checks on GitHub_: $CI_PASSING passing${CI_FAILING:+ · **failing:** $(tr '\n' ';' <<<"$CI_FAILING" | sed 's/;$//; s/;/; /g')}${CI_PENDING:+ · still running: $CI_PENDING}")${ADR_NOTE}"
 if [ -n "$testjson" ] && [ "$(jq -r '.exists' <<<"$testjson")" = false ]; then
   body_out="$body_out
 
@@ -246,19 +274,22 @@ say ""
 say "  $state — $detail"
 say ""
 
-if [ "$APPLY" = 1 ]; then
+if [ "$APPLY" = 1 ] && [ -n "$DBASE" ]; then
+  say "quarterdeck: the verdict is kept here; nothing goes to GitHub"
+  record_run "$PROJECT" inspector "$state" "$what — $detail"
+elif [ "$APPLY" = 1 ]; then
   if gh_post 60 pr comment "$PR" -R "$REPO" --body "$body_out" >/dev/null 2>>"$LOG_FILE"; then
-    say "quarterdeck: verdict posted to $REPO#$PR"
-    record_run "$PROJECT" inspector "$state" "#$PR — $detail" "https://github.com/$REPO/pull/$PR"
+    say "quarterdeck: verdict posted to $REPO$what"
+    record_run "$PROJECT" inspector "$state" "$what — $detail" "https://github.com/$REPO/pull/$PR"
   else
-    record_run "$PROJECT" inspector ERROR "could not comment on #$PR"
+    record_run "$PROJECT" inspector ERROR "could not comment on $what"
     die "could not post the verdict"
   fi
 else
   say "$body_out"
   say ""
-  say "quarterdeck: report only — pass --apply to post this on the pull request"
-  record_run "$PROJECT" inspector "DRY-RUN" "#$PR — $state: $detail"
+  say "quarterdeck: report only — pass --apply to $([ -n "$DBASE" ] && echo "record the verdict" || echo "post this on the pull request")"
+  record_run "$PROJECT" inspector "DRY-RUN" "$what — $state: $detail"
 fi
 
 exit

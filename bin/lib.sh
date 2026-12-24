@@ -1360,6 +1360,13 @@ worktree_at() { # worktree_at <source-repo> <path> <ref>
   # node_modules link the checkout itself carries (round 5: one committed pointing at ~/Documents made it readable to every check).
   worktree_nm_borrow "$src" "$wt"
 }
+# need_local_diff <duty> <base> <head> — --diff and --head name a change that is only in this checkout: a base branch or commit, and a full commit id
+need_local_diff() {
+  [[ "$2" =~ ^[A-Za-z0-9][A-Za-z0-9._/@~^-]*$ ]] || die "$1: --diff needs a branch or commit name"
+  [[ "$3" =~ ^[0-9a-f]{40}([0-9a-f]{24})?$ ]] || die "$1: --diff needs --head and a full commit id"
+  safe_git -C "$SOURCE_REPO_DIR" rev-parse -q --verify "$2^{commit}" >/dev/null && safe_git -C "$SOURCE_REPO_DIR" rev-parse -q --verify "$3^{commit}" >/dev/null \
+    || die "$1: no such branch or commit in this checkout: $2 or $3"
+}
 # base_commit <source-repo> <base-branch> <key> — the commit a plan is written against and a build starts from: the one a cycle pinned
 # (QUARTERDECK_BASE_COMMIT), else the default branch as origin has it now, else the last copy of it here, else the local branch. Fetched into a
 # ref of its own, never FETCH_HEAD, which every other duty fetching in this checkout empties (decision record 0005). <key> is the caller's own.
@@ -1437,9 +1444,9 @@ _qd_nm_borrowed() { # _qd_nm_borrowed <physical-worktree> — the node_modules t
 
 # What a model reviews is put in its prompt by the harness, through untrusted(): it has no git and no gh. Both are capped at
 # QUARTERDECK_MAX_DIFF bytes (the model can Read any file of the working folder for the rest).
-wt_diff() { # wt_diff <worktree> <base-ref> — the change a worktree makes against a base, as text
+wt_diff() { # wt_diff <worktree> <base-ref> [<head>] — the change a worktree (or a commit) makes against a base, as text
   local max="${QUARTERDECK_MAX_DIFF:-200000}" d
-  d=$(safe_git -C "$1" --no-pager diff --no-ext-diff --no-textconv --no-color "$2"...HEAD 2>/dev/null) || d=""
+  d=$(safe_git -C "$1" --no-pager diff --no-ext-diff --no-textconv --no-color "$2...${3:-HEAD}" 2>/dev/null) || d=""
   printf '%s' "$d" | head -c "$max"
   [ "${#d}" -gt "$max" ] && printf '\n[the diff was cut at %s bytes; Read the files for the rest]\n' "$max"
   return 0

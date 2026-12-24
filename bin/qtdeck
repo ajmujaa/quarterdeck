@@ -101,8 +101,8 @@ Usage: qtdeck <command>
                               same duties you would run by hand, stopping at the
                               first one that refuses.
   cycle <project> --ticket <n> [--apply]
-                              the same for a LOCAL ticket: purser, dev panel and shipwright, then it stops at a local branch for you to
-                              review (no push, no pull request); the stages that need a pull request are skipped, with the reason.
+                              the same for a LOCAL ticket: purser, dev panel, shipwright, and the surveyor and the inspector on the
+                              local branch; then it stops and lists what they found (no push, no pull request); the stages that need a pull request are skipped, with the reason.
   cycle <project> --issue <n> [--apply]
                               the whole cycle on one issue, then stop for a person: purser, dev panel, shipwright,
                               assayer, the reviewers side by side, the caulker (at most 3 cycles). Needs "cycle": true in

@@ -17,9 +17,10 @@
 #   qtdeck cycle <project> --issue 12              report only: purser and the dev panel run (they write nothing), the
 #                                                   later stages are listed with what each WOULD do
 #   qtdeck cycle <project> --issue 12 --apply      every stage follows its own duty's --apply rules
-#   qtdeck cycle <project> --ticket 3 [--apply]    the same for a LOCAL ticket (qtdeck ticket): purser, dev panel and shipwright with --ticket, then it
-#                                                   STOPS at a local branch ticket/3-... for you to review. Nothing is pushed and no pull request is
-#                                                   opened, so the stages that need one (assayer, the five reviewers, the caulker) are recorded as
+#   qtdeck cycle <project> --ticket 3 [--apply]    the same for a LOCAL ticket (qtdeck ticket): purser, dev panel and shipwright with --ticket, the surveyor
+#                                                   and the inspector on the local branch ticket/3-..., then it STOPS for you. What they found is in
+#                                                   the record ("findings"). Nothing is pushed and no pull request is opened, so the stages that need
+#                                                   one (assayer, marshal, lookout, pilot, caulker) are recorded as
 #                                                   skipped, with the reason. The record has "ticket": 3 and "issue": null.
 #   qtdeck cycle <project> ... --size quick        for one small job: no purser and no panel (the ticket's acceptance checks are the plan), the
 #                                                   surveyor and the inspector review it, and at most one fix round. standard, all of the above, is the default.
@@ -101,6 +102,7 @@ table() { # table <record> — the stages, their verdicts, their cost, and the t
     | awk -F'\t' '{ v = $3; if (length(v) > 64) v = substr(v, 1, 61) "..."; printf "  %-26s %-9s %-66s $%.2f\n", $1, $2, v, $4; t += $4 }
                   END { printf "  %-26s %-9s %-66s $%.2f\n", "total", "", "", t }'
 }
+FINDINGS_LIST='(.findings // [])[] | "[\(.severity)] \(.file):\(.line)  \(.title)"'
 show() { # show <record>
   local f=$1
   echo "cycle $(jq -r .id "$f")  ·  $(jq -r .project "$f") $(jq -r 'if (.ticket // null) != null then "local ticket #\(.ticket)" else "issue #\(.issue)" end' "$f")  ·  $(jq -r 'if .apply then "apply" else "report only" end' "$f")"
@@ -112,6 +114,7 @@ show() { # show <record>
   jq -r 'if .pr then "pull request: " + .pr else empty end' "$f"
   jq -r 'if (.branch // null) != null then "local branch: " + .branch else empty end' "$f"
   jq -r 'if (.review // "") != "" then "review it: " + .review else empty end' "$f"
+  jq -r "$FINDINGS_LIST" "$f"
   jq -r '(.notes // []) | map("note: " + .) | .[]' "$f"
   jq -r 'if .finished then "wall time: " + (.seconds | tostring) + "s" else empty end' "$f"
 }
@@ -237,6 +240,7 @@ finish() { # finish <status> <message> <exit-code> — the one way out after the
   say "  wall time $(human "$secs")"
   [ "$(jq -r '.pr // ""' "$REC")" != "" ] && say "  pull request: $(jq -r .pr "$REC")"
   [ "$(jq -r '.review // ""' "$REC")" != "" ] && say "  review it: $(jq -r .review "$REC")"
+  jq -r "$FINDINGS_LIST"' | "  " + .' "$REC" >&2
   jq -r '(.notes // []) | map("  note: " + .) | .[]' "$REC" >&2
   say ""
   say "  record: $REC"
@@ -292,6 +296,7 @@ run_duty() { # run_duty <duty> <args...>
   QUARTERDECK_PROJECT="$PROJECT" QUARTERDECK_WORKDIR="$WORKDIR" bash "$QUARTERDECK_DIR/duties/$1.sh" "${@:2}"
 }
 skip_reason() { # skip_reason <duty> — empty when it applies
+  if [ -n "$TICKET" ]; then case "$1" in assayer|marshal|lookout|pilot|caulker) echo "$PR_NEEDED"; return ;; esac; fi
   if [ "$SIZE" = quick ]; then case "$QUICK_SKIPS" in *" $1 "*) echo "a quick cycle leaves it out"; return ;; esac; fi
   project_has_duty "$PROJECT" "$1" || { echo "not enabled for $PROJECT (duties[] in the registry)"; return; }
   case "$1" in
@@ -315,7 +320,7 @@ simple_stage() { # simple_stage <id> <title> <duty> <args...> — runs the duty 
   run_duty "$duty" "$@" >&2; rc=$?
   end_stage "$id" "$duty" "$rc"
 }
-review_round() { # review_round <n> — the reviewers run side by side on the pull request's current head; all are collected before anything is decided
+review_round() { # review_round <n> — the reviewers run side by side on the pull request's current head (a local ticket: on its branch, LOCAL_DIFF); all are collected before anything is decided
   local r=$1 d id todo=() why pids=() rcs=() i title w
   for d in $REVIEWERS; do
     id="r$r:$d"; title="$(tr '[:lower:]' '[:upper:]' <<<"${d:0:1}")${d:1} (round $r)"
@@ -337,7 +342,9 @@ review_round() { # review_round <n> — the reviewers run side by side on the pu
   for d in "${todo[@]}"; do
     title="$(tr '[:lower:]' '[:upper:]' <<<"${d:0:1}")${d:1} (round $r)"
     begin_stage "r$r:$d" "$title" "$d"
-    case "$d" in
+    case "${TICKET:+local-}$d" in
+      local-inspector) ( run_duty inspector "${LOCAL_DIFF[@]}" --ticket "$TICKET" --apply ) > "$TMPD/r$r-$d.out" 2>&1 & ;;
+      local-*)   ( run_duty "$d" "${LOCAL_DIFF[@]}" --apply ) > "$TMPD/r$r-$d.out" 2>&1 & ;;
       inspector) ( run_duty inspector --pr "$PRNUM" --issue "$ISSUE" --apply ) > "$TMPD/r$r-$d.out" 2>&1 & ;;
       *)         ( run_duty "$d" --pr "$PRNUM" --apply ) > "$TMPD/r$r-$d.out" 2>&1 & ;;
     esac
@@ -443,7 +450,7 @@ fi
 skip_pr_stages() {
   local d id title
   stage_patch assayer "$(jq -nc --arg w "$PR_NEEDED" '{title:"Assayer", duty:"assayer", state:"skipped", verdict:"SKIPPED", detail:$w, note:"skipped", url:"", cost:0, runs:[]}')"
-  for d in $REVIEWERS; do
+  for d in marshal lookout pilot; do
     title="$(tr '[:lower:]' '[:upper:]' <<<"${d:0:1}")${d:1} (round 1)"
     stage_patch "r1:$d" "$(jq -nc --arg t "$title" --arg d "$d" --arg w "$PR_NEEDED" '{title:$t, duty:$d, state:"skipped", verdict:"SKIPPED", detail:$w, note:"skipped", url:"", cost:0, runs:[]}')"
   done
@@ -459,6 +466,10 @@ if [ "$APPLY" != 1 ]; then
   }
   if [ -n "$TICKET" ]; then
     would shipwright "Shipwright" shipwright "would build the plan on a local branch ticket/$TICKET-... in your checkout and stop: no push, no pull request"
+    for d in surveyor inspector; do
+      r=$(skip_reason "$d")
+      would "r1:$d" "$(tr '[:lower:]' '[:upper:]' <<<"${d:0:1}")${d:1} (round 1)" "$d" "$([ -n "$r" ] && echo "would be skipped: $r" || echo "would review the local branch")"
+    done
     skip_pr_stages
     would human "Human review" human "the cycle stops; a person reads the local branch and decides"
     finish report-only "report only: $RAN (nothing was written outside Quarterdeck's own folders, and the ticket is unchanged). The shipwright would build on a local branch; the stages that need a pull request are skipped. Add --apply to run them." 0
@@ -501,10 +512,18 @@ if [ -n "$TICKET" ]; then
   safe_git -C "$WORKDIR" rev-parse --verify -q "refs/remotes/origin/$TBASE" >/dev/null 2>&1 && TBASE="origin/$TBASE"
   REVIEW_CMD=$(printf 'git -C %s diff %s...%s' "$WORKDIR" "$TBASE" "$TBRANCH")
   rec_set --arg b "$TBRANCH" --arg r "$REVIEW_CMD" '.branch = $b | .review = $r'
+  THEAD=$(safe_git -C "$WORKDIR" rev-parse --verify -q "refs/heads/$TBRANCH^{commit}") || finish failed "there is no branch $TBRANCH in $WORKDIR any more" 1
+  LOCAL_DIFF=(--diff "$TBASE" --head "$THEAD")
+  review_round 1
   skip_pr_stages
+  FOUND="$QUARTERDECK_HOME/state/findings/$PROJECT-diff-${THEAD:0:12}-surveyor.json"
+  [ "$(stage_state r1:surveyor)" != done ] || rec_set --slurpfile f "$FOUND" '.findings = $f[0].findings' || finish failed "could not read what the surveyor found ($FOUND)" 1
+  FN=$(jq '(.findings // []) | length' "$REC"); IV=$(stage_get r1:inspector .verdict)
+  case "$(stage_state r1:surveyor):$FN" in done:0) RSAY="The surveyor found nothing wrong in it." ;; done:*) RSAY="The surveyor has $FN finding(s), listed below." ;; *) RSAY="The surveyor did not read it (it is off for this project)." ;; esac
+  case "$IV" in UNPROVEN*|BROKEN*) RSAY="$RSAY The inspector says $IV: $(stage_get r1:inspector .detail)" ;; esac
   stage_patch human "$(jq -nc '{title:"Human review", duty:"human", state:"waiting", verdict:"WAITING", detail:"a person reads the local branch and decides", url:"", cost:0, runs:[]}')"
   DISCARD_CMD=$(printf 'git -C %s branch -D %s' "$WORKDIR" "$TBRANCH")
-  finish awaiting-review "The build is on the local branch $TBRANCH in $WORKDIR, as one commit. Nothing was pushed and no pull request exists. Review it: $REVIEW_CMD   Throw it away: $DISCARD_CMD   To get reviewers and a pull request, $PR_HOW and cycle an issue." 0
+  finish awaiting-review "The build is on the local branch $TBRANCH in $WORKDIR, as one commit. Nothing was pushed and no pull request exists. $RSAY Review it: $REVIEW_CMD   Throw it away: $DISCARD_CMD   For the other reviewers and a pull request, $PR_HOW and cycle an issue." 0
 fi
 
 # ---- 3. the shipwright -------------------------------------------------------------------------------------------------

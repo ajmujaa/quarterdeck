@@ -218,6 +218,11 @@ ok("Work is only an alias: a page that still has a group of that name keeps it, 
   assert.equal(parseHash("#/work/inbox", old).group, "work");
   assert.equal(parseHash("#/work/inbox", known).group, "projects");
   assert.equal(parseHash("#/work/projects", known).view, "projects");
+  const simple = {...known, groups: [{id: "work", views: ["work"]}, ...GROUPS]};
+  assert.deepEqual(fields(parseHash("#/work/job/cyc-shop-t1-17", simple)), {group: "work", view: "job", id: "cyc-shop-t1-17", project: "", addon: "", brain: ""});
+  assert.equal(buildHash({group: "work", view: "job", id: "cyc-shop-t1-17"}), "#/work/job/cyc-shop-t1-17");
+  assert.equal(parseHash("#/work/inbox", simple).group, "projects", "an old address still opens its page beside the Work page");
+  for (const h of ["#/work/job/cyc-shop-t1-17", "#/work/job/fix:a"]) assert.equal(parseHash(h, h.includes("fix") ? simple : known).ok, false);
   assert.equal(parseHash("#/projects/overview", known).ok, false, "the overview is the view named projects");
   assert.equal(parseHash("#/work/overview", known).ok, false, "a Home page does not become a Projects page");
   assert.equal(parseHash("#/work/crew", known).ok, false, "an Agents page does not become a Projects page");

@@ -486,11 +486,20 @@ class World:
                   "started": self.ago(minutes=305), "finished": self.ago(minutes=287), "seconds": 1080,
                   "branch": "ticket/2-add-a-recipe-card", "review": "git -C ~/Projects/saltpan-blog diff main...ticket/2-add-a-recipe-card",
                   "final": "The build is on the local branch ticket/2-add-a-recipe-card, as one commit. Nothing was pushed and no pull request exists.",
+                  "checks": [{"name": "verify", "cmd": "npm test", "before": 0, "after": 0}], "findings": [
+                      {"severity": "minor", "file": "templates/recipe.html", "line": 42, "title": "A recipe with no ingredients prints an empty card", "body": "Hide the card when the list is empty."}],
+                  "demo_diff": "diff --git a/templates/recipe.html b/templates/recipe.html\n--- a/templates/recipe.html\n+++ b/templates/recipe.html\n@@ -40,3 +40,8 @@\n <article>{{ steps }}</article>\n"
+                               "+<aside class=\"recipe-card\">\n+  <h2>{{ title }}</h2>\n+  <ul>{{ ingredients }}</ul>\n+</aside>\n <footer>{{ author }}</footer>\n"
+                               "diff --git a/static/print.css b/static/print.css\n--- a/static/print.css\n+++ b/static/print.css\n@@ -1,2 +1,2 @@\n-@media print { nav { display: none } }\n"
+                               "+@media print { body > :not(.recipe-card) { display: none } }\n",
                   "pr": None, "prnum": None, "stages": c, "cost": round(sum(x["cost"] for x in c), 4), "notes": []},
             f"cyc-wayfarer-web-29-{int(self.t0) - 5400}": {
                 "kind": "cycle", "id": f"cyc-wayfarer-web-29-{int(self.t0) - 5400}", "project": "wayfarer-web", "issue": 29, "title": "Remember the last-used currency",
                 "apply": True, "status": "awaiting-review", "started": self.ago(minutes=92), "finished": self.ago(minutes=41), "seconds": 3060,
                 "final": f"The pull request https://github.com/{ORG}/wayfarer-web/pull/78 is open with no open findings on its current head. A person reads it and merges it; nothing here merges, approves or pushes to the trunk.",
+                "checks": [{"name": "verify", "cmd": "npm test", "before": 1, "after": 0}],
+                "demo_diff": "diff --git a/src/currency.ts b/src/currency.ts\n--- a/src/currency.ts\n+++ b/src/currency.ts\n@@ -8,2 +8,3 @@\n export function pick(code: string) {\n"
+                             "+  localStorage.setItem('currency', code)\n   current = code\n",
                 "pr": f"https://github.com/{ORG}/wayfarer-web/pull/78", "prnum": 78, "stages": a, "cost": round(sum(x["cost"] for x in a), 4),
                 "notes": ["the assayer proposed tests as their own pull request. Merge it only if you agree with them."]},
             f"cyc-harvest-pipeline-31-{int(self.t0) - 90000}": {
@@ -1366,7 +1375,7 @@ class World:
             return self.intent_post(path, b)
         if path == "/api/cycle/start":
             return self.cycle_start(b.get("project"), b.get("issue"), b.get("confirm"), b.get("ticket"))
-        if path in ("/api/ticket/draft", "/api/ticket/file", "/api/ticket/discard", "/api/ticket/start", "/api/repo"):
+        if path in ("/api/ticket/draft", "/api/ticket/file", "/api/ticket/discard", "/api/ticket/start", "/api/job/action", "/api/repo"):
             return 400, {"error": "Demo mode: nothing is drafted, filed or created."}
         if path in ("/api/ready/prove", "/api/docs/draft", "/api/docs/apply", "/api/project/duties"):
             return 400, {"error": "Demo mode: nothing is run, drafted or changed."}

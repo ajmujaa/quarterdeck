@@ -2,6 +2,7 @@
 # The Work page of the dashboard (assets/work.js, QUARTERDECK_UI=simple): a request becomes a draft, a draft becomes a job, a question is answered, a limit is raised.
 # A real dashboard on a free port in a throwaway Quarterdeck, the fake model, a real git repository, no network and no real model.
 #   1  GET /api/jobs and POST /api/ticket/start: the shapes and the refusals; the draft is kept when the job cannot start
+#      GET /api/job and POST /api/job/action (the Decide view): the change, the checks, a pull request pushed at the commit shown, a branch thrown away
 #   2  without the setting nothing of it is served
 #   3  the page in a headless browser, at 1280 and 390 pixels, by keyboard and in Demo mode (skipped, saying so, when this machine has none)
 # QD_KEEP_SHOTS=<folder> copies the pictures there.
@@ -12,16 +13,36 @@ cp -R "$REAL"/bin/. "$T/bin/"; rm -rf "$T/bin/__pycache__" "$T/bin/integrations/
 cp -R "$REAL/dashboard" "$T/dashboard"; cp -R "$REAL/packs" "$T/packs"
 mkdir -p "$T/home" "$T/shots" "$T/state/cycles" && export HOME="$T/home" XDG_CONFIG_HOME="$T/home/.config" QUARTERDECK_HOME="$T" T REAL; touch "$T/.quarterdeck-home"
 DASH=""; trap '[ -z "$DASH" ] || kill "$DASH" 2>/dev/null; [ -n "${QD_KEEP:-}" ] || rm -rf "$T"' EXIT
-for n in shop quiet; do git init -q -b main "$T/$n"; printf 'def reset(n):\n    return n\n' > "$T/$n/app.py"; git -C "$T/$n" add -A; git -C "$T/$n" commit -q -m init; done
+for n in shop quiet hub; do git init -q -b main "$T/$n"; printf 'def reset(n):\n    return n\n' > "$T/$n/app.py"; git -C "$T/$n" add -A; git -C "$T/$n" commit -q -m init; done
 jq -n --arg t "$T" 'def p($n; $c; $d): {repo:"", path:($t + "/" + $n), default_branch:"main", duties:$d, guardrails:[], verify:"python3 -m py_compile app.py"} + {cycle:$c};
-  {shop: p("shop"; true; ["planner","purser","panel","shipwright"]), quiet: p("quiet"; false; ["planner"])}' > "$T/config/projects.json"
+  {shop: p("shop"; true; ["planner","purser","panel","shipwright"]), quiet: p("quiet"; false; ["planner"]), hub: (p("hub"; false; ["shipwright"]) + {repo:"demo/hub"})}' > "$T/config/projects.json"
+git init -q --bare "$T/hub.git"; git -C "$T/hub" remote add origin "$T/hub.git"; git -C "$T/hub" push -q origin main; git -C "$T/hub" fetch -q
+branch() { # branch <n> <a line of the change> -> a finished build on ticket/<n>-x, as the shipwright leaves it
+  git -C "$T/hub" checkout -q -b "ticket/$1-x" main; printf '%s\n' "$2" >> "$T/hub/app.py"; git -C "$T/hub" commit -qam "build: job $1"; git -C "$T/hub" checkout -q main; }
+branch 1 'x = "<img src=x onerror=window.hacked=1>"'; branch 2 'y = 2'; branch 3 "k = 'ghp_$(printf 'a1B2c3D4e5F6%.0s' 1 2 3)'"
+cat > "$T/gh" <<'G'
+#!/bin/bash
+printf '%s\n' "$*" >> "$T/gh-calls"
+case "$1 $2" in
+  "pr create") echo "https://github.com/demo/hub/pull/7" ;;
+  "pr view") printf '{"number":7,"state":"OPEN","isDraft":false,"mergeable":"MERGEABLE","headRefOid":"%s","baseRefName":"main","statusCheckRollup":[{"conclusion":"SUCCESS"},{"state":"PENDING"}]}' "$(git -C "$T/hub.git" rev-parse ticket/1-x)" ;;
+  "pr diff") git -C "$T/hub" diff main...ticket/1-x ;;
+esac
+G
+chmod +x "$T/gh"; export QUARTERDECK_GH="$T/gh"
 export QUARTERDECK_FAKE_SCRIPT="$T/fake-script.json" QUARTERDECK_DAILY_BUDGET=100 QUARTERDECK_CALL_BUDGET=0.01 QUARTERDECK_CYCLE_BUDGET=15
 cat > "$QUARTERDECK_FAKE_SCRIPT" <<'J'
 [{"text": "TICKETS_JSON: {\"tickets\":[{\"title\":\"Add a reset button\",\"body\":\"It sets the counter to zero. <b>bold</b>\",\"acceptance\":[\"Press Reset and the counter shows 0\"]},{\"title\":\"Say when it was reset\",\"body\":\"A line under the button.\",\"acceptance\":[\"Press Reset and the time shows\"]}]}\nRESULT: DRAFTED 2 tickets"}]
 J
 python3 - <<'P'
-import json, os
+import json, os, subprocess
 T = os.environ["T"]
+for n in (1, 2, 3):
+    head = subprocess.run(["git", "-C", T + "/hub", "rev-parse", f"ticket/{n}-x"], capture_output=True, text=True).stdout.strip()
+    json.dump({"kind": "cycle", "id": f"cyc-hub-t{n}-1", "project": "hub", "ticket": n, "title": f"Hub job {n}", "apply": True, "status": "awaiting-review", "started": "2026-01-05T08:00:00Z", "cost": 1.5,
+               "budget": {"ceiling": 15}, "stages": [], "final": "", "pr": None, "branch": f"ticket/{n}-x", "head": head, "review": f"git -C {T}/hub diff origin/main...ticket/{n}-x",
+               "checks": [{"name": "verify", "cmd": "npm test", "before": 1, "after": 0}, {"name": "lint", "cmd": "npm run lint", "before": 0, "after": 127}],
+               "findings": [{"severity": "minor", "file": "app.py", "line": 3, "title": "A <i>name</i>", "body": "why"}]}, open(f"{T}/state/cycles/cyc-hub-t{n}-1.json", "w"))
 def rec(n, status, **k):
     r = {"kind": "cycle", "id": f"cyc-shop-t{n}-1", "project": "shop", "issue": None, "ticket": n, "title": f"Job number {n}", "apply": True, "status": status, "started": "2026-01-05T08:00:00Z",
          "cost": 2.5, "budget": {"ceiling": 15}, "stages": [], "final": "", "pr": None, **k}
@@ -39,6 +60,7 @@ up ""
 ck "without the setting the page does not carry the Work page" '! curl -s "http://127.0.0.1:$PORT/" | grep '"'"'src=./assets/work.js'"'"' >/dev/null'
 up simple
 ck "with it, it does" 'curl -s "http://127.0.0.1:$PORT/" | grep '"'"'src=./assets/work.js'"'"' >/dev/null'
+ck "the setting works from your own config file, with quotes and without" 'cd "$T/bin" && for v in "=simple" "=\"simple\"" "=simple   # on"; do mkdir -p "$T/cfg/config"; echo "QUARTERDECK_UI$v" > "$T/cfg/config/quarterdeck.env"; [ "$(env -u QUARTERDECK_UI python3 -c "import projectroots as p, pathlib; print(p.env_flag(\"QUARTERDECK_UI\", \"\", (pathlib.Path(\"$T/cfg\"),)))")" = simple ] || break; v=ok; done; [ "$v" = ok ]'
 ck "an unpaired reader gets nothing from /api/jobs" '[ "$(curl -s -o /dev/null -w "%{http_code}" "http://127.0.0.1:$PORT/api/jobs")" = 401 ]'
 
 ( cd "$T/bin" && python3 - <<'P'
@@ -49,7 +71,7 @@ bad = 0
 def chk(label, cond):
     global bad; bad += not cond; print(("  ok    " if cond else "  FAIL  ") + label)
 j = d.jobs_view()
-chk("the jobs are the terminal's rows, and only a project that allows jobs is on", [x["id"] for x in j["jobs"]] and {x["id"] for x in j["jobs"]} == {x["id"] for x in w.rows()} and {p["name"]: p["on"] for p in j["projects"]} == {"shop": True, "quiet": False})
+chk("the jobs are the terminal's rows, and only a project that allows jobs is on", [x["id"] for x in j["jobs"]] and {x["id"] for x in j["jobs"]} == {x["id"] for x in w.rows()} and {p["name"]: p["on"] for p in j["projects"]} == {"shop": True, "quiet": False, "hub": False})
 T1 = {"title": "One", "body": "b", "acceptance": ["the old check"]}
 did = tk.draft_save("shop", "ask", [T1])["id"]
 b = {"project": "shop", "draft": did, "size": "quick", "checks": ["a new check"], "confirm": True}
@@ -66,6 +88,28 @@ t = [x for x in tk.load("shop")["tickets"] if x["title"] == "One"]
 chk("trying again starts it once, in the size asked, with the checks shown last, and then the draft is gone",
     code == 200 and len(t) == 1 and t[0]["acceptance"] == ["the last check"] and got == [("shop", None, True, t[0]["id"], "quick")] and not tk.drafts("shop"))
 d.start_cycle = real
+# ---- the Decide view
+import subprocess
+hub = lambda *a: subprocess.run(["git", "-C", os.environ["T"] + "/hub", *a], capture_output=True, text=True).stdout.strip()
+remote = lambda: subprocess.run(["git", "-C", os.environ["T"] + "/hub.git", "branch", "--format=%(refname:short)"], capture_output=True, text=True).stdout.split()
+j = d.job_view("cyc-hub-t1-1")
+chk("a finished job shows its change by file, its checks before and after in words, and its findings",
+    [(f["path"], f["add"], f["del"]) for f in j["files"]] == [("app.py", 1, 0)] and [(c["before"], c["after"]) for c in j["checks"]] == [("failed (exit 1)", "passed"), ("passed", "command not found")] and j["findings"][0]["line"] == "3" and j["can_open_pr"])
+chk("  a line that looks like a credential is not shown", "ghp_a1" not in json.dumps(d.job_view("cyc-hub-t3-1")))
+chk("  a job that is not there, and an id that is a path, are nothing", d.job_view("cyc-nope") is None and d.job_view("../projects") is None)
+act = lambda n, action, head=None, confirm=True: d.job_action_api({"id": f"cyc-hub-t{n}-1", "action": action, "head": head, "confirm": confirm})
+code, got = act(3, "pr", hub("rev-parse", "ticket/3-x"))
+chk("a change that holds a credential does not leave", code == 409 and "credential" in got["error"] and remote() == ["main"])
+chk("a pull request needs a yes and the commit that was shown", act(1, "pr", j["head"], False)[0] == 400 and act(1, "pr", hub("rev-parse", "main"))[0] == 409 and remote() == ["main"])
+f = d.CYCLES / "cyc-hub-t2-1.json"; r = d.read_json(f, {})
+d.write_json(f, {**r, "branch": "main"})
+chk("  and the default branch is never pushed", act(2, "pr", hub("rev-parse", "main"))[0] == 409 and not os.path.exists(os.environ["T"] + "/gh-calls"))
+d.write_json(f, r)
+hub("branch", "-f", "ticket/2-x", "ticket/1-x")
+chk("a branch that is not what the crew built is said to have moved, and is not thrown away", d.job_view("cyc-hub-t2-1")["moved"] and act(2, "discard")[0] == 409 and hub("rev-parse", "ticket/2-x") == j["head"])
+hub("branch", "-f", "ticket/2-x", r["head"])
+code, got = act(2, "discard")
+chk("one that is goes, with the command that brings it back", code == 200 and r["head"][:12] in got["undo"] and hub("branch", "--list", "ticket/2-x") == "" and "cyc-hub-t2-1" not in [x["id"] for x in w.rows()])
 sys.exit(bool(bad))
 P
 ) || fails=$((fails + 1))

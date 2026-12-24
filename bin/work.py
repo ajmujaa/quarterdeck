@@ -53,7 +53,7 @@ def card(r):
         final = ("" if found is None else "The surveyor found nothing wrong. " if not found else f"The surveyor has {len(found)} {'finding' if len(found) == 1 else 'findings'}. ")
         final += doubt(r)
         final += "No test came with it. " if r.get("untested") is True else ""
-        final += f"It is on the local branch {r['branch']}, as one commit. Nothing was pushed."
+        final += f"It is on the pull request {r['pr']}." if r.get("pr") else f"It is on the local branch {r['branch']}, as one commit. Nothing was pushed."
     q = r.get("question") if status == "needs-human" and isinstance(r.get("question"), dict) else None
     if status == "running":
         now = next((x for x in r.get("stages") or [] if isinstance(x, dict) and x.get("state") == "running"), None)
@@ -86,7 +86,7 @@ def job(r):
 def row(r):
     c = card(r)
     return {"id": r.get("id"), "project": r.get("project"), "ticket": r.get("ticket"), "issue": r.get("issue"), "title": one_line(r.get("title") or job(r)), "status": r.get("status"),
-            "group": c["group"], "says": one_line(c["title"]), "detail": one_line(c["body"]), "actions": c["actions"] + (["diff", "remove"] if r.get("status") == "awaiting-review" and r.get("branch") else []) + (["hide"] if c["group"] == "needs" and r.get("status") != "awaiting-review" and "answer" not in c["actions"] else []), "cost": round(float(r.get("cost") or 0), 2),
+            "group": c["group"], "says": one_line(c["title"]), "detail": one_line(c["body"]), "actions": c["actions"] + (["diff"] + ([] if r.get("pr") else ["remove"]) if r.get("status") == "awaiting-review" and r.get("branch") else []) + (["hide"] if c["group"] == "needs" and r.get("status") != "awaiting-review" and "answer" not in c["actions"] else []), "cost": round(float(r.get("cost") or 0), 2),
             "limit": (r.get("budget") or {}).get("ceiling"), "started": r.get("started"), "branch": r.get("branch"), "pr": r.get("pr")}
 
 
@@ -99,7 +99,7 @@ def settled(r):
     """A pull request or a local branch that was merged or closed is decided: there is nothing left to do for it. The scheduled pass asks GitHub."""
     if r.get("status") != "running" and r.get("pr_state") in ("merged", "closed"):
         return True
-    if r.get("status") != "awaiting-review" or not r.get("branch"):
+    if r.get("status") != "awaiting-review" or not r.get("branch") or r.get("pr"):          # with a pull request, GitHub says when it is decided
         return False
     import safegit
     ent = dash().read_json(dash().PROJECTS_FILE, {}).get(r.get("project")) or {}
@@ -151,7 +151,7 @@ def show_text(r, width=80):
         with contextlib.suppress(tickets.TicketError):
             t = tickets.get(r["project"], r["ticket"])
     out = wrap(x["title"], width, "") + wrap(f"{x['project']}, {job(r)}, {x['id']}", width, "") + ["", x["says"]]
-    ready = r.get("status") == "awaiting-review" and r.get("branch")
+    ready = r.get("status") == "awaiting-review" and r.get("branch") and not r.get("pr")
     out += wrap(c["body"], width)
     if t:
         out += ["", "Acceptance checks"] + [ln for a in t["acceptance"] for ln in wrap("- " + a, width)]
@@ -162,6 +162,8 @@ def show_text(r, width=80):
                 out += wrap(f"{s.get('title')}: {s.get('verdict') or s.get('state')}  ${float(s.get('cost') or 0):.2f}", width)
                 if s.get("detail") and (s.get("state") == "failed" or s.get("duty") in ("surveyor", "inspector")):
                     out += wrap(s["detail"], width, "    ")
+    if r.get("checks"):
+        out += ["", "The project's checks"] + [ln for k in checks(r) for ln in wrap(f"{k['command']}: {k['before']} before, {k['after']} after", width)]
     if r.get("findings"):
         out += ["", "What the reviewers found"] + [ln for f in r["findings"] for ln in wrap(f"[{f.get('severity')}] {f.get('file')}:{f.get('line')}  {f.get('title')}", width)]
     out += ["", f"Cost  ${x['cost']:.2f}" + (f" of ${float(x['limit']):.2f}" if x["limit"] else "")]
@@ -269,19 +271,137 @@ def ask(prompt):
         return ""
 
 
-def see(r):
-    """The change, in git's own pager. The branch and its base are the ones on the record; the project's git settings are not trusted (bin/safegit.py)."""
+def place(r):
+    """(the project's folder, its registry entry) of a job. Raises when git must not run there."""
     import safegit
-    ent = dash().read_json(dash().PROJECTS_FILE, {}).get(r["project"]) or {}
+    ent = dash().read_json(dash().PROJECTS_FILE, {}).get(r.get("project")) or {}
+    path = os.path.expanduser(str(ent.get("path") or ""))
+    if not path or safegit.refusal(path):
+        raise ValueError(safegit.refusal(path) if path else "the project is not registered any more")
+    return path, ent
+
+
+def base_of(r):
+    return str(r.get("review") or "").rsplit(" ", 1)[-1].split("...")[0]
+
+
+def tip(path, branch):
+    import safegit
+    return safegit.run(path, "rev-parse", "--verify", "-q", "refs/heads/" + str(branch) + "^{commit}", capture_output=True, text=True).stdout.strip()
+
+
+def diff_text(r, head=None, *more):
+    """The change on the job's local branch, as git prints it. The branch and its base are the ones on the record; the project's git settings are not trusted
+    (bin/safegit.py). `head`: this commit instead of wherever the branch is now."""
+    import safegit
+    path, _ = place(r)
     span = str(r.get("review") or "").rsplit(" ", 1)[-1]
     if not re.fullmatch(r"[\w./-]+\.\.\.[\w./-]+", span) or span.startswith("-"):
         raise ValueError("the record does not name the change")
-    pager = shlex.split(os.environ.get("PAGER") or "less")
-    path = os.path.expanduser(str(ent.get("path")))
-    if safegit.refusal(path):
-        raise ValueError(safegit.refusal(path))
-    text = safegit.run(path, "diff", "--no-ext-diff", "--no-textconv", span, "--", capture_output=True, text=True, errors="replace").stdout
-    subprocess.run(pager, input=plain(text) or "The branch holds no change.\n", text=True, env={**os.environ, "LESS": "-S"})
+    if head:
+        span = base_of(r) + "..." + head
+    p = safegit.run(path, "-c", "core.quotepath=false", "diff", "--no-ext-diff", "--no-textconv", "--no-color", *more, span, "--", capture_output=True, text=True, errors="replace")
+    if p.returncode:
+        raise ValueError(one_line(p.stderr) or "git could not show the change")
+    return p.stdout
+
+
+def see(r):
+    """The change, in git's own pager."""
+    text = diff_text(r)
+    subprocess.run(shlex.split(os.environ.get("PAGER") or "less"), input=plain(text) or "The branch holds no change.\n", text=True, env={**os.environ, "LESS": "-S"})
+
+
+FILES_MAX, PATCH_MAX = 100, 40_000
+
+
+def files(text):
+    """A diff, file by file: [{path, add, del, patch, cut}] and how many more there are. Plain text only: no escape codes, and nothing that looks like a key."""
+    parts = re.split(r"^(?=diff --git )", text, flags=re.M)[1:]
+    out = []
+    for p in parts[:FILES_MAX]:
+        head, at, body = p.partition("\n@@")
+        name = re.search(r"^\+\+\+ b/(.*)$", head, re.M) or re.search(r"^--- a/(.*)$", head, re.M) or re.match(r"diff --git a/.* b/(.*)", head)
+        lines = (at[1:] + body).splitlines()
+        patch = (at[1:] + body if at else "\n".join(head.splitlines()[1:])).rstrip("\n").expandtabs(4)
+        out.append({"path": one_line(name[1]) if name else "a file", "add": sum(x[:1] == "+" for x in lines), "del": sum(x[:1] == "-" for x in lines),
+                    "patch": plain(patch[:PATCH_MAX]), "cut": len(patch) > PATCH_MAX})
+    return out, max(0, len(parts) - FILES_MAX)
+
+
+def checks(r):
+    """The project's own checks before the change and after it, in words. Empty for a job from before this was recorded."""
+    def say(rc):
+        return "not run" if rc is None else "passed" if rc == 0 else "command not found" if rc == 127 else f"failed (exit {rc})"
+    return [{"command": one_line(c.get("cmd") or c.get("name")), "before": say(c.get("before")), "after": say(c.get("after")), "ok": c.get("after") == 0,
+             "refused": c.get("refused") is True} for c in r.get("checks") or [] if isinstance(c, dict)]
+
+
+def decide(r, text="", head="", acceptance=(), pr=None, repo=""):
+    """Everything the Decide view shows of one job, as plain data. `text`: the diff at `head`. `pr`: what GitHub says of its pull request. Pure."""
+    import tickets
+    got, more = files(text)
+    local = bool(r.get("branch")) and not r.get("pr") and r.get("status") == "awaiting-review"
+    return {**row(r), "files": got, "more_files": more, "head": head, "moved": bool(local and r.get("head") and head and head != r["head"]), "checks": checks(r),
+            "acceptance": [one_line(a) for a in acceptance], "pr_info": pr, "can_open_pr": bool(local and repo), "no_repo": bool(local and not repo),
+            "merge": one_line(tickets.review_command(r["project"], r["branch"], "merge")) if local else "",
+            "findings": [{**{k: one_line(f.get(k)) for k in ("severity", "file", "line", "title")}, "body": plain(f.get("body") or "")[:4000]} for f in r.get("findings") or [] if isinstance(f, dict)]}
+
+
+def throw_away(r):
+    """Delete the branch of a job, only when it is exactly what the crew built. Returns the command that brings it back."""
+    import safegit
+    import tickets
+    path, _ = place(r)
+    branch, head = str(r.get("branch") or ""), str(r.get("head") or "")
+    if r.get("pr") or not head or tip(path, branch) != head:
+        raise ValueError("left alone: the branch is not exactly what the crew built")
+    p = safegit.run(path, "branch", "-D", "--", branch, capture_output=True, text=True)          # git itself refuses a branch that is checked out
+    if p.returncode:
+        raise ValueError(one_line(p.stderr) or f"git could not delete {branch}")
+    if isinstance(r.get("ticket"), int):
+        with contextlib.suppress(tickets.TicketError):                       # a ticket you removed meanwhile: the branch is gone all the same, and the way back is what matters
+            tickets.update(r["project"], r["ticket"], status="open", branch=None)
+    return f"git -C {shlex.quote(path)} branch {branch} {head[:12]}"
+
+
+def open_pr(r, head):
+    """The owner's click: push the job's branch, at the commit they were shown, and open a pull request for it. Never the default branch, never a force push,
+    and nothing leaves when a line of the change, its message or the text looks like a credential. Returns the pull request's address."""
+    import safegit
+    import tickets
+    path, ent = place(r)
+    repo, base, branch = str(ent.get("repo") or ""), str(ent.get("default_branch") or "main"), str(r.get("branch") or "")
+    if r.get("status") != "awaiting-review" or r.get("pr") or not branch:
+        raise ValueError("this job has no local branch waiting for you")
+    if not repo:
+        raise ValueError(f"{r['project']} has no GitHub repository yet. See: qtdeck repo {r['project']}")
+    if branch == base or not safegit.valid_branch(branch) or not safegit.valid_branch(base):
+        raise ValueError("only a branch of its own can become a pull request")
+    if not re.fullmatch(r"[0-9a-f]{40}", str(head)) or tip(path, branch) != head:
+        raise ValueError("the branch changed since this page was drawn. Look at it again first")
+    t = {}
+    if isinstance(r.get("ticket"), int):
+        with contextlib.suppress(tickets.TicketError):
+            t = tickets.get(r["project"], r["ticket"])
+    title = one_line(r.get("title") or branch)[:200]
+    ran = "\n".join(f"- `{c['command']}`: {c['before']} before, {c['after']} after" for c in checks(r)) or "- No checks are recorded for it."
+    body = "\n\n".join(x for x in (t.get("body"), "\n".join("- " + a for a in t.get("acceptance") or []),
+                                   "---\n<!-- quarterdeck:v1 duty=shipwright -->\nBuilt by the Quarterdeck shipwright and opened by a person. Checks run on this machine:\n" + ran) if x)
+    leaving = "\n".join(x[1:] for x in diff_text(r, head, "--text").splitlines() if x[:1] == "+")          # --text: a file marked binary is read too
+    log = safegit.run(path, "log", "--format=%B", f"{base_of(r)}..{head}", "--", capture_output=True, text=True, errors="replace").stdout
+    if outscan.scan_text("\n".join((title, body, branch, log))) or outscan.scan_text(leaving):
+        raise ValueError("nothing was sent: something in the change or its text looks like a credential")
+    p = safegit.run(path, "push", "origin", f"{head}:refs/heads/{branch}", capture_output=True, text=True, timeout=180)
+    if p.returncode:
+        raise ValueError("the push failed: " + (one_line(p.stderr)[-300:] or "git gave no reason"))
+    p = subprocess.run([dash().gh_bin(), "pr", "create", "-R", repo, "--base", base, "--head", branch, "--title", title, "--body", body], capture_output=True, text=True, timeout=90)
+    url = re.search(r"https://github\.com/[\w.-]+/[\w.-]+/pull/(\d+)", p.stdout + p.stderr)           # gh names the one that is there already, too
+    if not url:
+        raise ValueError("the branch is on GitHub, but the pull request was not opened: " + (one_line(p.stderr)[-300:] or "gh gave no reason"))
+    f = dash().CYCLES / f"{r['id']}.json"
+    dash().write_json(f, {**dash().read_json(f, {}), "pr": url[0], "prnum": int(url[1])})
+    return url[0]
 
 
 def act(name, r):
@@ -289,23 +409,12 @@ def act(name, r):
     if name == "diff":
         return see(r)
     if name == "remove":
-        import safegit
-        import tickets
         branch, head = str(r.get("branch") or ""), str(r.get("head") or "")
-        path = os.path.expanduser(str((d.read_json(d.PROJECTS_FILE, {}).get(r.get("project")) or {}).get("path") or ""))
-        tip = lambda: safegit.run(path, "rev-parse", "--verify", "-q", "refs/heads/" + branch, capture_output=True, text=True).stdout.strip()
-        if not head or tip() != head:
+        if not head or tip(place(r)[0], branch) != head:                  # said before the question, and checked again after it
             raise ValueError("left alone: the branch is not exactly what the crew built")
         if ask(f"Throw away the branch {branch} and what was built on it? [y/N] ").lower() not in ("y", "yes"):
             return ""
-        if tip() != head:
-            raise ValueError("left alone: the branch changed while you were asked")
-        p = safegit.run(path, "branch", "-D", "--", branch, capture_output=True, text=True)          # git itself refuses a branch that is checked out
-        if p.returncode:
-            raise ValueError(one_line(p.stderr) or f"git could not delete {branch}")
-        if isinstance(r.get("ticket"), int):
-            tickets.update(r["project"], r["ticket"], status="open", branch=None)
-        print(f"Thrown away. The ticket is open again. To undo:\n  git -C {shlex.quote(path)} branch {branch} {head[:12]}")
+        print(f"Thrown away. The ticket is open again. To undo:\n  {throw_away(r)}")
         ask("Press Enter to go back. ")
         return "Thrown away."
     if name == "hide":

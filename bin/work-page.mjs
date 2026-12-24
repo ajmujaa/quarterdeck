@@ -51,7 +51,9 @@ try {
   await page.keyboard.press("Tab"); await page.keyboard.press("Enter"); await sleep(400);
   ok("Tab and Enter send the answer", JSON.stringify(last("/api/cycle/answer")) === JSON.stringify({id: "cyc-shop-t91-1", answer: "Blue", confirm: true}), JSON.stringify(posts));
   const plan = await text("#wk-cyc-shop-t93-1");
-  ok("a plan is shown step by step, as text, before anything is built", /Check the plan/.test(plan) && /Step <i>one<\/i>/.test(plan) && /Add the button/.test(plan) && await page.locator("#wk-cyc-shop-t93-1 .wk-list li").count() === 1, plan);
+  ok("a plan is shown step by step, as text, before anything is built", /Check the plan/.test(plan) && /Step <i>one<\/i>/.test(plan) && !/Add the button/.test(plan) && await page.locator("#wk-cyc-shop-t93-1 .wk-list li").count() === 1, plan);
+  await page.locator("#wk-cyc-shop-t93-1 .wk-step summary").click(); await sleep(3500);
+  ok("  a step opens to say how, and a poll leaves it open", /Add the button/.test(await text("#wk-cyc-shop-t93-1 .wk-step p")) && await page.locator("#wk-cyc-shop-t93-1 .wk-step p").isVisible());
   await button("#wk-cyc-shop-t93-1", "Build it").click(); await sleep(400);
   ok("  Build it needs no words", last("/api/cycle/answer")?.id === "cyc-shop-t93-1" && last("/api/cycle/answer")?.answer === "Yes, build this plan.", JSON.stringify(posts));
   await button("#wk-cyc-shop-t92-1", "Raise limit").click(); await sleep(400);

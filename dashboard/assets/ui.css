@@ -1066,6 +1066,8 @@ body{min-height:100dvh}
 .wk-calm{color:var(--dim)}
 .wk-list{margin:0;padding-left:20px;color:var(--ink-2);line-height:1.6}
 .wk-job .wk-list{margin-bottom:var(--s4)}
+.wk-step summary{cursor:pointer;padding:4px 0}
+.wk-step p{overflow-wrap:anywhere}
 .wk-cmd{margin-top:var(--s4);overflow-x:auto}
 .wk-checks td{overflow-wrap:anywhere;vertical-align:top}
 .wk-checks .good{color:var(--ok)}

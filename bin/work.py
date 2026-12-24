@@ -76,7 +76,7 @@ def job(r):
 def row(r):
     c = card(r)
     return {"id": r.get("id"), "project": r.get("project"), "ticket": r.get("ticket"), "issue": r.get("issue"), "title": one_line(r.get("title") or job(r)), "status": r.get("status"),
-            "group": c["group"], "says": one_line(c["title"]), "detail": one_line(c["body"]), "actions": c["actions"] + (["diff"] if r.get("status") == "awaiting-review" and r.get("branch") else []) + (["hide"] if c["group"] == "needs" and r.get("status") != "awaiting-review" and "answer" not in c["actions"] else []), "cost": round(float(r.get("cost") or 0), 2),
+            "group": c["group"], "says": one_line(c["title"]), "detail": one_line(c["body"]), "actions": c["actions"] + (["diff", "remove"] if r.get("status") == "awaiting-review" and r.get("branch") else []) + (["hide"] if c["group"] == "needs" and r.get("status") != "awaiting-review" and "answer" not in c["actions"] else []), "cost": round(float(r.get("cost") or 0), 2),
             "limit": (r.get("budget") or {}).get("ceiling"), "started": r.get("started"), "branch": r.get("branch"), "pr": r.get("pr")}
 
 
@@ -175,7 +175,7 @@ def list_text(got, width=80):
     return out or ["Nothing needs you and nothing is in progress.", "", 'Say what you want built:  qtdeck work "add a reset button"']
 
 
-KEYS = {"answer": "a answer", "stop": "s stop", "continue": "c continue", "diff": "d see the change", "hide": "x put away"}
+KEYS = {"answer": "a answer", "stop": "s stop", "continue": "c continue", "diff": "d see the change", "hide": "x put away", "remove": "r throw away"}
 
 
 def frame(got, w, h, sel, project=None, opened=None, top=0, note=""):
@@ -235,6 +235,26 @@ def act(name, r):
     d, cid = dash(), r["id"]
     if name == "diff":
         return see(r)
+    if name == "remove":
+        import safegit
+        import tickets
+        branch, head = str(r.get("branch") or ""), str(r.get("head") or "")
+        path = os.path.expanduser(str((d.read_json(d.PROJECTS_FILE, {}).get(r.get("project")) or {}).get("path") or ""))
+        tip = lambda: safegit.run(path, "rev-parse", "--verify", "-q", "refs/heads/" + branch, capture_output=True, text=True).stdout.strip()
+        if not head or tip() != head:
+            raise ValueError("left alone: the branch is not exactly what the crew built")
+        if ask(f"Throw away the branch {branch} and what was built on it? [y/N] ").lower() not in ("y", "yes"):
+            return ""
+        if tip() != head:
+            raise ValueError("left alone: the branch changed while you were asked")
+        p = safegit.run(path, "branch", "-D", "--", branch, capture_output=True, text=True)          # git itself refuses a branch that is checked out
+        if p.returncode:
+            raise ValueError(one_line(p.stderr) or f"git could not delete {branch}")
+        if isinstance(r.get("ticket"), int):
+            tickets.update(r["project"], r["ticket"], status="open", branch=None)
+        print(f"Thrown away. The ticket is open again. To undo:\n  git -C {shlex.quote(path)} branch {branch} {head[:12]}")
+        ask("Press Enter to go back. ")
+        return "Thrown away."
     if name == "hide":
         print("It leaves this list. The branch, the ticket and the record stay; the dashboard can bring it back.")
         return ask("Put it away? [y/N] ").lower() in ("y", "yes") and d.mission_action({"id": "cycle:" + cid, "action": "dismiss"}) and "Put away."
@@ -302,8 +322,8 @@ def live(project, sel_id=None):
                 top = max(0, top + (h - 5) * (-1 if k == curses.KEY_PPAGE else 1))
             elif k in (10, 13, curses.KEY_ENTER, ord("o")) and not open_id and sel_id:
                 open_id, top, at = sel_id, 0, 0.0
-            elif k in (ord("a"), ord("s"), ord("c"), ord("d"), ord("x")):
-                name, now = {"a": "answer", "s": "stop", "c": "continue", "d": "diff", "x": "hide"}[chr(k)], opened or (got[sel] if got else None)
+            elif k in (ord("a"), ord("s"), ord("c"), ord("d"), ord("x"), ord("r")):
+                name, now = {"a": "answer", "s": "stop", "c": "continue", "d": "diff", "x": "hide", "r": "remove"}[chr(k)], opened or (got[sel] if got else None)
                 if now and name in now["actions"]:
                     curses.def_prog_mode()
                     curses.endwin()

@@ -44,6 +44,13 @@ chk("  and the line under it adds something: what the limit stopped, what the su
     W.card(rec("stopped-ceiling", final="stopped at the cycle ceiling: this cycle has cost $4.50 of its $5. To go on, give"))["body"] == "This cycle has cost $4.50 of its $5."
     and [W.card(rec("awaiting-review", branch="b", **f))["body"].split("It is on")[0] for f in ({}, {"findings": [], "untested": False}, {"findings": [1, 2], "untested": True})] == ["", "The surveyor found nothing wrong. ", "The surveyor has 2 findings. No test came with it. "])
 chk("nothing to change is finished, not something that needs you", c["nothing"]["group"] == "done" and all(c[k]["group"] == "needs" for k in c if k != "nothing"))
+chk("r remove branch is in the key line for awaiting-review with branch, not for other states or no branch",
+    "remove" in W.row(rec("awaiting-review", branch="b"))["actions"]
+    and "remove" not in W.row(rec("awaiting-review"))["actions"]
+    and "remove" not in W.row(rec("needs-human", question={"stage": "p", "text": "q"}))["actions"]
+    and "remove" not in W.row(rec("running", stages=[{"id": "s", "duty": "shipwright", "title": "S", "state": "running"}]))["actions"]
+    and "remove" not in W.row(rec("nothing"))["actions"]
+    and "remove" not in W.row(rec("report-only"))["actions"])
 # ---- 2
 bad = ESC + "[31mred" + ESC + "]0;title\x07 \x9b2Jx \u202eevil\u200b\x08\ttab\r\nnext"
 chk("control, escape and direction characters never reach the terminal; the words and line ends do", W.plain(bad) == "red x evil tab\nnext", repr(W.plain(bad)))
@@ -159,6 +166,23 @@ rc, out, err = qd("do", "it", cwd=T + "/other/sub"); chk("the project is the one
 rc, out, err = qd("do", "it", cwd=T); chk("  outside every project it asks which", rc == 2 and "--project" in err, err)
 chk("  neither asked a model", len(open(T + "/claude-calls").read().splitlines()) == n)
 rc, out, err = qd("another", "one", "--project", "tp", cwd=T); chk("with nobody to say yes, the draft is kept and nothing starts", rc == 0 and "draft" in out and "ticket file tp d" in out and len(recs()) == 3, out + err)
+# ---- 6: throwing away what was built
+script(DRAFT, READY, RULING, BUILD, ITEMS); open(T + "/config/quarterdeck.env", "a").write('\nQUARTERDECK_CYCLE_BUDGET="15"\n')
+n4 = K.local_add("tp", [{"title": "Throw me away", "body": "b", "acceptance": ["c"]}])[0]["id"]
+subprocess.run(["bash", T + "/bin/qtdeck", "cycle", "tp", "--ticket", str(n4), "--apply"], capture_output=True)
+b4 = K.get("tp", n4)["branch"]; there = lambda: subprocess.run(["git", "-C", T + "/work", "rev-parse", "-q", "--verify", "refs/heads/" + b4], capture_output=True, text=True).stdout.strip()
+built = there(); git("branch", "-f", b4, git("commit-tree", b4 + "^{tree}", "-p", b4, "-m", "mine, about Quarterdeck").stdout.strip())
+t = Term(); ok = t.see("Throw me away"); t.key("r")
+chk("a branch with a commit of yours on it is not thrown away, whatever its message says", ok and t.see("left alone") and there() not in ("", built), t.buf)
+t.key("q"); t.end(); git("branch", "-f", b4, built); git("worktree", "add", "-q", T + "/wt-r", b4)
+t = Term(); ok = t.see("Throw me away"); t.key("r"); ok = ok and t.see("and what was built"); t.key("y\n")
+chk("  nor is one that is checked out", ok and t.see("Not done:") and there() == built, t.buf)
+t.key("q"); t.end(); git("worktree", "remove", "-f", T + "/wt-r")
+t = Term(); ok = t.see("Throw me away"); t.key("r"); ok = ok and t.see("and what was built"); t.key("n\n"); ok = ok and t.see("r throw away")
+chk("  without a yes it stays", ok and there() == built, t.buf)
+t.key("r"); t.see("and what was built"); t.key("y\n")
+chk("  with a yes the branch goes, the ticket can be built again, and the way back is shown", t.see(b4 + " " + built[:12]) and there() == "" and K.get("tp", n4)["status"] == "open" and n4 not in [r["ticket"] for r in W.rows("tp")], t.buf)
+t.key("\n"); t.see("Thrown away."); t.key("q"); t.end()
 sys.exit(1 if fails else 0)
 PY
 python3 "$T/t.py"; rc=$?

@@ -84,6 +84,7 @@ for sub in ("panels", "fixes", "fixqueue", "connectors"):
     (state / sub).mkdir(parents=True)
 (state / "runs.json").write_text("[]")
 saved = d.relocate_state(state)
+d.addon_on = lambda name: True          # the built-in add-ons are off in a new data folder; the Helm endpoints are checked here
 d.LOGS.mkdir(parents=True, exist_ok=True)
 srv, thread = serve()
 try:

@@ -220,7 +220,7 @@ A cycle needs to be allowed first: `qtdeck enable my-app cycle`. It spends model
 | "Today's budget is spent" | The per-day limit is reached. Raise it in Settings, Spend limits, or wait until tomorrow. Hand-started runs still work. |
 | A project command is refused on Linux | Install `bubblewrap`. Without a sandbox, project commands do not run. |
 | "no suggestions yet" when you pick | Run `--suggest` first. |
-| The surveyor reviewed nothing | It reviews each pull request once per commit and skips drafts, bots and (by default) strangers. `qtdeck runs 5` shows its verdict. |
+| The surveyor reviewed nothing | It reviews each pull request once per commit and skips drafts, bots and (by default) strangers. `qtdeck runs 5` shows its verdict. `ERROR` with "could not check out the head" means the fetch from `origin` failed; "the head moved" means someone pushed just then. Either way nothing was reviewed or posted: run it again. |
 | A usage-limit message | Your Claude plan is at its limit. The run stopped and wrote nothing. Try later. |
 
 ## What it will never do

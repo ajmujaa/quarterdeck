@@ -16,7 +16,7 @@ ADR: searched none
 VERDICT: CLEAN'
 cat > "$T/claude-hook" <<'H'
 #!/bin/bash
-{ pwd -P; cat src/calc.js src/new.js src/two.js 2>&1; } >> "$QUARTERDECK_DIR/seen"
+{ pwd -P; cat src/calc.js src/new.js src/two.js 2>&1; echo; } >> "$QUARTERDECK_DIR/seen"
 [ ! -f "$QUARTERDECK_DIR/stop-it" ] || kill -TERM "$(cat "$QUARTERDECK_DIR/state/surveyor-tp-1.lock/pid")"
 H
 chmod +x "$T/claude-hook"
@@ -24,7 +24,8 @@ owner() { git -C "$T/work" symbolic-ref HEAD; git -C "$T/work" rev-parse HEAD; g
 fresh() { rm -f "$T/seen" "$T/gh-calls" "$T/state/reviewed.json" "$T/stop-it"; rm -rf "$T/state/findings"; : > "$T/claude-calls"; echo '[]' > "$T/state/runs.json"; }
 no_worktree() { [ "$(git -C "$T/work" worktree list | wc -l | tr -d ' ')" = 1 ] && [ -z "$(find "$T/workspace" -mindepth 1 -maxdepth 1 -type d)" ]; }
 nothing_reviewed() { [ "$(last_verdict)" = ERROR ] && [ ! -s "$T/claude-calls" ] && no_gh_writes && [ ! -d "$T/state/findings" ] && [ "$(jq length "$T/state/reviewed.json")" = 0 ]; }
-before=$(owner)
+refs() { git -C "$T/work" for-each-ref; cat "$T/work/.git/FETCH_HEAD" 2>/dev/null; }
+before=$(owner); refs_before=$(refs)
 
 # ---- what the reviewer sees ------------------------------------------------------------------------------------------
 fresh; st_duty surveyor --pr 1 --apply
@@ -33,6 +34,7 @@ ck "  and the file the pull request adds" 'grep -q "ONLY IN THE PR" "$T/seen"'
 ck "  the review is recorded for that head" '[ "$(last_verdict)" = CLEAN ] && [ "$(jq -r .head "$T/state/findings/tp-pr1-surveyor.json")" = "$(jq -r .headRefOid "$T/ghdata/pr-1.json")" ]'
 ck "  no worktree is left" 'no_worktree'
 ck "  the owner's branch, commit and uncommitted files are unchanged" '[ "$(owner)" = "$before" ]'
+ck "  its refs too, and FETCH_HEAD, which every other reviewer of a cycle fetches into at the same moment" '[ "$(refs)" = "$refs_before" ]'
 named=$(head -1 "$T/seen")
 
 # ---- a sweep: one pull request that cannot be fetched does not stop the others ----------------------------------------------
@@ -55,5 +57,5 @@ cp "$T/pr-1.bak" "$T/ghdata/pr-1.json"
 
 # ---- stopped half way ---------------------------------------------------------------------------------------------------
 fresh; touch "$T/stop-it"; st_duty surveyor --pr 1 --apply
-ck "stopped during the review: no worktree and no lock is left" '[ -s "$T/seen" ] && [ "$RC" != 0 ] && no_worktree && [ ! -d "$T/state/surveyor-tp-1.lock" ]'
+ck "stopped during the review: no worktree, ref or lock is left" '[ "$(refs)" = "$refs_before" ] && [ -s "$T/seen" ] && [ "$RC" != 0 ] && no_worktree && [ ! -d "$T/state/surveyor-tp-1.lock" ]'
 st_done

@@ -159,7 +159,7 @@ A run starts cold, reads only what its job needs, and ends with a one-line verdi
 
 | Duty | What it does |
 | --- | --- |
-| surveyor | Reads a pull request and posts findings as review comments. Run on its own it sweeps the open ones (see Reviewing every pull request, below). |
+| surveyor | Reads a pull request at its own head, in a throwaway worktree, whatever branch your checkout is on, and posts findings as review comments. Run on its own it sweeps the open ones (see Reviewing every pull request, below). |
 | marshal | Reads a pull request for security. |
 | joiner | Reviews the interface: accessibility, states, responsive behaviour. |
 | inspector | Checks that a pull request does what it claims. |

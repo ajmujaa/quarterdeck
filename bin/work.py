@@ -164,7 +164,14 @@ def show_text(r, width=80):
     return out
 
 
-def list_text(got, width=80):
+def spend_line(spent, budget):
+    """$X.XX of $Y.YY today, or $X.XX today. Pure."""
+    if budget is not None:
+        return f"${spent:.2f} of ${budget:.2f} today"
+    return f"${spent:.2f} today"
+
+
+def list_text(got, width=80, spent=None, budget=None):
     out = []
     for group, head in (("needs", "Needs you"), ("progress", "In progress")):
         mine = [x for x in got if x["group"] == group]
@@ -172,6 +179,9 @@ def list_text(got, width=80):
             out += [head]
         for x in mine:
             out += wrap(x["title"], width) + wrap(f"{x['says']}. {x['detail'][:300]}", width, "    ") + wrap(f"{x['project']}, ${x['cost']:.2f}, {x['id']}", width, "    ") + [""]
+    if spent is not None:
+        base = out or ["Nothing needs you and nothing is in progress.", "", 'Say what you want built:  qtdeck work "add a reset button"', ""]
+        return base + [spend_line(spent, budget)]
     return out or ["Nothing needs you and nothing is in progress.", "", 'Say what you want built:  qtdeck work "add a reset button"']
 
 
@@ -286,13 +296,15 @@ def live(project, sel_id=None):
         curses.use_default_colors()
         scr.timeout(200)
         style = {"": 0, "head": curses.A_BOLD, "sel": curses.A_REVERSE, "dim": curses.A_DIM}
-        got, at, open_id, top, note, opened = [], 0.0, None, 0, "", None
+        got, at, open_id, top, note, spend_sum, opened = [], 0.0, None, 0, "", "", None
         begun = time.time()
         while True:
             h, w = scr.getmaxyx()
             if time.time() - at > 1.5:
                 got, at = rows(project), time.time()
-                r = dash().cycle_record(open_id, dash().running_locks()) if open_id else None
+                _d = dash()
+                spend_sum = spend_line(_d.spent_today(), _d.daily_budget())
+                r = _d.cycle_record(open_id, _d.running_locks()) if open_id else None
                 opened = {**row(r), "lines": show_text(r, w)} if r else None
             sel = next((i for i, x in enumerate(got) if x["id"] == sel_id), 0)
             if sel or not sel_id or time.time() - begun > 5:          # a job started a moment ago may not be on the list yet
@@ -300,7 +312,7 @@ def live(project, sel_id=None):
             if opened:
                 top = max(0, min(top, len(opened["lines"]) - (h - 4)))
             scr.erase()
-            for y, (text, st) in enumerate(frame(got, w, h, sel, project, opened, top, note)[:h]):
+            for y, (text, st) in enumerate(frame(got, w, h, sel, project, opened, top, note or spend_sum)[:h]):
                 with contextlib.suppress(curses.error):           # a window smaller than one line
                     scr.addnstr(y, 0, text, max(1, w - 1), style[st])
             scr.refresh()
@@ -340,7 +352,8 @@ def live(project, sel_id=None):
     try:
         curses.wrapper(ui)
     except curses.error:                       # a terminal that cannot do this: the list, once
-        print("\n".join(list_text(rows(project))))
+        _d = dash()
+        print("\n".join(list_text(rows(project), spent=_d.spent_today(), budget=_d.daily_budget())))
     except KeyboardInterrupt:
         pass
 
@@ -481,7 +494,8 @@ def main(argv):
     elif screen:
         live(project)
     else:
-        print("\n".join(list_text(rows(project))))
+        _d = dash()
+        print("\n".join(list_text(rows(project), spent=_d.spent_today(), budget=_d.daily_budget())))
     return 0
 
 

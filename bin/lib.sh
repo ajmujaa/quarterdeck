@@ -505,10 +505,14 @@ repo_gate() {
     record_run "$p" "$duty" REFUSED "the folder's own git settings make git run programs; nothing was run"; exit 1
   fi
 }
+# mkdir_new <dir> — make a folder only if it is not there, and fail for everyone but the one process that made it: what every lock here relies on.
+# Not the mkdir command: the one Ubuntu 26.04 ships (uutils 0.10) can report success to two processes that race for the same folder. os.mkdir
+# is the bare system call, and what the dashboard uses on the same locks. The -e test keeps a waiter from starting Python while the lock is held.
+mkdir_new() { [ ! -e "$1" ] && python3 -IS -c 'import os, sys; os.mkdir(sys.argv[1])' "$1" 2>/dev/null; }
 acquire_lock() {
   repo_gate
   local lock="$QUARTERDECK_HOME/state/$1.lock"
-  if ! mkdir "$lock" 2>/dev/null; then
+  if ! mkdir_new "$lock"; then
     # No lock folder at all (not one held by a live run) means the data folder cannot be written: say so, do not look like a run that was busy.
     [ -d "$lock" ] || die "your data folder cannot be written to (it is read-only or the disk is full): nothing was started"
     local pid; pid=$(cat "$lock/pid" 2>/dev/null || true)
@@ -518,7 +522,7 @@ acquire_lock() {
     if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then
       log "already running: $1 (pid $pid)"; exit 0
     fi
-    rm -rf "$lock"; mkdir "$lock" 2>/dev/null || exit 0
+    rm -rf "$lock"; mkdir_new "$lock" || exit 0
   fi
   { echo $$ > "$lock/pid.$$" && mv "$lock/pid.$$" "$lock/pid"; } 2>/dev/null || rm -f "$lock/pid.$$" 2>/dev/null || true   # no "echo: write error" on a full disk; the duty's own write says why
   QUARTERDECK_LOCK="$lock"; export QUARTERDECK_LOCK
@@ -547,7 +551,7 @@ release_lock() { [ -z "${QUARTERDECK_LOCK:-}" ] || rm -rf "$QUARTERDECK_LOCK"; r
 with_file_lock() {
   local path="$1" lock tries=0; shift
   lock="$path.lock"
-  until mkdir "$lock" 2>/dev/null; do
+  until mkdir_new "$lock"; do
     tries=$((tries + 1))
     if [ "$tries" -ge 200 ]; then rm -rf "$lock"; else sleep 0.05; fi
   done

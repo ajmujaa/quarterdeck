@@ -65,11 +65,11 @@ for m in $(ls "$R"/*.match 2>/dev/null | sort); do
 done
 [ -n "$reply" ] || reply="$(cat "$R/default.reply" 2>/dev/null)"
 # one writer at a time: seats run in parallel, and on macOS a long line is written in 4 KB pieces that interleave
-lk="$QUARTERDECK_DIR/.calls.lock"; until mkdir "$lk" 2>/dev/null; do sleep 0.02; done
+lk="$QUARTERDECK_DIR/.calls.lock"; until ( set -C; : > "$lk" ) 2>/dev/null; do sleep 0.02; done   # not mkdir: see mkdir_new in lib.sh
 spath=""; smode=""
 [ -f "${settings:-/nonexistent}" ] && { spath="$settings"; smode="$(stat -c %a "$settings" 2>/dev/null || stat -f %Lp "$settings")"; settings="$(cat "$settings")"; }
 jq -nc --arg p "$p" --arg deny "${deny:-}" --arg allow "${allow:-}" --arg model "${model:-}" --arg tools "${tools:-}" --arg settings "${settings:-}" --arg sources "${sources-unset}" --argjson argv "$argv" --arg spath "$spath" --arg smode "$smode" '{spath:$spath, smode:$smode, argv:$argv, prompt:$p, deny:$deny, allow:$allow, model:$model, tools:$tools, settings:$settings, sources:$sources}' >> "$QUARTERDECK_DIR/claude-calls"
-rmdir "$lk"
+rm -f "$lk"
 [ -x "$QUARTERDECK_DIR/claude-hook" ] && "$QUARTERDECK_DIR/claude-hook" "$p" >/dev/null 2>&1
 jq -n --arg r "$reply" --argjson c "${STUB_COST:-0.05}" '{result:$r, total_cost_usd:$c, num_turns:1, usage:{}, modelUsage:{"stub-model":{}}}'
 STUB

@@ -23,13 +23,13 @@ usage() {   # the day-one commands; `qtdeck help more` lists the rest
   cat <<'EOF'
 Usage: qtdeck <command>
 
+  work ["what you want"]      say what you want built, then watch, answer, stop and decide, all in this terminal (work --help)
   setup                       check the tools you need and say how to install what is missing (installs nothing)
   attach <dir> [--apply]      get to know a project folder: survey, missing docs, the crew with reasons, a ready checklist; --apply registers it
   ready <project>             the checklist (scan, verify, repo, docs, agents, cycles) and the one next step; --prove runs the verify command once
   connect <service> [--account <label>]
                               connect a service (several accounts of one service are fine); connect list shows them
   run <project> <duty> [...]  run one duty once, for example: run my-app surveyor --pr 12 (reports only unless --apply)
-  ticket new <project> "..."  say what you want built; the planner drafts one to five tickets (--apply files them)
   dashboard [--no-open]       start the dashboard on this machine and open it (--no-open: only print the link)
   doctor                      a quick wiring check: tools, sign-ins, data folder, dashboard, sandbox
   status                      what is registered, what has run
@@ -45,6 +45,11 @@ usage_more() {
   cat <<'EOF'
 Usage: qtdeck <command>
 
+  work                        what needs you and what is in progress, live; the keys are on the screen
+  work "<what you want>" [--project <name>]
+                              draft it, show what would be built and the limit, start only after your yes (a local branch; nothing is pushed)
+  work show [<id>]            one job: its checks, what the reviewers found, the cost, the command that shows the change
+  work --json [--all]         the same list for a script; --all is every project, not only the one of the current folder
   setup                       check the tools and print the install command for anything missing; installs nothing
   status                      what is registered, what has run, what is pending
   doctor [--full]             a quick wiring check; --full also runs every test (what check runs)
@@ -109,6 +114,7 @@ Usage: qtdeck <command>
                               the project's entry. Report only without --apply. --resume <id> goes on after a stop;
                               --status [<id>] shows the stages and their cost.
                               --answer <id> "<text>" answers the question a cycle stopped with; the same cycle goes on.
+                              --resume <id> --limit <usd> goes on with a higher limit, for that cycle only.
                               --stop <id> ends a running cycle and everything it started; --resume <id> goes on from there.
                               --size quick is for one small job (tickets too): build, surveyor, inspector and at most one fix round,
                               with no purser and no dev panel. --size standard is everything above, and the default.
@@ -189,7 +195,7 @@ cmd="${1:-status}"; shift || true
 case "$cmd" in
   -h|--help|help) if [ "${1:-}" = more ]; then usage_more; else usage; fi; exit 0 ;;
   setup) exec python3 "$SELF/setup.py" "$@" ;;
-  status|doctor|check|home|projects|duties|crew|add|remove|repo|run|spend|fix|cycle|plan|brief|mockup|dashboard|keys|billing|logs|runs|new|attach|connect|ticket|ready|docs|records|enable|disable|guardrail|fleet|addon) ;;
+  work|status|doctor|check|home|projects|duties|crew|add|remove|repo|run|spend|fix|cycle|plan|brief|mockup|dashboard|keys|billing|logs|runs|new|attach|connect|ticket|ready|docs|records|enable|disable|guardrail|fleet|addon) ;;
   *) { echo "qtdeck: unknown command '$cmd'"; echo; usage; } >&2; exit 2 ;;
 esac
 source "$SELF/lib.sh"
@@ -478,6 +484,10 @@ case "$cmd" in
 
   fix)
     exec bash "$QUARTERDECK_DIR/bin/fix" "$@"
+    ;;
+
+  work)
+    exec python3 "$QUARTERDECK_DIR/bin/work.py" "$@"
     ;;
 
   cycle)

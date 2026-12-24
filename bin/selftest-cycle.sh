@@ -190,7 +190,7 @@ cyc --resume "$CAPID"
 ck "  resumed after the cap is raised: it goes on at the assayer and never repeats the stages that finished" '[ "$RC" = 0 ] && [ "$ID" = "$CAPID" ] && [ "$(calls purser)" = 1 ] && [ "$(calls panel)" = 1 ] && [ "$(calls shipwright)" = 1 ] && [ "$(calls assayer)" = 1 ] && [ "$(jq -r .status "$REC")" = awaiting-review ] && [ "$(jq -r .resumed "$REC")" = 1 ]'
 fresh; export QUARTERDECK_CYCLE_BUDGET=0.25
 cyc tp --issue 7 --apply
-ck "the per-cycle ceiling stops a stage that would cross it: the record says stopped-ceiling, with the cost so far" '[ "$RC" = 2 ] && [ "$(jq -r .status "$REC")" = stopped-ceiling ] && [ "$(order)" = "purser panel shipwright " ] && grep -q "cycle ceiling" <<<"$OUT" && grep -q "QUARTERDECK_CYCLE_BUDGET" <<<"$OUT"'
+ck "the per-cycle ceiling stops a stage that would cross it: the record says stopped-ceiling, with the cost so far" '[ "$RC" = 2 ] && [ "$(jq -r .status "$REC")" = stopped-ceiling ] && [ "$(order)" = "purser panel shipwright " ] && grep -q "cycle ceiling" <<<"$OUT" && grep -q -- "--limit <dollars>" <<<"$OUT" && grep -q "Settings, Spend limits" <<<"$OUT"'
 CEILID=$ID; export QUARTERDECK_CYCLE_BUDGET=15
 cyc --resume "$CEILID"
 ck "  raised, the same cycle resumes and finishes without repeating a stage" '[ "$RC" = 0 ] && [ "$(calls panel)" = 1 ] && [ "$(jq -r .status "$REC")" = awaiting-review ]'

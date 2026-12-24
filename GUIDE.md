@@ -128,7 +128,17 @@ bin/qtdeck run my-app surveyor --pr 12 --apply   # posts the review
 
 ## Say what you want built
 
-You do not need an issue to start. Tell the planner in plain words:
+The short way is one command, inside your project's folder:
+
+```bash
+qtdeck work "a page with a counter and a reset button"    # a draft, then what it would build, the size and the limit; it starts only after your yes
+qtdeck work                                               # what needs you and what is in progress, live
+qtdeck work show                                          # the newest job as plain text (or: show <id>)
+```
+
+The live view does the rest, over SSH too: Enter opens a job, `a` answers its question, `s` stops it, `c` continues it (with a higher limit, for that job only, when the limit stopped it), `d` shows the change, `x` puts a job away, `q` leaves. The work goes on when you leave. It ends on a local branch; you merge it or delete it, and then it leaves the list. The list is of the project you are in; `--all` shows every project, `--project <name>` picks one, and `--json` is for scripts. With `NO_COLOR` set, or when the output is not a terminal, you get plain text. To allow it for a project: `qtdeck enable my-app cycle`.
+
+Or take the same steps one at a time. You do not need an issue to start. Tell the planner in plain words:
 
 ```bash
 bin/qtdeck ticket new my-app "a page with a counter and a reset button"          # drafts one to five tickets and keeps the draft; files nothing
@@ -187,6 +197,7 @@ Beyond the single duties:
 
 - **One bounded cycle.** `bin/qtdeck cycle <project> --issue <n>` takes one issue through requirements, a plan, a build, tests written by a different agent, five reviewers side by side and a capped number of fixes, then stops for you to read the pull request and merge it. It is off unless the project opts in, report-only unless you pass `--apply`, resumable, and it stops before any stage that would cross your daily or per-run budget. For one small job, add `--size quick`: the ticket's own acceptance checks are the plan, so no purser and no dev panel run, the surveyor and the inspector review the pull request, and there is at most one fix round. The size is kept with the cycle, so a resumed one goes on as it started.
 - **A question for you.** When the purser or the shipwright needs a decision, the cycle stops with its question. Answer with `bin/qtdeck cycle --answer <id> "<your answer>"` (at most 2000 characters) or the Answer button on the cycle's page: your words go to every agent on that job, and the same cycle goes on from there without repeating what is done.
+- **A higher limit for one cycle.** `bin/qtdeck cycle --resume <id> --limit 20` goes on with a cycle that its limit stopped. That cycle keeps the new limit; the one in Settings stays as it is.
 - **Stop and continue.** `bin/qtdeck cycle --stop <id>`, or Stop on the cycle's page, ends the cycle and everything it started. `bin/qtdeck cycle --resume <id>`, or Continue, goes on from the step that was cut off; finished steps are not repeated. A model call that was cut off never reports its cost, so it is counted as what such a call may cost: the most expensive of that duty's last 20.
 - **Sprint planning you approve.** `bin/qtdeck run <project> planner` writes an order that respects dependencies, a size (S, M or L) with a reason for each item, what needs a decision from you first, and what to leave out. Cost is the number your own finished runs measured, or plainly "unknown" when there are none. Nothing on your board changes until you run `bin/qtdeck plan approve`.
 - **A brief and mock-ups you approve before anything is built.** `bin/qtdeck brief --idea "..."` writes a one-page brief in plain words, with what it assumed and what only you can answer. After you approve it, `bin/qtdeck mockup <id>` makes one static page per screen. The harness checks each against an allowlist (no script, no external address, visible keyboard focus, readable contrast) and shows it only in a sandboxed frame.

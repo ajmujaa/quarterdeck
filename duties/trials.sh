@@ -85,7 +85,7 @@ project_exec check 900 "$WT" "$TEST_CMD"; base_rc=$?; base_out=$EXEC_OUT
 wt_mark "$WT"
 say "  baseline exit $base_rc"
 
-prompt="$(preamble "$PROJECT")
+prompt="$(preamble "$PROJECT" build)
 
 $(crew_role inspector)
 

@@ -203,7 +203,7 @@ if [ -f "$QUARTERDECK_DIR/bin/depgraph.py" ] && python3 "$QUARTERDECK_DIR/bin/de
 This project keeps docs/architecture/dependencies.json: for each part of the project, the other parts it calls and how. If your change makes
 one part call another, or stops it doing so, update that file in the same change. Do not touch it otherwise."
 fi
-prompt="$(preamble "$PROJECT")
+prompt="$(preamble "$PROJECT" build)
 
 $WHAT_TO_DO
 

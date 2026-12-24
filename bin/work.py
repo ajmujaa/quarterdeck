@@ -416,6 +416,11 @@ def open_pr(r, head):
     log = safegit.run(path, "log", "--format=%B", f"{base_of(r)}..{head}", "--", capture_output=True, text=True, errors="replace").stdout
     if outscan.scan_text("\n".join((title, body, branch, log))) or outscan.scan_text(leaving):
         raise ValueError("nothing was sent: something in the change or its text looks like a credential")
+    ae = safegit.run(path, "log", "--format=%ae", f"{base_of(r)}..{head}", "--", capture_output=True, text=True, errors="replace")
+    if ae.returncode:
+        raise ValueError("the push range could not be read")
+    if any(ln.strip() == "quarterdeck@localhost" for ln in ae.stdout.splitlines() if ln.strip()):
+        raise ValueError("The commits include one written by quarterdeck@localhost: set git user.name and user.email in this folder and correct the author before opening a pull request.")
     p = safegit.run(path, "push", "origin", f"{head}:refs/heads/{branch}", capture_output=True, text=True, timeout=180)
     if p.returncode:
         raise ValueError("the push failed: " + (one_line(p.stderr)[-300:] or "git gave no reason"))

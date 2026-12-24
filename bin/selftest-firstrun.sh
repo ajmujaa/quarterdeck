@@ -36,7 +36,7 @@ qd "$H" "$P" help >"$T/h3" 2>/dev/null; r3=$?
 ck "--help, -h and help print the usage on stdout and exit 0" '[ "$r1$r2$r3" = 000 ] && grep -q "^Usage: qtdeck" "$T/h1" && cmp -s "$T/h1" "$T/h2" && cmp -s "$T/h1" "$T/h3" && [ ! -s "$T/h1e" ]'
 ck "help writes nothing: no data folder, nothing in the program folder" '[ ! -e "$H/.quarterdeck" ] && [ -z "$(changed "$P")" ] && [ -z "$(changed "$H")" ]'
 ck "plain help is short and names the day-one commands, --no-open included" \
-  '[ "$(grep -cE "^  [a-z]" "$T/h1")" -le 12 ] && for c in attach run dashboard doctor status plan cycle help setup; do grep -qE "^  $c( |$)" "$T/h1" || exit 1; done && grep -q -- "--no-open" "$T/h1"'
+  '[ "$(grep -cE "^  [a-z]" "$T/h1")" -le 12 ] && for c in work attach run dashboard doctor status plan cycle help setup; do grep -qE "^  $c( |$)" "$T/h1" || exit 1; done && grep -q -- "--no-open" "$T/h1"'
 qd "$H" "$P" help more >"$T/hm" 2>/dev/null; rm=$?
 ck "help more lists the rest" '[ "$rm" = 0 ] && grep -q "billing" "$T/hm" && grep -q "keys set anthropic" "$T/hm" && grep -q "home migrate" "$T/hm"'
 qd "$H" "$P" bogus >"$T/b" 2>"$T/be"; rb=$?

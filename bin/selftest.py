@@ -3746,7 +3746,7 @@ _r = _mcy(_cy)
 check("cycle: a finished cycle is awaiting you, with the five nodes read from its stages and the pull request as evidence",
       _r["state"] == "awaiting" and _states(_r) == ["done", "done", "done", "notstarted", "awaiting"]
       and [n["id"] for n in _r["pipeline"]] == ["brief", "build", "review", "seal", "human"] and _r["evidence"]["pr"].endswith("/pull/9")
-      and _r["blocker"] is None and _r["detail"]["title"] == "Waiting for you")
+      and _r["blocker"] is None and _r["detail"]["title"] == "Ready for you")
 check("cycle: each node carries its verdicts and its cost; a stage that was not run is not claimed", _r["pipeline"][2]["note"] == "CLEAN, PROVEN · $1.20"
       and _r["pipeline"][3]["state"] == "notstarted" and _r["pipeline"][3]["note"] == "" and _r["pipeline"][0]["note"] == "READY, RULED · $1.50")
 check("cycle: the history is one row per stage, with its cost and its reason in the detail, and the cost adds up to the total",

@@ -52,6 +52,7 @@ import projectroots as _projroots                       # where a project folder
 import addons as _addons                              # add-ons in the data folder: which files may load, and `qtdeck addon` (bin/addons.py)
 import packs as _packs_mod                              # stack and infrastructure packs (bin/packs.py)
 import limits as _limits                                # the three spend limits you can set (bin/limits.py)
+import work as _work                                    # what a job's state is called and what can be done with it, shared with `qtdeck work` (bin/work.py)
 import spend as _spend                                  # where the tokens went: the Spend view and `qtdeck spend` share it (bin/spend.py)
 
 ROOT = Path(__file__).resolve().parent.parent           # the program: bin/, duties/, crew/, dashboard/
@@ -965,7 +966,7 @@ def cycle_estimate(project, records=None):
     return cycle_estimate_calc(mine, cycle_ceiling(), daily_budget(), spent_today(), reserve)
 
 
-def start_cycle(project, issue, confirm, ticket=None):
+def start_cycle(project, issue, confirm, ticket=None, size=None):
     """Start `qtdeck cycle <project> --issue <n> --apply`, or `--ticket <n> --apply` for a LOCAL ticket (exactly one of the two), detached, the way a
     duty is started. The record (and so the id) is made by the script a moment after it starts; wait briefly for it. Nothing here merges or
     pushes: that is the script's own rule. A ticket cycle ends at a local branch for the owner to review."""
@@ -1002,7 +1003,7 @@ def start_cycle(project, issue, confirm, ticket=None):
     if b is not None and spent_today() >= b:
         raise ValueError(f"today's budget is spent (${spent_today():.2f} of ${b:.2f}); a cycle would stop at once")
     if ticket is not None:
-        argv = _tk.argv_cycle(project, ticket, apply=True)
+        argv = _tk.argv_cycle(project, ticket, apply=True, size=size)
     else:
         argv = [str(ROOT / "bin" / "qtdeck"), "cycle", project, "--issue", str(issue), "--apply"]
     LOGS.mkdir(exist_ok=True)
@@ -1025,9 +1026,6 @@ def start_cycle(project, issue, confirm, ticket=None):
     return {"started": f"cycle {project} " + (f"--ticket {ticket}" if ticket is not None else f"--issue {issue}"), "id": cid}
 
 
-CYCLE_CAN_GO_ON = ("failed", "stopped", "stopped-cap", "stopped-ceiling")
-
-
 def stop_cycle(cid, confirm):
     """`qtdeck cycle --stop`: ends the cycle and everything it started, books the cost, leaves a record that can go on."""
     no_demo("stop a cycle")
@@ -1044,14 +1042,16 @@ def stop_cycle(cid, confirm):
     return {"id": cid, "stopped": True}
 
 
-def continue_cycle(cid, confirm):
-    """`qtdeck cycle --resume`, detached: the same cycle goes on from the stage that did not finish."""
+def continue_cycle(cid, confirm, limit=None):
+    """`qtdeck cycle --resume`, detached: the same cycle goes on from the stage that did not finish, with `limit` (dollars) as its new limit if given."""
     no_demo("continue a cycle")
     r = cycle_record(cid, running_locks()) if isinstance(cid, str) else None
     if not r:
         raise ValueError("no such cycle")
-    if r.get("status") not in CYCLE_CAN_GO_ON or r.get("apply") is not True:
+    if "continue" not in _work.card(r)["actions"]:
         raise ValueError("this cycle has nothing to continue")
+    if limit is not None and (_limits.amount(limit) is None or float(limit) <= float(r.get("cost") or 0)):
+        raise ValueError(f"the new limit is an amount in dollars, more than the ${float(r.get('cost') or 0):.2f} it has cost")
     if confirm is not True:
         raise ValueError("the cycle goes on and spends money: confirm it")
     if over_budget():
@@ -1061,7 +1061,7 @@ def continue_cycle(cid, confirm):
     with open(LOGS / f"cycle-{r['project']}.log", "a") as out:
         out.write(f"\n[{iso(now_utc())}] continued from the dashboard: cycle {cid}\n")
         out.flush()
-        subprocess.Popen([str(ROOT / "bin" / "qtdeck"), "cycle", "--resume", cid], stdout=out, stderr=subprocess.STDOUT,
+        subprocess.Popen([str(ROOT / "bin" / "qtdeck"), "cycle", "--resume", cid, *(["--limit", _limits.amount(limit)] if limit is not None else [])], stdout=out, stderr=subprocess.STDOUT,
                          stdin=subprocess.DEVNULL, cwd=str(ROOT), start_new_session=True)
     for _ in range(40):                       # up to 4 s, so the page does not show it as stopped again
         time.sleep(0.1)
@@ -2117,19 +2117,18 @@ def cycle_mission(r, out):
             "awaiting-review": (f"The crew built it on the local branch {r['branch']}, as one commit. Nothing was pushed and no pull request exists." if local_done else (r.get("final") or "")) + f" It cost {_money(cost)} in all.",
             "nothing": r.get("final") or "There was nothing to build.",
             "report-only": r.get("final") or "A report-only cycle: nothing was written."}.get(status, r.get("final") or "No reason was recorded.")
-    title = {"running": "Working", "awaiting-review": "Waiting for you", "needs-human": "Needs a person", "failed": "Failed", "stopped": "You stopped it",
-             "stopped-cap": "Stopped at the cap", "stopped-ceiling": "Stopped at the cycle ceiling", "nothing": "Nothing to build",
-             "report-only": "Report only"}.get(status, status)
+    card = _work.card({**r, "status": status})
+    title = card["title"]
     q = r.get("question") if status == "needs-human" and isinstance(r.get("question"), dict) else None
     if q:
         out["question"] = {"stage": str(q.get("stage") or ""), "text": str(q.get("text") or "")[:2000]}
         out["state"] = "awaiting"
-        title, body = f"The {out['question']['stage']} asks you", out["question"]["text"]
+        body = out["question"]["text"]
     elif status in CYCLE_BAD:
         if status != "stopped":             # the owner knows why
             out["blocker"] = {"cause": body, "cls": None, "rerun": False}
         body = "The stages that finished are on the record and are not repeated when it goes on."
-    out["cycle_can"] = "stop" if status == "running" else "continue" if status in CYCLE_CAN_GO_ON and r.get("apply") is True else ""
+    out["cycle_can"] = next((a for a in card["actions"] if a != "answer"), "")
     out["detail"] = {"title": title, "body": body}
     if isinstance(r.get("ticket"), int) and not isinstance(r.get("ticket"), bool):
         # a ticket cycle ends at a local branch: what the owner needs to review it, and one line of what is next (plain text; the page selects, never links, the command)

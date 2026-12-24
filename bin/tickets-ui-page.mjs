@@ -218,7 +218,7 @@ ok("  stopped: the page says so and offers Continue, not Try again", await shows
 await shot("13e-stopped");
 fs.writeFileSync(FS, good);
 await page.locator("#view .mact-row sl-button:has-text('Continue')").click(); await confirmText(); await dlgClick("#confirm-yes");
-ok("  continued: it goes on and ends waiting for the owner", await shows("Waiting for you", 120000), await text("#view .mission-main"));
+ok("  continued: it goes on and ends waiting for the owner", await shows("Ready for you", 120000), await text("#view .mission-main"));
 
 // ---- a review ticket in the list, and the other widths and theme ----
 const reviewTk = await page.evaluate(() => 1);

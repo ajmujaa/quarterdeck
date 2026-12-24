@@ -1,0 +1,427 @@
+#!/usr/bin/env python3
+"""qtdeck work: say what you want, watch it, answer it, decide. The whole way in a terminal, over SSH too.
+
+  qtdeck work                                    what needs you and what is in progress, live. The keys are at the bottom of the screen
+  qtdeck work "add a reset button"               draft it, show what would be built and the limit, and start only after your yes
+  qtdeck work show [<id>]                        one job: its checks, what the reviewers found, the cost, the command that shows the change
+  qtdeck work --json                             the same list for a script
+
+  --project <name>   without it, the project that contains the current folder. The list shows every project when there is none
+  --all              the list: every project
+
+There is no second set of rules here. Drafting is `qtdeck ticket`, a job is a `qtdeck cycle` record, and starting, answering, stopping and
+continuing are the functions the dashboard calls. card() is the one place that says what a state is called and what you can do about it; the
+dashboard uses it too. With no terminal, or with NO_COLOR set, everything is printed once as plain text.
+"""
+import contextlib
+import json
+import os
+import re
+import shlex
+import subprocess
+import sys
+import textwrap
+import time
+import unicodedata
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import outscan                                                         # noqa: E402
+
+CAN_GO_ON = ("failed", "stopped", "stopped-cap", "stopped-ceiling")
+STEP = {"purser": "Planning", "panel": "Planning", "shipwright": "Building"}
+ESCAPES = re.compile(r"(?:\x1b\[|\x9b)[0-?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)?|\x1b.?")
+
+
+def card(r):
+    """What one cycle record is called and what can be done with it: {group: needs | progress | done, title, body, actions}. Pure."""
+    status, cost = r.get("status"), float(r.get("cost") or 0)
+    final = re.split(r"\s*(?:Resume with:|To go on, |After the cap resets )", str(r.get("final") or ""))[0]          # the command: the buttons and keys do that
+    final = re.sub(r"^stopped at the (?:cycle ceiling|cap): (.)", lambda m: m[1].upper(), final)                                          # the title says that
+    if status == "awaiting-review" and r.get("branch"):
+        found = r.get("findings")
+        final = ("" if found is None else "The surveyor found nothing wrong. " if not found else f"The surveyor has {len(found)} {'finding' if len(found) == 1 else 'findings'}. ")
+        final += f"It is on the local branch {r['branch']}, as one commit. Nothing was pushed."
+    q = r.get("question") if status == "needs-human" and isinstance(r.get("question"), dict) else None
+    if status == "running":
+        now = next((x for x in r.get("stages") or [] if isinstance(x, dict) and x.get("state") == "running"), None)
+        title = STEP.get(now.get("duty"), "Reviewing") if now else "Working"
+        return {"group": "progress", "title": title, "body": f"{now.get('title')} is at work." if now else "The next step is starting.", "actions": ["stop"]}
+    if q:
+        return {"group": "needs", "title": f"The {q.get('stage')} asks you", "body": str(q.get("text") or "")[:2000], "actions": ["answer"]}
+    n = re.match(r"(\d+) finding", final)
+    title = {"awaiting-review": "Ready for you", "needs-human": f"{n[1]} {'finding' if n[1] == '1' else 'findings'} still open" if n else "Needs you",
+             "stopped-ceiling": f"Reached your limit at ${cost:.2f}", "stopped-cap": "Reached today's limit", "stopped": "You stopped it", "failed": "Failed",
+             "nothing": "Nothing needed changing", "report-only": "Report only"}.get(status, str(status))
+    return {"group": "done" if status in ("nothing", "report-only") else "needs", "title": title, "body": final or "No reason was recorded.",
+            "actions": ["continue"] if status in CAN_GO_ON and r.get("apply") is True else []}
+
+
+def plain(text):
+    """Text from a model, an issue or a file, safe to print: no escape sequence, no control or direction character, no credential."""
+    text = ESCAPES.sub("", str(text)).replace("\r\n", "\n").replace("\t", " ")
+    return outscan.redact("".join(c for c in text if c == "\n" or unicodedata.category(c)[0] != "C"))
+
+
+def one_line(text):
+    return " ".join(plain(text).split())
+
+
+def job(r):
+    return f"ticket #{r['ticket']}" if isinstance(r.get("ticket"), int) else f"#{r.get('issue')}"
+
+
+def row(r):
+    c = card(r)
+    return {"id": r.get("id"), "project": r.get("project"), "ticket": r.get("ticket"), "issue": r.get("issue"), "title": one_line(r.get("title") or job(r)), "status": r.get("status"),
+            "group": c["group"], "says": one_line(c["title"]), "detail": one_line(c["body"]), "actions": c["actions"] + (["diff"] if r.get("status") == "awaiting-review" and r.get("branch") else []), "cost": round(float(r.get("cost") or 0), 2),
+            "limit": (r.get("budget") or {}).get("ceiling"), "started": r.get("started"), "branch": r.get("branch"), "pr": r.get("pr")}
+
+
+def dash():
+    import dashboard           # the functions behind its buttons; importing it starts nothing
+    return dashboard
+
+
+def settled(r):
+    """A local branch that was merged or deleted is decided: there is nothing left to do for it."""
+    if r.get("status") != "awaiting-review" or not r.get("branch"):
+        return False
+    import safegit
+    ent = dash().read_json(dash().PROJECTS_FILE, {}).get(r.get("project")) or {}
+    path, branch = os.path.expanduser(str(ent.get("path") or "")), "refs/heads/" + r["branch"]
+    try:
+        if safegit.run(path, "rev-parse", "--git-dir", capture_output=True).returncode:
+            return False
+        return (safegit.run(path, "show-ref", "--verify", "-q", branch, capture_output=True).returncode == 1
+                or safegit.run(path, "merge-base", "--is-ancestor", branch, str(ent.get("default_branch") or "main"), capture_output=True).returncode == 0)
+    except (OSError, safegit.Untrusted, subprocess.SubprocessError):
+        return False
+
+
+def records(project=None):
+    """The newest record of every job, newest first."""
+    d, seen, out = dash(), set(), []
+    locks = d.running_locks()
+    files = sorted(d.CYCLES.glob("cyc-*.json"), key=lambda f: f.stat().st_mtime, reverse=True) if d.CYCLES.is_dir() else []
+    for f in files:
+        r = d.cycle_record(f.stem, locks)
+        if not r or r.get("apply") is not True or (project and r.get("project") != project) or d.cycle_lock_name(r) in seen:
+            continue
+        seen.add(d.cycle_lock_name(r))
+        out.append(r)
+    return out
+
+
+def rows(project=None):
+    """What needs you, then what is in progress. The 20 newest jobs are looked at: older ones are on `qtdeck cycle --status`."""
+    got = [row(r) for r in records(project)[:20] if not settled(r)]
+    return [x for x in got if x["group"] == "needs"] + [x for x in got if x["group"] == "progress"]
+
+
+# ---- the text of one job, and of the list ----------------------------------------------------------------------------------------------
+def wrap(text, width, indent="  "):
+    return [ln for part in plain(text).splitlines() for ln in textwrap.wrap(part, width - 1, initial_indent=indent, subsequent_indent=indent) or [""]]
+
+
+def show_text(r, width=80):
+    """One job, as lines. A command is never broken over two lines, so it can be copied."""
+    import tickets
+    x, c, t = row(r), card(r), None
+    if isinstance(r.get("ticket"), int):
+        with contextlib.suppress(tickets.TicketError):
+            t = tickets.get(r["project"], r["ticket"])
+    out = wrap(x["title"], width, "") + wrap(f"{x['project']}, {job(r)}, {x['id']}", width, "") + ["", x["says"]]
+    ready = r.get("status") == "awaiting-review" and r.get("branch")
+    out += wrap(c["body"], width)
+    if t:
+        out += ["", "Acceptance checks"] + [ln for a in t["acceptance"] for ln in wrap("- " + a, width)]
+    if r.get("stages"):
+        out += ["", "Steps"]
+        for s in r["stages"]:
+            if s.get("state") not in ("skipped", "would", "pending", "waiting"):
+                out += wrap(f"{s.get('title')}: {s.get('verdict') or s.get('state')}  ${float(s.get('cost') or 0):.2f}", width)
+                if s.get("detail") and (s.get("state") == "failed" or s.get("duty") in ("surveyor", "inspector")):
+                    out += wrap(s["detail"], width, "    ")
+    if r.get("findings"):
+        out += ["", "What the reviewers found"] + [ln for f in r["findings"] for ln in wrap(f"[{f.get('severity')}] {f.get('file')}:{f.get('line')}  {f.get('title')}", width)]
+    out += ["", f"Cost  ${x['cost']:.2f}" + (f" of ${float(x['limit']):.2f}" if x["limit"] else "")]
+    if r.get("pr"):
+        out += ["Pull request", "  " + one_line(r["pr"])]
+    if ready:
+        out += ["Keep it", "  " + one_line(tickets.review_command(r["project"], r["branch"], "merge"))]
+    nxt = {"answer": f'qtdeck cycle --answer {x["id"]} "<your answer>"', "stop": f"qtdeck cycle --stop {x['id']}",
+           "diff": one_line(r.get("review") or tickets.review_command(r["project"], r["branch"])) if ready else "",
+           "continue": f"qtdeck cycle --resume {x['id']}" + (" --limit <dollars>" if r.get("status") == "stopped-ceiling" else "")}
+    for a in x["actions"]:
+        out += [{"diff": "See the change"}.get(a, a.capitalize()), "  " + nxt[a]]
+    return out
+
+
+def list_text(got, width=80):
+    out = []
+    for group, head in (("needs", "Needs you"), ("progress", "In progress")):
+        mine = [x for x in got if x["group"] == group]
+        if mine:
+            out += [head]
+        for x in mine:
+            out += wrap(x["title"], width) + wrap(f"{x['says']}. {x['detail'][:300]}", width, "    ") + wrap(f"{x['project']}, ${x['cost']:.2f}, {x['id']}", width, "    ") + [""]
+    return out or ["Nothing needs you and nothing is in progress.", "", 'Say what you want built:  qtdeck work "add a reset button"']
+
+
+KEYS = {"answer": "a answer", "stop": "s stop", "continue": "c continue", "diff": "d see the change"}
+
+
+def frame(got, w, h, sel, project=None, opened=None, top=0, note=""):
+    """The live view as [(text, style)], at most h lines of less than w columns. Pure: what is drawn is what is tested."""
+    fit = lambda s: s if len(s) < w else s[:w - 4] + "..."
+    acts = (opened or (got[sel] if got else {})).get("actions") or []
+    keys = "   ".join([*(["up/down scroll"] if opened else ["enter open"] if got else []), *(KEYS[a] for a in acts), "q back" if opened else "q quit"])
+    if opened:
+        body = [(t, "") for t in opened["lines"][top:top + h - 4]]
+    else:
+        body, at, last = [], 0, None
+        for i, x in enumerate(got):
+            if x["group"] != last:
+                body += ([("", "")] if last else []) + [("Needs you" if x["group"] == "needs" else "In progress", "head")]
+                last = x["group"]
+            if i == sel:
+                at = len(body)
+            cost = f"${x['cost']:.2f}"
+            room = max(4, w - 6 - len(cost) - len(x["project"]))
+            name = x["title"] if len(x["title"]) <= room else x["title"][:room - 3] + "..."
+            body += [(("> " if i == sel else "  ") + name + "  " + x["project"] + "  " + cost, "sel" if i == sel else ""), ("    " + f"{x['says']}. {x['detail']}", "dim")]
+        if not got:
+            body = [(t, "") for t in list_text([])]
+        start = max(0, min(at - (h - 4) // 2, len(body) - (h - 4)))
+        body = body[start:start + h - 4]
+    lines = [("Quarterdeck work, " + (project or "all projects"), "head"), ("", ""), *body]
+    lines += [("", "")] * (h - 2 - len(lines)) + [(note, "head"), (keys, "dim")]
+    return [(fit(t), st) for t, st in lines]
+
+
+# ---- what you can do. Each asks on the plain screen, where a line can be edited, and says how it went --------------------------------------
+def ask(prompt):
+    try:
+        return input(prompt).strip()
+    except EOFError:
+        print()
+        return ""
+
+
+def see(r):
+    """The change, in git's own pager. The branch and its base are the ones on the record; the project's git settings are not trusted (bin/safegit.py)."""
+    import safegit
+    ent = dash().read_json(dash().PROJECTS_FILE, {}).get(r["project"]) or {}
+    span = str(r.get("review") or "").rsplit(" ", 1)[-1]
+    if not re.fullmatch(r"[\w./-]+\.\.\.[\w./-]+", span) or span.startswith("-"):
+        raise ValueError("the record does not name the change")
+    pager = shlex.split(os.environ.get("PAGER") or "less")
+    path = os.path.expanduser(str(ent.get("path")))
+    if safegit.refusal(path):
+        raise ValueError(safegit.refusal(path))
+    text = safegit.run(path, "diff", "--no-ext-diff", "--no-textconv", span, "--", capture_output=True, text=True, errors="replace").stdout
+    subprocess.run(pager, input=plain(text) or "The branch holds no change.\n", text=True, env={**os.environ, "LESS": "-S"})
+
+
+def act(name, r):
+    d, cid = dash(), r["id"]
+    if name == "diff":
+        return see(r)
+    print("\n".join(["", *wrap(row(r)["title"], 80, ""), *wrap(card(r)["body"], 80), ""]))
+    if name == "answer":
+        text = ask("Your answer (empty: not now): ")
+        return text and d.answer_cycle(cid, text, True) and "Answered. It goes on."
+    if name == "stop":
+        if ask("Stop it? What is finished is kept, and you can continue later. [y/N] ").lower() not in ("y", "yes"):
+            return ""
+        print("Stopping. This can take a few seconds.")
+        return d.stop_cycle(cid, True) and "Stopped."
+    limit = None
+    if r.get("status") == "stopped-ceiling":
+        limit = ask(f"New limit in dollars for this job (it was ${float((r.get('budget') or {}).get('ceiling') or 0):.2f}; empty: not now): ").lstrip("$")
+        if not limit:
+            return ""
+    elif ask("Continue? Finished steps are not repeated. It spends money. [y/N] ").lower() not in ("y", "yes"):
+        return ""
+    return d.continue_cycle(cid, True, limit) and "It goes on."
+
+
+def live(project):
+    import curses
+
+    def ui(scr):
+        curses.curs_set(0)
+        curses.use_default_colors()
+        scr.timeout(200)
+        style = {"": 0, "head": curses.A_BOLD, "sel": curses.A_REVERSE, "dim": curses.A_DIM}
+        got, at, sel_id, open_id, top, note, opened = [], 0.0, None, None, 0, "", None
+        while True:
+            h, w = scr.getmaxyx()
+            if time.time() - at > 1.5:
+                got, at = rows(project), time.time()
+                r = dash().cycle_record(open_id, dash().running_locks()) if open_id else None
+                opened = {**row(r), "lines": show_text(r, w)} if r else None
+            sel = next((i for i, x in enumerate(got) if x["id"] == sel_id), 0)
+            sel_id = got[sel]["id"] if got else None
+            if opened:
+                top = max(0, min(top, len(opened["lines"]) - (h - 4)))
+            scr.erase()
+            for y, (text, st) in enumerate(frame(got, w, h, sel, project, opened, top, note)[:h]):
+                with contextlib.suppress(curses.error):           # a window smaller than one line
+                    scr.addnstr(y, 0, text, max(1, w - 1), style[st])
+            scr.refresh()
+            k = scr.getch()
+            if k == -1:
+                continue
+            note = ""
+            if k in (ord("q"), 27):
+                if not open_id:
+                    return
+                open_id, opened = None, None
+            elif k in (curses.KEY_DOWN, ord("j")) or k in (curses.KEY_UP, ord("k")):
+                step = 1 if k in (curses.KEY_DOWN, ord("j")) else -1
+                if open_id:
+                    top = max(0, top + step)
+                elif got:
+                    sel_id = got[max(0, min(len(got) - 1, sel + step))]["id"]
+            elif k in (curses.KEY_NPAGE, ord(" "), curses.KEY_PPAGE) and open_id:
+                top = max(0, top + (h - 5) * (-1 if k == curses.KEY_PPAGE else 1))
+            elif k in (10, 13, curses.KEY_ENTER, ord("o")) and not open_id and sel_id:
+                open_id, top, at = sel_id, 0, 0.0
+            elif k in (ord("a"), ord("s"), ord("c"), ord("d")):
+                name, now = {"a": "answer", "s": "stop", "c": "continue", "d": "diff"}[chr(k)], opened or (got[sel] if got else None)
+                if now and name in now["actions"]:
+                    curses.def_prog_mode()
+                    curses.endwin()
+                    try:
+                        note = act(name, dash().cycle_record(now["id"], dash().running_locks())) or ""
+                    except KeyboardInterrupt:
+                        print()
+                    except (ValueError, RuntimeError, OSError, subprocess.SubprocessError) as e:
+                        note = "Not done: " + one_line(e)
+                    curses.reset_prog_mode()
+                    curses.flushinp()
+                    scr.clear()
+                    at = 0.0
+    try:
+        curses.wrapper(ui)
+    except curses.error:                       # a terminal that cannot do this: the list, once
+        print("\n".join(list_text(rows(project))))
+    except KeyboardInterrupt:
+        pass
+
+
+# ---- a sentence, a draft, your yes, a job ---------------------------------------------------------------------------------------------------
+def start(project, words, screen):
+    import tickets
+    d = dash()
+    ent = d.read_json(d.PROJECTS_FILE, {})[project]
+    duties = ent.get("duties") or []
+    if ent.get("cycle") is not True or "shipwright" not in duties:       # before anything is spent
+        return fail(f"{project} does not allow this yet. Switch it on with: qtdeck enable {project} cycle", 1)
+    if d.over_budget():
+        return fail(f"today's limit is reached: ${d.spent_today():.2f} of ${d.daily_budget():.2f}", 1)
+    request = tickets.check_request(" ".join(words))
+    before = {x["id"] for x in tickets.drafts(project)}
+    print(f"Drafting for {project}. This takes about a minute and costs a few cents.", flush=True)
+    p = subprocess.run(tickets.argv_new(project), input=request, capture_output=True, text=True)
+    dr = next((x for x in tickets.drafts(project) if x["id"] not in before), None)
+    if not dr:
+        return fail("no draft came back. " + one_line((p.stderr.strip() or p.stdout.strip() or "no reason was given").splitlines()[-1]), 1)
+    n, est = len(dr["tickets"]), d.cycle_estimate(project)
+    full = {"purser", "panel"} <= set(duties)
+    size = "quick" if n == 1 or not full else "standard"
+    for i, t in enumerate(dr["tickets"], 1):
+        print("\n".join(["", *wrap((f"{i}. " if n > 1 else "") + t["title"], 80, ""), *wrap(t["body"], 80), "  Done when", *[ln for a in t["acceptance"] for ln in wrap("- " + a, 80, "    ")]]))
+    while True:
+        plan = "Quick: build and review." if size == "quick" else "Standard: requirements, a plan, build and review."
+        cost = f"{project}'s jobs have cost ${est['min']:.2f} to ${est['max']:.2f}." if est["basis"] == "own" else "The first measured job cost about $7."
+        limit = f"Stops at ${est['ceiling']:.2f}" + (f", and can stop from about ${est['stops_from']:.2f}" if est["stops_from"] < est["ceiling"] else "") + "."
+        print("\n".join(["", *wrap(plan, 80), *wrap(f"{limit} {cost}", 80), *wrap("It builds on a new local branch. Nothing is pushed or merged.", 80), *(wrap(f"It starts with ticket 1. The other {n - 1} stay on the list.", 80) if n > 1 else []), ""]))
+        a = ask("Start? [y] yes" + (f"  [s] {'standard' if size == 'quick' else 'quick'} size" if full else "") + "  [n] keep the draft: ").lower()
+        if a == "s" and full:
+            size = "standard" if size == "quick" else "quick"
+        elif a in ("y", "yes"):
+            break
+        else:
+            print(f"Nothing was started. The draft is kept. To put it on the list:\n  qtdeck ticket file {project} {dr['id']} --local --apply")
+            return 0
+    made = tickets.local_add(project, dr["tickets"])
+    tickets.draft_remove(project, dr["id"])
+    got = d.start_cycle(project, None, True, made[0]["id"], size)
+    if screen:
+        live(project)
+    else:
+        print(f"Started {got['id'] or ''}. See it with: qtdeck work")
+    return 0
+
+
+def fail(msg, code=2):
+    print(f"qtdeck work: {msg}", file=sys.stderr)
+    return code
+
+
+def here():
+    """The registered project that contains the current folder, or None."""
+    cwd, best = Path.cwd().resolve(), None
+    for name, ent in dash().read_json(dash().PROJECTS_FILE, {}).items():
+        p = Path(os.path.expanduser(str((ent or {}).get("path") or "/nowhere"))).resolve()
+        if (p == cwd or p in cwd.parents) and (best is None or len(p.parts) > best[0]):
+            best = (len(p.parts), name)
+    return best and best[1]
+
+
+def main(argv):
+    if argv[:1] in (["-h"], ["--help"]):
+        print(__doc__)
+        return 0
+    words, project, every, js = [], None, False, False
+    it = iter(argv)
+    for a in it:
+        if a == "--project":
+            project = next(it, "")
+        elif a == "--all":
+            every = True
+        elif a == "--json":
+            js = True
+        elif a.startswith("--"):
+            return fail(f"unknown option {one_line(a)}. See: qtdeck work --help")
+        else:
+            words.append(a)
+    if project is not None and project not in dash().read_json(dash().PROJECTS_FILE, {}):
+        return fail(f"there is no project called {one_line(project) or '(nothing)'}. See: qtdeck projects")
+    project = None if every else project or here()
+    screen = sys.stdin.isatty() and sys.stdout.isatty() and not os.environ.get("NO_COLOR")
+    if words[:1] == ["show"] and len(words) <= 2:
+        got = [r for r in records(None if words[1:] else project) if not words[1:] or words[1] in r["id"]]
+        got = [r for r in got if words[1:] and r["id"] == words[1]] or got
+        if not got:
+            return fail("there is no job " + (f"with {one_line(words[1])} in its id" if words[1:] else "yet"))
+        if words[1:] and len(got) > 1:
+            return fail(f"{len(got)} jobs have that in their id: " + ", ".join(r["id"] for r in got[:5]))
+        print("\n".join(show_text(got[0])))
+        return 0
+    if words:
+        if not project:
+            return fail("which project? Run it inside the project's folder, or add --project <name>. See: qtdeck projects")
+        return start(project, words, screen)
+    if js:
+        got = rows(project)
+        print(json.dumps({"needs_you": [x for x in got if x["group"] == "needs"], "in_progress": [x for x in got if x["group"] == "progress"]}, indent=2))
+    elif screen:
+        live(project)
+    else:
+        print("\n".join(list_text(rows(project))))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.stdout.reconfigure(errors="replace")
+    try:
+        sys.exit(main(sys.argv[1:]))
+    except KeyboardInterrupt:
+        print("\nNothing was started.")
+        sys.exit(130)
+    except (ValueError, RuntimeError, OSError) as e:
+        sys.exit(fail(one_line(e), 1))

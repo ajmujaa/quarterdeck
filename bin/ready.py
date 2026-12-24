@@ -326,11 +326,10 @@ def _cycle_item(name, entry):
     duties = entry.get("duties", [])
     ok = entry.get("cycle") is True and "shipwright" in duties
     if ok:
-        full = "purser" in duties and "panel" in duties
-        if full:
-            detail = "Allowed: a ticket goes through the purser, the dev panel and the shipwright in one go (standard cycle). A cycle spends model money."
+        if "purser" in duties and "panel" in duties:
+            detail = "Allowed: a ticket can go through the purser, the dev panel and the shipwright in one go. A cycle spends model money."
         else:
-            detail = "Allowed: a ticket goes through the shipwright alone (quick cycle). Add the purser and panel to enable a standard cycle. A cycle spends model money."
+            detail = "Allowed at the quick size: the shipwright builds a ticket without a plan. Switch on the purser and the panel for the standard size. A cycle spends model money."
         return {"key": "cycle", "label": "Cycles", "state": "done", "detail": detail, "action": ""}
     why = []
     if entry.get("cycle") is not True:
@@ -368,6 +367,7 @@ def next_action(name, entry, items, tk=None, path=None):
             cmd = f"qtdeck enable {name} cycle"
             return {"kind": "enable-cycle", "text": f"Allow cycles so ticket {t['id']} can be built: {cmd}", "command": cmd}
         cmd = f"qtdeck cycle {name} --ticket {t['id']}" if t.get("source") != "github" else f"qtdeck cycle {name} --issue {t.get('issue')}"
+        cmd += "" if {"purser", "panel"} <= set(entry.get("duties", [])) else " --size quick"        # the standard size needs both to plan a ticket
         return {"kind": "mission", "text": f"Start a mission from ticket {t['id']}: {cmd}", "command": cmd}
     cmd = f"qtdeck ticket new {name} \"<what you want built>\""
     word = "next" if (tk or {}).get("tickets") else "first"

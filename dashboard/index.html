@@ -553,7 +553,7 @@ function routeKnown(){
 const logRouteId = () => { if(!curLog) return ""; const [duty, proj] = splitLog(curLog); return proj + "~" + duty; };
 function routeState(){
   const g = groupOf(view), projects = ((S && S.projects) || []).map(p => p.name);
-  return {group: g ? g.id : "", view, place: atPlace, id: view === "mission" ? missionId : view === "log" ? logRouteId() : "",
+  return {group: g ? g.id : "", view, place: atPlace, id: view === "mission" ? missionId : view === "log" ? logRouteId() : EXT.routeId ? EXT.routeId(view) : "",
           project: !atPlace && projects.includes(sel) ? sel : "", addon: !atPlace && view === "inbox" ? scopeAddon : "", brain: view === "brain" && !atPlace ? brainMode : ""};
 }
 const routeHash = () => routeMod ? routeMod.buildHash(routeState()) : "";
@@ -585,6 +585,7 @@ function applyRoute(r, draw = true){
       syncSel();
       if(view === "mission"){ if(r.id !== missionId){ missionLens = "summary"; delete missionCache[r.id]; } missionId = r.id; }
       if(view === "log" && r.id){ const [proj, duty] = r.id.split("~"), name = proj ? duty + "-" + proj : duty; if(((S && S.logs) || []).includes(name)) curLog = name; }
+      if(EXT.openRoute) EXT.openRoute(view, r.id);
       if(view === "brain") brainMode = r.brain === "rhythm" && S && S.demo && S.demo.on ? "rhythm" : "map";
     }
     if(view !== "brain") brainReturn = null;
@@ -592,7 +593,7 @@ function applyRoute(r, draw = true){
     filter = ""; $("#q").value = "";
     try{
       localStorage.setItem("quarterdeck.view", view); localStorage.setItem("quarterdeck.place", atPlace); localStorage.setItem("quarterdeck.project", keptSel);
-      const g = groupOf(view); if(g && view !== "mission") localStorage.setItem("quarterdeck.tab." + g.id, view);
+      const g = groupOf(view); if(g && view !== "mission" && view !== "job") localStorage.setItem("quarterdeck.tab." + g.id, view);
       if(view === "mission" && missionId) localStorage.setItem("quarterdeck.mission", missionId);
     }catch(e){}
     routeApplied = routeHash();
@@ -667,7 +668,7 @@ const NAV_GROUPS = [
   {id:"settings",    label:"Settings",    ic:"gear",        views:["settings"]},
 ];
 NAV_GROUPS.unshift(...(EXT.groups || []));                 // assets/work.js, served when QUARTERDECK_UI=simple
-const groupOf = v => NAV_GROUPS.find(g => g.views.includes(v)) || (v === "mission" ? NAV_GROUPS.find(g => g.id === "projects") : undefined);
+const groupOf = v => NAV_GROUPS.find(g => g.views.includes(v)) || NAV_GROUPS.find(g => g.id === (v === "mission" ? "projects" : v === "job" ? "work" : ""));
 // The tab last used in a place. The Projects place was called Work: a tab remembered under that name is still honoured.
 const lastTab = g => { try{ for(const k of g.id === "projects" ? ["projects", "work"] : [g.id]){ const t = localStorage.getItem("quarterdeck.tab." + k); if(t && g.views.includes(t)) return t; } }catch(e){} return g.views[0]; };
 function navCount(v){

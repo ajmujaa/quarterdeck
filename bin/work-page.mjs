@@ -67,6 +67,22 @@ try {
   const st = posts.filter(x => x.url === "/api/ticket/start");
   ok("  a double click starts it once, with the checks as they were edited", st.length === 1 && JSON.stringify(st[0].body.checks) === '["Press Reset: it shows 0","Press it twice: still 0"]' && st[0].body.confirm === true, JSON.stringify(st));
 
+  await button("#wk-cyc-hub-t1-1", "Review").click();
+  ok("Review opens the job on its own address", await here("#wk-job .wk-diff") && /#\/work\/job\/cyc-hub-t1-1/.test(page.url()), page.url());
+  await sleep(400);
+  const job = await text("#wk-job");
+  ok("  with the checks before and after, the finding and the change", /npm test failed \(exit 1\) passed/.test(job) && /A <i>name<\/i>/.test(job) && /onerror=window\.hacked/.test(job), job);
+  ok("  all of it as text", !(await page.evaluate(() => window.hacked)));
+  await shot("6-decide");
+  await page.reload(); ok("  a reload stays on it", await here("#wk-job .wk-diff"));
+  await page.setViewportSize({width: 390, height: 844}); await sleep(400); ok("  it fits at 390 pixels", await fits()); await shot("7-decide-phone"); await page.setViewportSize({width: 1280, height: 1000});
+  await button("#wk-job", "Open as pull request").click(); await here("#confirm-dlg[open]"); await sleep(300); await page.locator("#confirm-yes").click();
+  ok("Open as pull request pushes the branch and shows Merge", await here('#wk-job sl-button:has-text("Merge into main")'), await text("#wk-job"));
+  const calls = () => fs.readFileSync(path.join(process.env.QD_T, "gh-calls"), "utf8");
+  ok("  once, into the default branch, with nothing merged", calls().match(/^pr create/gm).length === 1 && /pr create -R demo\/hub --base main --head ticket\/1-x/.test(calls()) && !/pr merge/.test(calls()));
+  await button("#wk-job", "Merge into").click(); await here("#confirm-dlg[open]"); await sleep(300); await page.locator("#confirm-yes").click(); await here(".wk-ask #wk-request");
+  ok("Merge is pinned to the commit that was shown", /pr merge 7 -R demo\/hub .*--match-head-commit [0-9a-f]{40}/.test(calls()), calls());
+
   await page.evaluate(() => { location.hash = "#/work/inbox"; }); await sleep(500);
   ok("an address from before still opens its page", /#\/projects\/inbox/.test(page.url()), page.url());
   await page.goBack(); await here(".wk-ask");
@@ -77,6 +93,8 @@ try {
   ok("real jobs leave the screen the moment Demo mode is on", !/Job number/.test(await text("#view")), await text("#view"));
   await here(".wk-ask"); await page.waitForFunction(() => /last-used currency/.test(document.querySelector("#view").innerText), null, {timeout: 9000}).catch(() => {});
   ok("  and its own invented jobs are shown", /Remember the last-used currency/.test(await text("#view")) && !/Job number/.test(await text("#view")), await text("#view")); await shot("4-demo");
+  await button(".wk-job:has-text('recipe card')", "Review").click();
+  ok("  and the Decide view of one", await here("#wk-job .wk-diff") && /print\.css/.test(await text("#wk-job"))); await sleep(300); await shot("8-demo-decide");
   await page.evaluate(() => { document.documentElement.dataset.theme = "light"; }); await sleep(200); await shot("5-light");
   ok("no error in the console", errors.length === 0, errors.join(" | "));
 } catch (e) { bad++; console.log("FAIL the page test stopped: " + String(e.message).split("\n")[0]); }

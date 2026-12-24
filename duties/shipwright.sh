@@ -334,6 +334,13 @@ say "  re-running local checks"
 AFTER_CHECKS="$(run_checks "$PROJECT" "$WT")"
 [ -z "$TF_FOLDERS" ] || AFTER_CHECKS="$AFTER_CHECKS${AFTER_CHECKS:+
 }$(tf_checks "$WT" "$TF_PLUGINS" $TF_FOLDERS)"
+# What the owner is shown when they decide: each check before the change and after it, on the record of the cycle that waits for this duty
+if [ -f "${QUARTERDECK_CYCLE_RECORD:-}" ]; then
+  _t=$(mktemp "$QUARTERDECK_CYCLE_RECORD.XXXXXX") \
+    && jq --slurpfile b <(printf '%s\n' "$BASE_CHECKS") --slurpfile a <(printf '%s\n' "$AFTER_CHECKS") \
+         '.checks = [$a[] | . as $x | {name, cmd: (.cmd // .name), before: (first($b[] | select(.name == $x.name)) // {} | if .not_run then null else .rc end), after: (if .not_run then null else .rc end), refused: (.sandbox_denied == true)}]' \
+         "$QUARTERDECK_CYCLE_RECORD" >"$_t" && mv "$_t" "$QUARTERDECK_CYCLE_RECORD" || { rm -f "$_t"; log "could not write the checks on the cycle's record"; }
+fi
 # The checks ran project code that may write in the worktree: the gate again, on what is there now (S1), before anything can be committed.
 if ! why=$(post_checks_gate "$PROJECT" "$WT" "$INPUTS_BEFORE" "$changed" "$PLAN"); then
   say "  REFUSED: $why"

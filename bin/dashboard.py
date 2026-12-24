@@ -4684,6 +4684,70 @@ def ticket_start_api(b):
     return 200, got
 
 
+def job_view(cid):
+    """GET /api/job: one job, for the Decide view. Opening it reads the branch, or asks GitHub for the pull request and its change (one page opened, two calls)."""
+    import tickets as _tk
+    r = cycle_record(cid, running_locks())
+    if not r:
+        return None
+    ent = read_json(PROJECTS_FILE, {}).get(r.get("project")) or {}
+    text, head, pr, why, acc = "", "", None, "", []
+    if isinstance(r.get("ticket"), int):
+        try:
+            acc = _tk.get(r["project"], r["ticket"])["acceptance"]
+        except ValueError:
+            pass
+    try:
+        if isinstance(r.get("pr"), str) and PR_URL.fullmatch(r["pr"]):
+            def gh(*a):
+                p = subprocess.run([gh_bin(), "pr", *a], capture_output=True, text=True, errors="replace", timeout=30)
+                if p.returncode:
+                    raise ValueError("GitHub could not be asked about the pull request. Open it there instead.")
+                return p.stdout
+            got = json.loads(gh("view", r["pr"], "--json", "number,state,isDraft,mergeable,headRefOid,baseRefName,statusCheckRollup"))      # the commit first: Merge is pinned to it
+            state = [(c.get("conclusion") or c.get("state") or "").upper() for c in got.get("statusCheckRollup") or []]
+            bad = sum(s in ("FAILURE", "ERROR", "CANCELLED", "TIMED_OUT") for s in state)
+            good = sum(s in ("SUCCESS", "NEUTRAL", "SKIPPED") for s in state)
+            head = got["headRefOid"]
+            pr = {"number": got["number"], "open": got["state"] == "OPEN", "draft": got["isDraft"], "conflict": got["mergeable"] == "CONFLICTING", "base": _clip(got["baseRefName"], 80),
+                  "passed": good, "failed": bad, "pending": len(state) - good - bad}
+            text = gh("diff", r["pr"])
+        elif r.get("branch"):
+            head = _work.tip(_work.place(r)[0], r["branch"])
+            if not head:
+                raise ValueError("The branch is gone, so there is no change to show.")
+            text = _work.diff_text(r, head)
+    except subprocess.TimeoutExpired:
+        why = "GitHub did not answer in time. Open the pull request there, or try again."
+    except (OSError, KeyError, ValueError, _safegit.Untrusted) as e:
+        why = str(e) if type(e) in (ValueError, _safegit.Untrusted) else "The change could not be read."
+    return {**_work.decide(r, text, head, acc, pr, ent.get("repo") or ""), "why": why}
+
+
+def job_action_api(b):
+    """The two things only the owner's click does to a finished local job: open it as a pull request, or throw it away."""
+    no_demo("decide a job")
+    if b.get("confirm") is not True:
+        return 400, {"error": "confirm is required"}
+    r = cycle_record(b.get("id"), running_locks()) if isinstance(b.get("id"), str) else None
+    if not r:
+        return 404, {"error": "there is no such job"}
+    try:
+        if b.get("action") == "pr":
+            got = {"pr": _work.open_pr(r, b.get("head"))}
+            PR_CACHE.clear()
+        elif b.get("action") == "discard" and r.get("status") == "awaiting-review":
+            got = {"undo": _work.throw_away(r)}
+        else:
+            return 400, {"error": "action is pr or discard, for a job that is ready"}
+    except (ValueError, _safegit.Untrusted) as e:
+        return 409, {"error": str(e)}
+    except subprocess.TimeoutExpired:
+        return 504, {"error": "GitHub did not answer in time. Try again: nothing is sent twice."}
+    _ticket_log("job-" + b["action"], r["project"])
+    return 200, got
+
+
 def ticket_discard_api(b):
     import tickets as _tk
     no_demo("discard a draft")
@@ -6457,6 +6521,13 @@ class Handler(BaseHTTPRequestHandler):
                 w = DEMO["world"]; pr = (q.get("project") or [""])[0]
                 return self._demo_reply((200, {"project": pr, "opted_in": pr in w.cycle_projects(), **cycle_estimate_calc(
                     [r["cost"] for r in w.cycle_records().values() if r["project"] == pr and r["status"] == "awaiting-review"], 15.0, 25.0, w.spend(w.elapsed())["today"])}))
+            if u.path == "/api/job":
+                w = DEMO["world"]; r = w.cycle_records().get(parse_qs(u.query).get("id", [""])[0])
+                if not r:
+                    return self._demo_reply((404, {"error": "there is no such job"}))
+                t = next((x for x in w.ticket_list(r["project"]) if x["id"] == r.get("ticket")), {})
+                pr = {"number": r["prnum"], "open": True, "draft": False, "conflict": False, "base": "main", "passed": 3, "failed": 0, "pending": 0} if r.get("pr") else None
+                return self._demo_reply((200, {**_work.decide(r, r.get("demo_diff", ""), "0" * 40, t.get("acceptance", []), pr, "demo/demo"), "why": ""}))
             if u.path == "/api/jobs":               # invented records, the real shape
                 w = DEMO["world"]; away = w.state().get("dismissed_missions") or {}
                 recs = [r for r in sorted(w.cycle_records().values(), key=lambda r: r["started"], reverse=True) if f"cycle:{r['id']}" not in away]
@@ -6557,6 +6628,12 @@ class Handler(BaseHTTPRequestHandler):
             code, body = project_agents_api((q.get("project") or [""])[0])
             return self._send(code, json.dumps(body))
 
+        if u.path == "/api/job":
+            try:
+                got = job_view(parse_qs(u.query).get("id", [""])[0])
+                return self._send(200 if got else 404, json.dumps(got or {"error": "there is no such job"}))
+            except Exception as e:
+                return self._send(500, json.dumps({"error": _why(e)}))
         if u.path == "/api/jobs":
             try:
                 return self._send(200, json.dumps(jobs_view()))
@@ -6841,7 +6918,7 @@ class Handler(BaseHTTPRequestHandler):
             code, body = attach_api(b)
             return self._send(code, json.dumps(body))
 
-        for path_, fn_ in (("/api/ticket/draft", ticket_draft_api), ("/api/ticket/file", ticket_file_api), ("/api/ticket/discard", ticket_discard_api), ("/api/ticket/start", ticket_start_api), ("/api/repo", repo_api),
+        for path_, fn_ in (("/api/ticket/draft", ticket_draft_api), ("/api/ticket/file", ticket_file_api), ("/api/ticket/discard", ticket_discard_api), ("/api/ticket/start", ticket_start_api), ("/api/job/action", job_action_api), ("/api/repo", repo_api),
                          ("/api/ready/prove", ready_prove_api), ("/api/ready/prove-stop", ready_prove_stop_api), ("/api/docs/draft", docs_draft_api), ("/api/docs/apply", docs_apply_api), ("/api/decisions/suggest", decisions_suggest_api), ("/api/decisions/pick", decisions_pick_api), ("/api/project/duties", project_duties_api), ("/api/project/verify", project_verify_api),
                          ("/api/project/guardrails", project_guardrails_api)):
             if u.path == path_:

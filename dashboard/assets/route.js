@@ -31,8 +31,9 @@ const RAW = /^#[A-Za-z0-9\-._~!$&'()*+,;=:@/?%]*$/;          // what encodeURICo
 const BAD_CHAR = /[\u0000-\u001f\u007f<>"`\\]|[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/;   // a decoded value never holds a control character, a character that closes markup or half of a surrogate pair
 const MISSION_ID = /^[a-z]{2,12}:[^]{1,190}$/;                 // fix:<panel>#<n>  panel:<id>  run:<at>|<project>|<duty>  attn:<id>  cycle:<id>  brief:<id>  plan:<id>
 const LOG_ID = /^[^~]{0,80}~[^~]{1,80}$/;                       // <project>~<duty>; a system log has no project: ~<name>
-const VIRTUAL = {projects: ["mission", "log"]};                    // pages of a group that are not in its tab list, or that take an id
-const WITH_ID = {mission: validMissionId, log: validLogId};
+const JOB_ID = /^cyc-[A-Za-z0-9._-]{1,150}$/;
+const VIRTUAL = {projects: ["mission", "log"], work: ["job"]};                    // pages of a group that are not in its tab list, or that take an id
+const WITH_ID = {mission: validMissionId, log: validLogId, job: id => typeof id === "string" && JOB_ID.test(id)};
 const GROUP_ALIAS = {work: "projects"};                         // the place that was called Work; an alias only when the page has no group of that name
 
 export const defaultRoute = () => ({ok: false, group: "home", view: "overview", id: "", project: "", addon: "", brain: ""});
@@ -68,7 +69,7 @@ export function parseHash(hash, known) {
     const segs = path.split("/").map(dec);
     if (segs.length < 2 || segs.length > 3 || segs.some(s => s === null || s === "")) return defaultRoute();
     let [g, v, id] = segs;
-    if (Object.hasOwn(GROUP_ALIAS, g) && !(known.groups || []).some(x => x && x.id === g && has(x.views, v))) g = GROUP_ALIAS[g];
+    if (Object.hasOwn(GROUP_ALIAS, g) && !(known.groups || []).some(x => x && x.id === g && (has(x.views, v) || has(VIRTUAL[g], v)))) g = GROUP_ALIAS[g];
     const r = defaultRoute(); r.ok = true;
     if (g === "addon") {                                       // an add-on's own place: it has no project scope
       const views = known.places && Object.hasOwn(known.places, v) ? known.places[v] : null;

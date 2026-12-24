@@ -3,7 +3,7 @@
 // Everything a model wrote goes through esc(): it is shown as text, never as markup. Every write is one click that posts confirm:true.
 "use strict";
 {
-const W = {data: null, at: 0, loading: false, error: "", project: "", request: "", asked: "", draftError: "", checks: {}, size: {}, answer: {}, limit: {}};
+const W = {data: null, at: 0, loading: false, error: "", project: "", request: "", asked: "", draftError: "", checks: {}, size: {}, answer: {}, limit: {}, open: "", job: null, jobError: ""};
 const money = v => "$" + Number(v || 0).toFixed(2);
 const on = () => W.data.projects.filter(p => p.on);
 const typing = () => !!document.activeElement?.matches("#view :is(input, textarea, sl-input, sl-textarea, sl-select)");
@@ -11,7 +11,7 @@ const dkey = d => d.project + "/" + d.id;
 const checksOf = d => W.checks[dkey(d)] ?? d.tickets[0].acceptance.join("\n");
 const sizeOf = d => W.size[dkey(d)] || (d.tickets.length === 1 || !(W.data.projects.find(p => p.name === d.project) || {}).full ? "quick" : "standard");
 const demo = () => !!(S && S.demo && S.demo.on);
-const redraw = () => { if(view === "work") render(); };
+const redraw = () => { if(view === "work" || view === "job") render(); };
 
 async function load(force){
   if(W.loading || (!force && Date.now() - W.at < 2500)) return;
@@ -69,9 +69,10 @@ function jobCard(j){
   const running = j.group === "progress", asks = j.actions.includes("answer"), id = j.id, a = [];
   if(running) a.push(btn("Stop", {click: act("wkStop", id)}));
   if(asks) a.push(btn("Send and continue", {variant: "primary", click: act("wkAnswer", id)}));
-  if(j.status === "awaiting-review") a.push(j.pr ? btn("Open the pull request", {variant: "primary", href: j.pr}) : btn("Review", {variant: "primary", click: act("openMissionPage", "cycle:" + id)}));
+  const decide = !running && !asks && (j.pr || j.branch);
+  if(decide) a.push(btn("Review", {variant: j.actions.includes("continue") ? "default" : "primary", click: act("wkOpen", id)}));
   if(j.actions.includes("continue")) a.push(btn(j.status === "stopped-ceiling" ? "Raise limit and continue" : "Continue", {variant: "primary", click: act("wkContinue", id)}));
-  if(j.pr || j.status !== "awaiting-review") a.push(btn("Details", {click: act("openMissionPage", "cycle:" + id)}));
+  if(!decide) a.push(btn("Details", {click: act("openMissionPage", "cycle:" + id)}));
   if(j.actions.includes("hide")) a.push(btn("Put away", {click: act("wkHide", id)}));
   return `<article class="wk-job ${running ? "on" : ""}" id="wk-${esc(id)}"><div class="wk-top">${pill(running ? "running" : ["failed", "needs-human"].includes(j.status) && !asks ? "blocked" : "awaiting", j.says)}
       <span class="sub">${esc(j.project)} · ${esc(money(j.cost) + (j.limit ? " of " + money(j.limit) : ""))}${running ? " · " + elapsedSpan(j.started) : ""}</span></div>
@@ -80,7 +81,7 @@ function jobCard(j){
     ${j.status === "stopped-ceiling" ? slInput({id: "wk-limit-" + id, label: "New limit in dollars", type: "number", value: W.limit[id] ?? Math.ceil(Number(j.limit || j.cost) + 5), input: actOn("input", "wkLimit", id, T.value), attrs: 'inputmode="decimal" min="1"', cls: "wk-num"}) : ""}
     <div class="btns">${a.join("")}</div></article>`;
 }
-const section = (title, rows) => `<section class="wk-sec" aria-label="${title}"><h2>${title}${rows.length ? ` <span class="count">${rows.length}</span>` : ""}</h2>${rows.join("")}</section>`;
+const section = (title, rows, n = rows.length) => `<section class="wk-sec" aria-label="${title}"><h2>${title}${n ? ` <span class="count">${n}</span>` : ""}</h2>${rows.join("")}</section>`;
 
 function page(){
   if(W.demo !== demo()) Object.assign(W, {demo: demo(), data: null, at: 0, asked: "", request: "", draftError: "", project: "", checks: {}, size: {}, answer: {}, limit: {}});      // real jobs never stay on screen in Demo mode
@@ -95,9 +96,70 @@ function page(){
     ${!need.length && !run.length && on().length ? `<p class="wk-calm">Nothing needs you and nothing is running.</p>` : ""}</div>`;
 }
 
+// ---- Decide: one finished job. Everything on it is on the record, in the branch or on GitHub; nothing is asked of a model. ----
+async function loadJob(id){
+  W.job = null; W.jobError = "";
+  try{
+    const r = await fetch("/api/job?id=" + encodeURIComponent(id)), j = await r.json();
+    if(r.status === 401) return showUnpaired();
+    if(id !== W.open) return;
+    if(!r.ok) throw new Error(j.error || "the job could not be read");
+    W.job = j;
+  }catch(e){ if(id !== W.open) return; W.jobError = String(e.message || e); }
+  redraw(); focusSoon("#wk-job h2");
+}
+function decidePage(){
+  const back = `<p>${btn("All work", {size: "small", click: act("go", "work")})}</p>`, j = W.job;
+  if(!W.open) return emptyState({title: "No job is open", body: "Pick one on the Work page.", label: "All work", click: act("go", "work")});
+  if(W.jobError) return back + emptyState({title: "This job could not be shown", body: W.jobError, label: "Try again", click: act("wkOpen", W.open)});
+  if(!j) return back + `<sl-skeleton effect="sheen" style="height:140px"></sl-skeleton>`;
+  const p = j.pr_info, ready = j.status === "awaiting-review", a = [], notes = [];
+  if(p && p.open){
+    a.push(btn(`Merge into ${esc(p.base)}`, {variant: "primary", click: act("wkMerge"), disabled: p.conflict || p.draft}));
+    notes.push(`GitHub's checks: ${p.passed} passed, ${p.failed} failed, ${p.pending} still running.` + (p.conflict ? " It conflicts with newer work, so it cannot be merged yet." : p.draft ? " It is a draft, so it cannot be merged yet." : ""));
+  } else if(p) notes.push("This pull request is already merged or closed.");
+  if(j.pr) a.push(btn("Open on GitHub", {href: j.pr}));
+  if(j.can_open_pr) a.push(btn("Open as pull request", {variant: "primary", click: act("wkOpenPr"), disabled: !j.head}));
+  if(j.merge) a.push(btn("Copy merge command", {variant: j.can_open_pr ? "default" : "primary", click: act("copyCommand", j.merge)}));
+  if(j.actions.includes("remove")) a.push(btn("Discard", {click: act("wkThrow")}));
+  a.push(btn("Show details", {click: act("openMissionPage", "cycle:" + j.id)}));
+  if(j.moved) notes.push("The branch has changed since the crew finished. The checks and findings below are about the earlier version.");
+  if(j.no_repo) notes.push("This project has no GitHub repository, so it cannot become a pull request.");
+  const files = j.files.length + j.more_files;
+  return `<div class="wk" id="wk-job">${back}
+    ${card(null, `<div class="wk-top">${pill(ready ? "awaiting" : "blocked", j.says)}<span class="sub">${esc(j.project)} · ${esc(money(j.cost))}</span></div>
+      <h2 class="wk-t" tabindex="-1">${esc(j.title)}</h2><p class="wk-body">${esc(j.detail)}</p>${notes.map(n => `<p class="wk-body">${esc(n)}</p>`).join("")}
+      <div class="btns">${a.join("")}</div>${j.merge ? `<pre class="fr-cmd wk-cmd" tabindex="0" aria-label="Merge command">${esc(j.merge)}</pre>` : ""}`, {label: "Decide", cls: "wk-ask"})}
+    ${j.acceptance.length ? section("Done when", [`<ul class="wk-list">${j.acceptance.map(x => `<li>${esc(x)}</li>`).join("")}</ul>`], "") : ""}
+    ${section("The project's checks", [j.checks.length ? `<table class="wk-checks"><thead><tr><th scope="col">Check</th><th scope="col">Before</th><th scope="col">After</th></tr></thead><tbody>${j.checks.map(c =>
+      `<tr><td><code>${esc(c.command)}</code>${c.refused ? `<p class="sub">The sandbox refused something it needed, so this says nothing about the code.</p>` : ""}</td><td>${esc(c.before)}</td><td class="${c.ok ? "good" : "bad"}">${esc(c.after)}</td></tr>`).join("")}</tbody></table>`
+      : `<p class="sub">No checks are recorded for this job.</p>`], "")}
+    ${j.findings.length ? section("Findings", j.findings.map(f => `<details class="wk-file"><summary><b>${esc(f.severity)}</b> ${esc(f.title)}</summary><p class="sub">${esc(f.file)}${f.line ? ":" + esc(f.line) : ""}</p><p class="wk-body">${esc(f.body)}</p></details>`)) : ""}
+    ${section("Files changed", files ? j.files.map(f => `<details class="wk-file" ${files <= 3 ? "open" : ""}><summary><code>${esc(f.path)}</code> <span class="sub">+${f.add} −${f.del}</span></summary><div class="wk-diff" tabindex="0" role="region" aria-label="Change to ${esc(f.path)}">${diffHtml(f.patch)}</div>
+        ${f.cut ? `<p class="sub">Only the start is shown.</p>` : ""}</details>`).concat(j.more_files ? [`<p class="sub">${j.more_files} more are not shown.</p>`] : [])
+      : [`<p class="sub">${esc(j.why || "The change holds no files.")}</p>`], files || "")}</div>`;
+}
+const leave = async msg => { toast(msg); go("work"); await after(); };
+
 const job = id => W.data.jobs.find(j => j.id === id);
 const draftOf = (p, id) => W.data.drafts.find(d => d.project === p && d.id === id);
 const actions = {
+  wkOpen: id => { W.open = id; if(view === "job") routeTouch(); else go("job"); loadJob(id); redraw(); },
+  wkMerge: async () => {
+    const j = W.job, p = j.pr_info;
+    if(!await confirmDlg(`It merges pull request #${p.number} into ${p.base} and deletes its branch on GitHub. It is refused if anything was pushed since this page was drawn.`, {title: "Merge it?", ok: "Merge"})) return;
+    await once("wk:decide", async () => { if(await post("/api/merge", {project: j.project, number: p.number, head_sha: j.head})) await leave("Merged."); });
+  },
+  wkOpenPr: async () => {
+    const j = W.job;
+    if(!await confirmDlg(`It pushes the branch ${j.branch} to GitHub and opens a pull request. Anyone who can see the repository can then see the change. Nothing is merged.`, {title: "Open a pull request?", ok: "Open it"})) return;
+    await once("wk:decide", async () => { if(await post("/api/job/action", {id: j.id, action: "pr", head: j.head, confirm: true})){ toast("The pull request is open."); await loadJob(j.id); } });
+  },
+  wkThrow: async () => {
+    const j = W.job;
+    if(!await confirmDlg(`It deletes the branch ${j.branch} and what was built on it. The ticket goes back on the list.`, {title: "Discard this work?", ok: "Discard", danger: true})) return;
+    await once("wk:decide", async () => { const r = await post("/api/job/action", {id: j.id, action: "discard", confirm: true}); if(r) await leave("Discarded. To undo it, run: " + r.undo); });
+  },
   wkReload: () => load(true),
   wkSetUp: p => selectProject(p),
   wkRequest: v => { W.request = String(v); W.draftError = ""; const b = $("#wk-go"); if(b) b.disabled = !W.request.trim(); },
@@ -153,5 +215,8 @@ const actions = {
 };
 window.QD_EXT.groups = [{id: "work", label: "Work", ic: "inbox", views: ["work"]}];
 window.QD_EXT.views.push({id: "work", label: "Work", ic: "inbox", title: "Work", sub: "Say what you want. Get back a checked change. You decide.", render: page});
+window.QD_EXT.views.push({id: "job", label: "Decide", ic: "inbox", title: "Decide", hidden: true, sub: "What was built, what was checked, and what you do with it.", render: decidePage});
+window.QD_EXT.routeId = v => v === "job" ? W.open : "";
+window.QD_EXT.openRoute = (v, id) => { if(v === "job" && id && id !== W.open){ W.open = id; loadJob(id); } };
 Object.assign(window.QD_EXT.actions, actions);
 }

@@ -26,6 +26,7 @@ const BASE = new URL(LINK).origin + "/", ADDR = BASE + "#/projects/projects?proj
 let bad = 0;
 const ok = (label, cond, extra) => { if (cond) console.log("ok " + label); else { bad++; console.log("FAIL " + label + (extra !== undefined ? " | " + String(extra).slice(0, 500) : "")); } };
 const ctx = await browser.newContext({viewport: {width: 1280, height: 1000}});
+await ctx.addInitScript(() => addEventListener("DOMContentLoaded", () => window.calmShowAll && calmShowAll(true)));      // every card in sight; the folded state is checked where a test asks for it
 const problems = {console: [], page: [], requests: []};
 const page = await ctx.newPage();
 page.on("console", m => { if (m.type() === "error" && !/Failed to load resource.*status of 404/.test(m.text())) problems.console.push(m.text()); });
@@ -87,12 +88,12 @@ try {
   ok("a refused rule shows the server's plain reason under a field, and the registry is unchanged", /password, key or token/.test(err) && reg().length === 4, err);
   await page.reload(); await ready();
 
-  await page.evaluate(() => toggleCalm(true)); await sleep(600);
+  await page.evaluate(() => calmShowAll(false)); await sleep(600);
   const calm = await page.evaluate(() => ({locked: [...document.querySelectorAll("#guardrails-slot .gr-locked")].filter(e => e.offsetParent !== null).length, fields: document.querySelectorAll("#guardrails-slot .gr-in").length, save: !!document.querySelector("#gr-save"),
     why: [...document.querySelectorAll("#guardrails-slot .gr-why")].filter(e => e.offsetParent !== null).length, purpose: [...document.querySelectorAll("#guardrails-slot .hint")].filter(e => e.offsetParent !== null).length}));
   ok("Calm mode keeps the locked rules and the editor and hides the explanations", calm.locked === 3 && calm.fields === 1 && calm.save && calm.why === 0 && calm.purpose === 0, JSON.stringify(calm));
   await shot("guardrails-03-calm");
-  await page.evaluate(() => toggleCalm(false)); await sleep(300);
+  await page.evaluate(() => calmShowAll(true)); await sleep(300);
 
   await page.setViewportSize({width: 390, height: 844}); await sleep(500);
   ok("at 390px wide there is no sideways scroll", await wide());

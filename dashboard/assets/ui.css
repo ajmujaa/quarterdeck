@@ -636,7 +636,6 @@ button.stat{cursor:pointer}button.stat:hover{border-color:var(--line-2);backgrou
 .card-b>*+*{margin-top:var(--s3)}
 .card-b>.li,.card-b>.note,.card-b>.empty-state,.card-b>.brow{margin-top:0}
 .card-b>.li+.li{margin-top:0}
-.elapsed{font:12px/1 var(--font-mono);color:var(--accent);font-variant-numeric:tabular-nums}
 .what{font:12.5px/1.55 var(--font-mono);background:var(--card2);border:1px solid var(--line);border-radius:var(--r-sm);padding:10px 12px;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:6;-webkit-box-orient:vertical;overflow:hidden}
 .bar{display:flex;height:5px;border-radius:3px;overflow:hidden;background:var(--card2)}.bar i{display:block}.bar .kept{background:var(--ok)}.bar .cut{background:var(--line-2)}
 .pcard{display:flex;flex-direction:column}
@@ -1027,7 +1026,7 @@ body{min-height:100dvh}
 .at-duty{padding:var(--s1) 0}
 .at-more{margin:var(--s3) 0}
 
-/* Live flow (Fleet): a session at the top, its named sub-agents below. Only a running node moves; Calm mode and reduced motion switch the movement off (.calm rule above). */
+/* Live flow (Fleet): a session at the top, its named sub-agents below. Nothing moves (.calm rule above). */
 .flow-s{display:flex;flex-direction:column;gap:0;margin-top:var(--s3)}
 .flow-root{display:flex;align-items:center;gap:10px;padding:8px 12px;border:1px solid var(--line);border-radius:var(--r-sm);background:var(--code)}
 .flow-kids{margin:0 0 0 22px;padding:0;list-style:none;border-left:2px dashed var(--line)}

@@ -23,6 +23,7 @@ const SHOTS = process.env.QD_SHOTS, LINK = process.env.QD_LINK, MODE = process.e
 let bad = 0;
 const ok = (label, cond, extra) => { if (cond) console.log("ok " + TAG + label); else { bad++; console.log("FAIL " + TAG + label + (extra !== undefined ? " | " + String(extra).slice(0, 600) : "")); } };
 const ctx = await browser.newContext({viewport: {width: 1280, height: 1000}});
+await ctx.addInitScript(() => addEventListener("DOMContentLoaded", () => window.calmShowAll && calmShowAll(true)));      // every card in sight; the folded state is checked where a test asks for it
 const problems = {console: [], page: [], requests: []};
 const page = await ctx.newPage();
 page.on("console", m => { if (m.type() === "error" && !/Failed to load resource.*status of 404/.test(m.text())) problems.console.push(m.text()); });
@@ -78,9 +79,9 @@ try {
   await page.locator(strip + " .mlink.link").first().click(); await sleep(500);
   ok("  Open the full fleet view goes to the Fleet page", (await page.evaluate(() => view)) === "fleet");
   await page.evaluate(() => dockGo("overview")); await sleep(400);
-  await page.evaluate(() => toggleCalm(true)); await sleep(400);
+  await page.evaluate(() => calmShowAll(false)); await sleep(400);
   ok("Calm keeps the Running now strip", await page.locator(strip).first().isVisible());
-  await page.evaluate(() => toggleCalm(false)); await sleep(300);
+  await page.evaluate(() => calmShowAll(true)); await sleep(300);
 
   // ================= a project's Live work =================
   await page.evaluate(n => openProject(n), A); await sleep(800);
@@ -171,9 +172,9 @@ try {
 
   // ================= a phone, and Calm on the Crew page =================
   await page.evaluate(n => selectProject(n), A); await sleep(500);
-  await page.evaluate(() => { dockGo("crew"); toggleCalm(true); }); await sleep(600);
+  await page.evaluate(() => { dockGo("crew"); calmShowAll(false); }); await sleep(600);
   ok("Calm keeps the Crew page: the enabled agents and the Available list", (await page.locator(".crew-row").count()) > 0 && !!(await page.locator("sl-details.crew-avail").count()));
-  await page.evaluate(() => toggleCalm(false)); await sleep(300);
+  await page.evaluate(() => calmShowAll(true)); await sleep(300);
   await page.setViewportSize({width: 390, height: 844}); await sleep(500);
   const phone = {};
   await page.evaluate(() => dockGo("overview")); await sleep(500); phone.home = await wide(); await shot("07-home-390");

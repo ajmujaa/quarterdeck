@@ -18,7 +18,7 @@ Spacing `--s1..--s7`, radius `--r` (12px) and `--r-sm` (8px).
 A control reports changes with `data-onchange="code using el"` (sl-change) or `data-oninput` (sl-input). An empty select value is stored as `_`; read it with `selVal(el)`.
 
 ## Shell
-Icon rail (`NAV_GROUPS` + `EXT.places`), top bar (project `sl-select`, search, status, Demo and Calm switches), page header (`pageMeta(view)` gives kicker,
+Icon rail (`NAV_GROUPS` + `EXT.places`), top bar (project `sl-select`, search, status, Demo switch), page header (`pageMeta(view)` gives kicker,
 title, description, actions), place tabs (`renderTabs`, an `sl-tab-group` wired to `go(view)`), right drawer (`#drawer`, `openDrawer()`), dialogs
 (`#palette`, `#confirm-dlg`), Helm panel. Below 760px the rail becomes a bottom bar with a Menu drawer.
 The Brain is not a page of a project: `body.brain-mode` hides the top bar, page header and tabs, shows one slim toolbar (`#brain-bar`, `brainBar()`), collapses Helm to its rail for the visit, and lets the map fill the page. `leaveBrain()` (also Esc) returns to where you were.
@@ -35,7 +35,7 @@ Add-on views (`assets/ext-*.js`) use the same helpers; they run in the page's gl
 
 ## Checks
 `bin/ui-dead-css.py` lists classes `ui.css` defines that no markup uses (selftest runs it). Delete a rule when its markup goes.
-`bin/a11y-check.mjs` starts its own throwaway dashboard, opens every view (both themes, Calm on and off) in Playwright's Chromium and checks names (from the browser's accessibility tree), ids, headings, landmarks, `img` alt, aria validity, `tabindex`, text contrast (4.5:1, 3:1 large) and, with `--focus`, a visible focus indicator on every Tab stop; with `--flows`, the skip link, the dialog trap, Esc and focus return, the poll keeping focus, and the Brain's Esc. `--quick` is three views and the flows (what selftest runs). It needs Playwright and a Chromium; without them it exits 3 and selftest prints a skip. Selftest also checks without a browser: every icon-only button has a name, every field has a label, no positive `tabindex`, no click action on a bare div or span, every dialog has a label, no text under 12px, the focus ring token, the landmarks, and the contrast of every colour token in both themes.
+`bin/a11y-check.mjs` starts its own throwaway dashboard, opens every view (both themes, folded and with everything shown) in Playwright's Chromium and checks names (from the browser's accessibility tree), ids, headings, landmarks, `img` alt, aria validity, `tabindex`, text contrast (4.5:1, 3:1 large) and, with `--focus`, a visible focus indicator on every Tab stop; with `--flows`, the skip link, the dialog trap, Esc and focus return, the poll keeping focus, and the Brain's Esc. `--quick` is three views and the flows (what selftest runs). It needs Playwright and a Chromium; without them it exits 3 and selftest prints a skip. Selftest also checks without a browser: every icon-only button has a name, every field has a label, no positive `tabindex`, no click action on a bare div or span, every dialog has a label, no text under 12px, the focus ring token, the landmarks, and the contrast of every colour token in both themes.
 
 ## Navigation
 The address holds the page, the project scope and the open mission (`assets/route.js`, a pure module with its own node test: `bin/selftest-route.mjs`). The page code is `routeKnown`, `routeState`, `pushRoute`, `routeTouch`, `applyRoute`, `initRoute`, `routeNav` and `routeBack` in `index.html`.
@@ -74,7 +74,7 @@ Seven places in the rail, then any add-on's. Home is the person; Projects is whe
 | Agents | Crew, Fleet | Every agent, and agent folders outside Quarterdeck |
 | Connections | Connections | The services Quarterdeck reads from |
 | Library | Documents, Panels, Notes, Showcase | What the agents wrote and the owner's notes |
-| Settings | Settings | Where data lives, billing, Calm and the theme |
+| Settings | Settings | Where data lives, billing and the theme |
 
 Timeline, Operations, Spend and Log stay tabs of Projects, after the Ledger: they read the same runs and spend ledgers per project, and moving them would change more addresses and habits than the redesign asks for. The fleet timeline on Home links to the full one.
 
@@ -118,13 +118,13 @@ Every control is a small `sl-button` or `sl-select`, so heights and centres matc
 Esc and Leave go back to where you came from, from either mode.
 
 ## The rules, in one place (issue 53)
-Everything below is one rule set. Each line says what enforces it. `selftest` reads the files; `a11y-check` measures the running page (`ui-*` rules, every view, both themes, Calm on and off, any size with `--size`).
+Everything below is one rule set. Each line says what enforces it. `selftest` reads the files; `a11y-check` measures the running page (`ui-*` rules, every view, both themes, folded and with everything shown, any size with `--size`).
 
 | Rule | Enforced by |
 |---|---|
 | Every component has its place: the same slots on every page (rail, top bar, page header, tabs, cards, drawer footer). | the table below; `selftest` for the kit parts |
 | The project selector is the first control of the top bar, in the same box on every page. The Brain has none (the whole bar is hidden); My rhythm keeps one, the same scope, in its toolbar. | `selftest` (markup order, one id, bar hidden in the Brain); `a11y-check` `ui-selector` (same box on every view, none in the Brain) |
-| Calm is visibly different: larger text, one column, Helm folded, secondary things hidden, muted colour, nothing moving. | `selftest` (the Calm rules exist); read "What Calm does" |
+| Larger text, one column, Helm folded, secondary things hidden, muted colour, nothing moving. | `selftest` (the rules exist); read "The layout" |
 | The Crew page is clear: grouped by job, one row per agent (in All projects the row says how many projects it is on and Run asks which), a header that counts what is running and what needs attention. | `selftest`, node crew test |
 | One font. | `selftest` (one `@font-face` family, no other `font-family` or canvas font, no other font file); `a11y-check` `ui-font` |
 | Calm and literal: one next action, real data only, no invented numbers. | review; the Demo says it is made up |
@@ -152,11 +152,11 @@ These are rules, not a diary. A new page or drawer follows them; `bin/selftest.p
 | Icon buttons | `sl-icon-button` with a label, 40px target (`.x` closes). The help button sits at the right of a row header, after the switch. | Followed on Connections. |
 | Spacing | Sections `--s5` apart, cards `--s4` inside, tokens only. | Followed. |
 
-## What Calm does
-Calm is fewer things, quieter, steadier. One switch in the top bar (labelled Calm, tooltip "Larger text, one column, only what needs you"), also in Settings; it is remembered in this browser and the class is set in `<head>` before first paint.
-1. Type and space: body text 14px to 16.5px, spacing tokens `--s2..--s6` up by about half, card padding 20px to 28px, controls 44px.
+## The layout
+Fewer things, quieter, steadier. This was the Calm switch; it is now the only layout (`<html class="calm">`, the `.calm` rules in `ui.css`).
+1. Type and space: body text 16.5px, card padding 28px, controls 44px.
 2. One column: split, home, mission and settings layouts collapse; the page is at most 800px wide.
-3. Helm folds to its rail. The choice saved in this browser is not touched; the Expand button opens it for this visit.
+3. Helm starts as a rail. Opening it is remembered in this browser.
 4. Secondary things are out of sight: any element with `data-calm="hide"` (or built with `calmHide(html)`). Home keeps the next action, Your day, Brain dump and the count line; the fleet timeline, Recently finished and Budget are hidden, and so are the harbor map and the Mission trajectory on the Projects overview, the Notes search, the Needs you intro and Crew detail lines. A line under the page header says how many, with one Show everything button.
 5. Muted colour: running, done and idle pills and tinted cards lose their fill (`.calm` rules in `ui.css`, tokens only). Blocked, bad and needs-you states keep strong colour.
 6. Steady: nothing animates or transitions, and nothing ticks. A running clock reads "since 14:32" (`elapsedSpan`), a schedule "at 14:35", the freshness text "up to date". The 3 second poll rewrites only what changed (`setHtml`).
@@ -194,10 +194,10 @@ Lists (Missions tab, Home's Recently finished): a Hide handled switch (on by def
 Agents are grouped by job (`GROUPS` in `assets/crew.js`: Review, Build, Plan, Check and keep, Infrastructure, Design and make; a duty not listed goes to Other, so a new duty always shows). The duty files name a duty but not its job, so that one table is the source. Each row: name, one plain sentence (`INFO[duty].does`), its state (running with elapsed, idle with last result, needs attention, never run) and Run. Run opens one `sl-dialog` (`#run-dlg`): what it does, the one to three inputs that matter, the Write for real switch (off by default, with its consequence under it), and Advanced (raw flags, extra arguments, Schedule). `buildRun()` builds the same `/api/run` body the page always sent. The header sentence is built from the data: how many agents, on one project or across N, how many are running and how many need attention. With one project chosen the enabled agents come first, full size and grouped by job; every other agent the machine has is folded into one `sl-details` "Available (N)" below them, one line each (name, what it does, and why the stack scan suggests it when it does), the suggested ones first, each with an Enable button (`crewEnable()`: a confirm dialog that says what the duty does, why it is suggested and that it stays report-only until the owner runs it with Write for real, then `POST /api/project/duties`, the same guarded call as `qtdeck enable`; the row moves up with no reload). The header shows Running now as two numbers named apart, "N sessions" (live sessions from the hook, a link to the project's Live work card) and "N duties" (a filter). "This project's own agents" and "Which jobs are covered" appear only when the project has agents of its own; otherwise one sentence says it keeps none. In All projects there is one row per agent, with a pill saying how many projects it is on, its state the worst of them, and the Run dialog asking which project in a labelled field. Run is the plain `sl-button` in a row (the kit rule for repeated rows); the dialog Run is the one primary.
 
 ## Responsive rules
-Four widths are the test set: 390 (phone), 768 (tablet), 1100 (laptop, Helm open), 1500 (desktop); plus 844x390 (landscape phone). Both themes, Calm on and off, the Demo state and an empty install. These are rules; the table below says what the last sweep of them found.
+Four widths are the test set: 390 (phone), 768 (tablet), 1100 (laptop, Helm open), 1500 (desktop); plus 844x390 (landscape phone). Both themes, folded and with everything shown, the Demo state and an empty install. These are rules; the table below says what the last sweep of them found.
 
 1. The page never scrolls sideways. Only a table, a `pre` or a chip row inside its own `overflow-x:auto` box may be wider than the screen. Every grid child has `min-width:0`.
-2. Breakpoints, and what changes. Rail and Menu: below 760px the rail becomes the bottom bar and the Menu drawer. Top bar: below 940px of *main column* (a container query, so it holds at 1500px with the Helm panel open and at 768px with its rail) the Demo and Calm switches, the freshness text, the run-permission pill and PRIVATE fold into one More menu (`.tb-more`) at the right, so row 1 is always the project choice and the search. A phone has no More button: the Menu drawer holds the same four things. The search's shortcut button reads `⌘K` where there is a keyboard and `All` on a phone. Brain: a side panel above 900px wide and 520px high; a bottom sheet (half the stage) below that, and in a short landscape screen the stats and legend are one scrolling row each. Helm: dock above 1100px, rail below, a sheet and an orb at 700px and under.
+2. Breakpoints, and what changes. Rail and Menu: below 760px the rail becomes the bottom bar and the Menu drawer. Top bar: below 940px of *main column* (a container query, so it holds at 1500px with the Helm panel open and at 768px with its rail) the Demo switch, the freshness text, the run-permission pill and PRIVATE fold into one More menu (`.tb-more`) at the right, so row 1 is always the project choice and the search. A phone has no More button: the Menu drawer holds the same four things. The search's shortcut button reads `⌘K` where there is a keyboard and `All` on a phone. Brain: a side panel above 900px wide and 520px high; a bottom sheet (half the stage) below that, and in a short landscape screen the stats and legend are one scrolling row each. Helm: dock above 1100px, rail below, a sheet and an orb at 700px and under.
 3. Touch targets: at 900px and under, and on any coarse pointer, every control is at least 40px in both directions (`--sl-input-height-small:40px`, switches, tabs, icon buttons, chips, the map's count labels by hit area). Text links inside a sentence are exempt; a link that stands alone (`.mlink.link`, `.mlink.title`) is not. Above 900px the floor is 24px.
 4. Text is never under 12px, in any theme or mode (a static test reads `ui.css`). The kicker, pill and mono micro labels are 12px.
 5. Dialogs and drawers scroll inside, never the page: panel `max-height:calc(100dvh - 24px)` (`100dvh - 8px` in short landscape), the body scrolls, the footer stays. Use `dvh`, not `vh`, for anything tied to the screen height. The viewport meta says `interactive-widget=resizes-content`, and while a field has focus on a phone the bottom bar and the orb step aside so the keyboard leaves room.
@@ -239,7 +239,7 @@ What the sweep found (a Playwright script, not committed: every view at each siz
 6. Dialogs and drawers trap focus, close on Esc, and give focus back to the control that opened them (Shoelace does this; the checker proves it for the palette, the Run dialog and a drawer). Every dialog and drawer has a label.
 7. Announcements (`announce()`, the polite `#sr-live` region): the page you moved to, a run that finished, the count of things that need you changing, a success toast, a field error. Never on first load, at most one message per poll. A problem toast stays an alert. A field error is the field's help text (tied to the input), in the error colour, with focus put there.
 8. The poll redraws a region whenever one word in it changes; `setHtml` hands keyboard focus back to the same control (same place, else same kind and label), so Tab never restarts from the top.
-9. Reduced motion: the OS setting turns Calm on before first paint (unless Calm was chosen explicitly), a global `prefers-reduced-motion` rule stops every animation and transition, and the Brain stops turning.
+9. Reduced motion: nothing on the page animates; a global `prefers-reduced-motion` rule stops every animation and transition, and the Brain stops turning.
 10. Zoom: page zoom of 200% and 400% is the 768px and 390px layouts; text-only zoom is covered by the `rem` rail and by clipping instead of spilling.
 
 ## Accessibility checklist

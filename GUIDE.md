@@ -32,7 +32,6 @@ Prefer the terminal? `bin/qtdeck setup` checks the tools and prints the install 
 - **Panel**: several crew members looking at the same thing from different angles, with a chair who rules.
 - **Brain**: the map of your projects, agents and connected services. A recent run on it shows which files that agent changed (the builder and the scribe record them; the pull request has the diff itself).
 - **Helm**: the optional voice assistant.
-- **Calm mode**: a switch that shows one column of larger text and only what needs you.
 
 ## The one rule
 
@@ -221,9 +220,9 @@ The crew themselves are files in `crew/`. Each knows no project and holds one po
 
 The address bar says where you are. The page, the project you are looking at and the mission you have open are all in it (for example `#/projects/missions?project=alpha`; addresses made before the place was renamed from Work, such as `#/work/missions?project=alpha`, still open the same page), so Back and Forward move between the pages you visited, a reload opens the same place, and a mission or a page can be bookmarked or sent to yourself as a link. The Brain's Esc and Leave step back to where you came from. Nothing in the address is a secret, and the one-time pairing link is removed from it as soon as it has been used.
 
-## Calm mode
+## One layout
 
-Calm mode is a switch in the top bar. It shows larger text in one column and only what needs you, and folds the rest behind **Show everything**. It starts on by itself if your system asks for reduced motion. The dashboard in every mode has one clear next thing to do, shows real data or nothing, and puts every change behind a click.
+Every page is one column of larger text with what needs you. The rest is folded behind **Show everything** at the top of the page. Nothing moves or counts up. There is one clear next thing to do, real data or nothing, and every change is behind a click.
 
 ## What it will never do
 

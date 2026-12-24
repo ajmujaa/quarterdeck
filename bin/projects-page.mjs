@@ -25,6 +25,7 @@ const BASE = new URL(LINK).origin + "/";
 let bad = 0;
 const ok = (label, cond, extra) => { if (cond) console.log("ok " + TAG + label); else { bad++; console.log("FAIL " + TAG + label + (extra !== undefined ? " | " + String(extra).slice(0, 500) : "")); } };
 const ctx = await browser.newContext({viewport: {width: 1280, height: 1000}});
+await ctx.addInitScript(() => addEventListener("DOMContentLoaded", () => window.calmShowAll && calmShowAll(true)));      // every card in sight; the folded state is checked where a test asks for it
 const problems = {console: [], page: [], requests: []};
 const page = await ctx.newPage();
 page.on("console", m => { if (m.type() === "error" && !/Failed to load resource.*status of 404/.test(m.text())) problems.console.push(m.text()); });
@@ -231,7 +232,7 @@ try {
 
   // ================= Calm =================
   await page.evaluate(() => dockGo("overview")); await sleep(300);
-  await page.evaluate(() => toggleCalm(true)); await sleep(700);
+  await page.evaluate(() => calmShowAll(false)); await sleep(700);
   const calmHome = await page.evaluate(() => ({vis: l => 0, cards: [...document.querySelectorAll('#view section.card')].filter(c => c.offsetParent !== null && c.closest("[data-calm=hide]") === null).map(c => c.getAttribute("aria-label")),
     hidden: [...document.querySelectorAll('#view [data-calm="hide"] section.card, #view section.card[data-calm="hide"]')].filter(c => c.offsetParent === null).map(c => c.getAttribute("aria-label")), count: !!document.querySelector("#view .home-count") && document.querySelector("#view .home-count").offsetParent !== null}));
   ok("Calm keeps the next action, Your day, Brain dump and the count line on Home, and hides the timeline, Recently finished and Budget", calmHome.count && calmHome.cards.includes("Your day") && calmHome.cards.includes("Brain dump") && ["Fleet timeline", "Recently finished", "Budget"].every(l => calmHome.hidden.includes(l)), JSON.stringify(calmHome));
@@ -241,7 +242,7 @@ try {
   await page.evaluate(() => { openProjects(); dockGo("projects"); }); await sleep(500);
   ok("Calm on the Projects overview keeps one card per project and the Needs you list", (await page.locator("#view .pj-card:visible").count()) === names.length && (await visible("#view .needs")), "");
   await shot("06-projects-calm");
-  await page.evaluate(() => { toggleCalm(false); }); await sleep(400);
+  await page.evaluate(() => { calmShowAll(true); }); await sleep(400);
 
   // ---- notes: the New note and Brain dump boxes stop at 1000 characters, and Edit on a note focuses its box without an error ----
   if (MODE === "real") {
@@ -337,10 +338,10 @@ try {
     }
     await page.setViewportSize({width: 1280, height: 1000});
     await page.evaluate(() => closeDrawer()); await sleep(500);
-    await page.setViewportSize({width: 375, height: 800}); await page.evaluate(() => { toggleCalm(true); go("connections"); }); await sleep(1200);
+    await page.setViewportSize({width: 375, height: 800}); await page.evaluate(() => { calmShowAll(false); go("connections"); }); await sleep(1200);
     const pre = await page.evaluate(() => [...document.querySelectorAll(".as-preset")].map(b => Math.round(b.getBoundingClientRect().right)));
     ok("Calm at 375 px: the agent source example buttons wrap inside the screen", pre.length > 0 && pre.every(x => x <= 375), JSON.stringify(pre));
-    await page.evaluate(() => toggleCalm(false)); await page.setViewportSize({width: 1280, height: 1000}); await sleep(300);
+    await page.evaluate(() => calmShowAll(true)); await page.setViewportSize({width: 1280, height: 1000}); await sleep(300);
   }
   ok("no console error, no page error, no failed request", problems.console.length === 0 && problems.page.length === 0 && problems.requests.length === 0, JSON.stringify(problems));
 

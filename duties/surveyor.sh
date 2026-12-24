@@ -140,7 +140,8 @@ VERDICT: FINDINGS <count>"
     record_run "$PROJECT" surveyor ERROR "could not check out the head of #$num"; drop_wt; continue
   fi
   if [ "$(safe_git -C "$WT" rev-parse HEAD)" != "$sha" ]; then
-    log "$PROJECT#$num: the head moved while the review was starting"; record_run "$PROJECT" surveyor ERROR "the head of #$num moved; run it again"; drop_wt; continue
+    log "$PROJECT#$num: the head moved while the review was starting"; say "quarterdeck: #$num: its head moved, not reviewed; run it again"
+    record_run "$PROJECT" surveyor ERROR "the head of #$num moved; run it again"; drop_wt; continue
   fi
   result=$(claude_run "$WT" "$prompt"); rc=$?
   drop_wt

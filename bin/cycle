@@ -343,7 +343,7 @@ run_duty() { # run_duty <duty> <args...>
   QUARTERDECK_STAGE_LIMIT="$LIMIT" QUARTERDECK_STAGE_FROM="$STAGE_FROM" QUARTERDECK_PROJECT="$PROJECT" QUARTERDECK_WORKDIR="$WORKDIR" bash "$QUARTERDECK_DIR/duties/$1.sh" "${@:2}"
 }
 skip_reason() { # skip_reason <duty> — empty when it applies
-  if [ -n "$TICKET" ]; then case "$1" in assayer|marshal|lookout|pilot|caulker) echo "$PR_NEEDED"; return ;; esac; fi
+  if [ -n "$TICKET" ]; then case "$1" in assayer|marshal|lookout|pilot) echo "$PR_NEEDED"; return ;; esac; fi
   if [ "$SIZE" = quick ]; then case "$QUICK_SKIPS" in *" $1 "*) echo "a quick cycle leaves it out"; return ;; esac; fi
   project_has_duty "$PROJECT" "$1" || { echo "not enabled for $PROJECT (duties[] in the registry)"; return; }
   case "$1" in
@@ -515,7 +515,6 @@ skip_pr_stages() {
     title="$(tr '[:lower:]' '[:upper:]' <<<"${d:0:1}")${d:1} (round 1)"
     stage_patch "r1:$d" "$(jq -nc --arg t "$title" --arg d "$d" --arg w "$PR_NEEDED" '{title:$t, duty:$d, state:"skipped", verdict:"SKIPPED", detail:$w, note:"skipped", url:"", cost:0, runs:[]}')"
   done
-  stage_patch caulker "$(jq -nc --arg w "$PR_NEEDED" '{title:"Caulker", duty:"caulker", state:"skipped", verdict:"SKIPPED", detail:$w, note:"skipped", url:"", cost:0, runs:[]}')"
 }
 tk_set() { python3 "$TICKETS_PY" set "$PROJECT" "$TICKET" "$@" 2>>"$LOG_FILE" || log "could not update ticket $TICKET: $*"; }
 
@@ -532,6 +531,8 @@ if [ "$APPLY" != 1 ]; then
       would "r1:$d" "$(tr '[:lower:]' '[:upper:]' <<<"${d:0:1}")${d:1} (round 1)" "$d" "$([ -n "$r" ] && echo "would be skipped: $r" || echo "would review the local branch")"
     done
     skip_pr_stages
+    r=$(skip_reason caulker)
+    would caulker "Caulker" caulker "$([ -n "$r" ] && echo "would be skipped: $r" || echo "would fix what the surveyor finds, once, and the surveyor would read it again")"
     would human "Human review" human "the cycle stops; a person reads the local branch and decides"
     finish report-only "report only: $RAN (nothing was written outside Quarterdeck's own folders, and the ticket is unchanged). The shipwright would build on a local branch; the stages that need a pull request are skipped. Add --apply to run them." 0
   fi
@@ -574,13 +575,33 @@ if [ -n "$TICKET" ]; then
   safe_git -C "$WORKDIR" rev-parse --verify -q "refs/remotes/origin/$TBASE" >/dev/null 2>&1 && TBASE="origin/$TBASE"
   REVIEW_CMD=$(printf 'git -C %q diff %s...%s' "$WORKDIR" "$TBASE" "$TBRANCH")
   rec_set --arg b "$TBRANCH" --arg r "$REVIEW_CMD" '.branch = $b | .review = $r'
-  THEAD=$(safe_git -C "$WORKDIR" rev-parse --verify -q "refs/heads/$TBRANCH^{commit}") || finish failed "there is no branch $TBRANCH in $WORKDIR any more" 1
-  rec_set --arg h "$THEAD" '.head = $h'      # what the crew built, so nothing newer is ever thrown away with it
-  LOCAL_DIFF=(--diff "$TBASE" --head "$THEAD")
-  review_round 1
+  t_head() { THEAD=$(safe_git -C "$WORKDIR" rev-parse --verify -q "refs/heads/$TBRANCH^{commit}") || finish failed "there is no branch $TBRANCH in $WORKDIR any more" 1; }
+  t_found() { rec_set --slurpfile f "$QUARTERDECK_HOME/state/findings/$PROJECT-diff-${THEAD:0:12}-surveyor.json" '.findings = $f[0].findings' || finish failed "could not read what the surveyor found on $THEAD" 1; }
+  t_head; FIXED=""
   skip_pr_stages
-  FOUND="$QUARTERDECK_HOME/state/findings/$PROJECT-diff-${THEAD:0:12}-surveyor.json"
-  [ "$(stage_state r1:surveyor)" != done ] || rec_set --slurpfile f "$FOUND" '.findings = $f[0].findings' || finish failed "could not read what the surveyor found ($FOUND)" 1
+  # one fix round: the caulker seals what the surveyor found, in a second commit, and the surveyor reads that head
+  if [ "$(stage_get caulk1 .verdict)" != SEALED ]; then
+    rec_set --arg h "$THEAD" '.head = $h'      # what the crew built, so nothing newer is ever thrown away with it
+    LOCAL_DIFF=(--diff "$TBASE" --head "$THEAD")
+    review_round 1
+    if [ "$(stage_state r1:surveyor)" = done ]; then
+      t_found
+      if [ "$(jq '.findings | length' "$REC")" -gt 0 ]; then
+        simple_stage caulk1 "Caulker (cycle 1)" caulker --branch "$TBRANCH" "${LOCAL_DIFF[@]}" --apply
+        [ "$LST" = failed ] && finish failed "the caulker recorded no verdict: $LD. The build is on the local branch $TBRANCH. Resume with: qtdeck cycle --resume $ID" 1
+        [ "$LST" = skipped ] || FIXED="The caulker changed nothing ($LV${LD:+: $LD})."
+      fi
+    fi
+  fi
+  if [ "$(stage_get caulk1 .verdict)" = SEALED ]; then
+    t_head; rec_set --arg h "$THEAD" '.head = $h'
+    simple_stage r2:surveyor "Surveyor (round 2)" surveyor --diff "$TBASE" --head "$THEAD" --apply
+    [ "$LST" = failed ] && finish failed "the surveyor did not report on the fixed build: $LD. It is on the local branch $TBRANCH. Resume with: qtdeck cycle --resume $ID" 1
+    t_found; FIXED="The caulker fixed what it found first, in a second commit."
+  fi
+  if [ -z "$(stage_state caulk1)" ]; then
+    stage_patch caulker "$(jq -nc --arg w "$([ "$(stage_state r1:surveyor)" = done ] && echo "nothing to fix" || echo "nobody read the build, so there is nothing to fix")" '{title:"Caulker", duty:"caulker", state:"skipped", verdict:"SKIPPED", detail:$w, note:"skipped", url:"", cost:0, runs:[]}')"
+  fi
   # code changed and no test with it: said out loud, because the owner is the next one to check (a change of documents only needs none)
   UNTESTED=false
   while IFS= read -r f; do
@@ -590,11 +611,12 @@ if [ -n "$TICKET" ]; then
   rec_set --argjson u "$UNTESTED" '.untested = $u'
   FN=$(jq '(.findings // []) | length' "$REC"); IV=$(stage_get r1:inspector .verdict)
   case "$(stage_state r1:surveyor):$FN" in done:0) RSAY="The surveyor found nothing wrong in it." ;; done:*) RSAY="The surveyor has $FN finding(s), listed below." ;; *) RSAY="The surveyor did not read it (it is off for this project)." ;; esac
+  RSAY="$RSAY${FIXED:+ $FIXED}"
   [ "$UNTESTED" = false ] || RSAY="$RSAY No test came with it."
-  case "$IV" in UNPROVEN*|BROKEN*) RSAY="$RSAY The inspector says $IV: $(stage_get r1:inspector .detail)" ;; esac
+  case "$IV" in UNPROVEN*|BROKEN*) RSAY="$RSAY The inspector says$([ "$(stage_get caulk1 .verdict)" != SEALED ] || echo " (before that fix)") $IV: $(stage_get r1:inspector .detail)" ;; esac
   stage_patch human "$(jq -nc '{title:"Human review", duty:"human", state:"waiting", verdict:"WAITING", detail:"a person reads the local branch and decides", url:"", cost:0, runs:[]}')"
   DISCARD_CMD=$(printf 'git -C %q branch -D %s' "$WORKDIR" "$TBRANCH")
-  finish awaiting-review "The build is on the local branch $TBRANCH in $WORKDIR, as one commit. Nothing was pushed and no pull request exists. $RSAY Review it: $REVIEW_CMD   Throw it away: $DISCARD_CMD   For the other reviewers and a pull request, $PR_HOW and cycle an issue." 0
+  finish awaiting-review "The build is on the local branch $TBRANCH in $WORKDIR. Nothing was pushed and no pull request exists. $RSAY Review it: $REVIEW_CMD   Throw it away: $DISCARD_CMD   For the other reviewers and a pull request, $PR_HOW and cycle an issue." 0
 fi
 
 # ---- 3. the shipwright -------------------------------------------------------------------------------------------------

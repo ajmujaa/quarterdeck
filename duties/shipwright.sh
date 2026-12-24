@@ -409,10 +409,7 @@ fi
 # ---- a local ticket ends here: one commit on a local branch, nothing pushed, no pull request -----------------------------------------------
 if [ -n "$TICKET" ]; then
   # Whoever this checkout is configured as; GitHub is not asked (a local ticket never calls gh). A checkout with no identity gets a plain local one.
-  COMMIT_ID=()
-  tk_email=$(project_get "$PROJECT" git.email); tk_name=$(project_get "$PROJECT" git.name)
-  if [ -n "$tk_email" ]; then COMMIT_ID=(-c "user.name=${tk_name:-$tk_email}" -c "user.email=$tk_email")
-  elif [ -z "$(safe_git -C "$WT" config user.email || true)" ]; then COMMIT_ID=(-c user.name=Quarterdeck -c user.email=quarterdeck@localhost); fi
+  local_identity "$PROJECT" "$WT"
   safe_git -C "$WT" ${COMMIT_ID[@]+"${COMMIT_ID[@]}"} commit -q -m "$(printf 'build: %s\n\nTicket #%s\n\nBuilt by the Quarterdeck shipwright for a local ticket.\n' "$title" "$TICKET")" \
     || die "commit failed"
   checks_line=$(jq -rs 'map(.name + " exit " + (.rc|tostring)) | join(", ")' <<<"$AFTER_CHECKS")

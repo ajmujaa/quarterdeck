@@ -296,6 +296,12 @@ _qd_git_out() { # _qd_git_out <git args...>
 safe_git() { _qd_git_wt "$@" || return $?; _qd_git_out "$@" || return $?; ${QD_PIN[@]+"${QD_PIN[@]}"} "${SAFE_GIT[@]}" "$@"; }
 safe_git_guard() { local secs=$1; shift; _qd_git_wt "$@" || return $?; _qd_git_out "$@" || return $?; guard "$secs" ${QD_PIN[@]+"${QD_PIN[@]}"} "${SAFE_GIT[@]}" "$@"; }   # safe_git_guard <seconds> <git args...>
 
+local_identity() { # local_identity <project> <worktree> — sets COMMIT_ID for a commit that stays on this computer; GitHub is not asked
+  local e n; e=$(project_get "$1" git.email); n=$(project_get "$1" git.name); COMMIT_ID=()
+  if [ -n "$e" ]; then COMMIT_ID=(-c "user.name=${n:-$e}" -c "user.email=$e")
+  elif [ -z "$(safe_git -C "$2" config user.email || true)" ]; then COMMIT_ID=(-c user.name=Quarterdeck -c user.email=quarterdeck@localhost); fi
+}
+
 # Commit identity. A commit the harness makes is credited to your GitHub account through its no-reply address (<id>+<login>@users.noreply.github.com), never
 # to whatever address the checkout happens to be configured with: GitHub refuses a push that would publish a private address (GH007), and a made-up address is
 # not an account. Applied per commit with -c, so no repository's own configuration is ever changed. Override per project in the registry:

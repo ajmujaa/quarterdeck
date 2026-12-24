@@ -41,7 +41,7 @@ ADR_PY="${ADR_PY:-$QUARTERDECK_DIR/bin/adr.py}"
 ADR_DIR=$(python3 "$ADR_PY" dir --repo "$SOURCE_REPO_DIR" --base "$BASE" 2>/dev/null | jq -r '.dir // ""' 2>/dev/null) || ADR_DIR=""
 [ -n "$ADR_DIR" ] || ADR_DIR="docs/decisions"
 # Writing a record from a ruling is routine work, not a hard call.
-export QUARTERDECK_MODEL_PERSONA="${QUARTERDECK_MODEL_LOGKEEPER:-claude-sonnet-5}"
+export QUARTERDECK_MODEL_PERSONA="${QUARTERDECK_MODEL_LOGKEEPER:-sonnet}"
 
 APPLY=0 PANEL="" TEXTFILE="" SUGGEST=0 PICK="" WHY=""
 while [ $# -gt 0 ]; do

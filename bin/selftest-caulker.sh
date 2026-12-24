@@ -36,7 +36,7 @@ ck "  the commit names the findings and says it never approves its own work" 'gi
 ck "  the cycle is counted by the harness, with what the caulker said" 'jq -e ".cycles == 1 and .history[0].outcome == \"SEALED\" and .history[0].notes[0].status == \"fixed\"" "$T/state/cycles/tp-pr1.json" >/dev/null'
 ck "  it comments once, and never writes a verdict file of its own" '[ "$(grep -c "^gh pr comment" "$T/gh-calls")" = 1 ] && [ ! -f "$T/state/findings/tp-pr1-caulker.json" ]'
 ck "  no pull request was created, merged or approved" '! grep -qE "^gh pr (create|merge|review)" "$T/gh-calls"'
-ck "the model is Sonnet by default: a seal is routine work" '[ "$(jq -r .model "$T/claude-calls" | head -1)" = claude-sonnet-5 ]'
+ck "the model is Sonnet by default: a seal is routine work" '[ "$(jq -r .model "$T/claude-calls" | head -1)" = sonnet ]'
 ck "the model is given edit tools but nothing that publishes" 'jq -e ".allow | contains(\"Edit\")" "$T/claude-calls" >/dev/null && jq -e ".deny | contains(\"Bash(git push\") and contains(\"Bash(git commit\") and contains(\"Bash(gh \")" "$T/claude-calls" >/dev/null'
 ck "  the findings reach it as data to check, with the files it may change" 'grep -q "claims made by other agents" "$T/claude-calls" && grep -q "files you may change: src/calc.js" "$T/claude-calls"'
 

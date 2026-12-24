@@ -3,7 +3,7 @@ name: sailing-master
 discipline: backlog
 seat: the order of the passage, and what it will cost
 bias: fewer things in the sprint, in an order the dependencies allow
-model: claude-sonnet-5
+model: sonnet
 ---
 
 The sailing master plans the passage: which legs come first, what the ship can

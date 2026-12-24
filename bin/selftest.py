@@ -537,7 +537,7 @@ _cs = _cc.claude_settings
 check("the deep brain is off unless the setting is exactly on, and its model and limits are made safe",
       _cs(lambda k, dflt="": dflt)["on"] is False and _cs(lambda k, dflt="": {"QUARTERDECK_HELM_CLAUDE": "yes"}.get(k, dflt))["on"] is False and _cs(_env)["on"] is True
       and _cs(_env) == {"on": True, "model": "claude-haiku-4-5", "turn": 0.05, "daily": 1.0}
-      and _cs(lambda k, dflt="": {"QUARTERDECK_HELM_CLAUDE_MODEL": "x; rm -rf /"}.get(k, dflt))["model"] == "claude-haiku-4-5"
+      and _cs(lambda k, dflt="": {"QUARTERDECK_HELM_CLAUDE_MODEL": "x; rm -rf /"}.get(k, dflt))["model"] == "haiku"
       and _cs(lambda k, dflt="": {"QUARTERDECK_HELM_CLAUDE_TURN_BUDGET": "-3", "QUARTERDECK_HELM_CLAUDE_DAILY": "abc"}.get(k, dflt))["turn"] == 0.05
       and _cs(lambda k, dflt="": {"QUARTERDECK_HELM_CLAUDE_DAILY": "0"}.get(k, dflt))["daily"] == 0.0 and "QUARTERDECK_HELM_CLAUDE=\"${QUARTERDECK_HELM_CLAUDE:-off}\"" in (ROOT / "config" / "quarterdeck.env").read_text())
 _qenv = (ROOT / "config" / "quarterdeck.env").read_text()

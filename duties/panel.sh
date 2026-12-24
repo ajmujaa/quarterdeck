@@ -397,7 +397,7 @@ $(jq -r '.[] | "[\(.id)] (\(.seat)) \(.title)\n    \(.claim)\n    where: \(.wher
 End your reply with exactly these two lines and nothing after them:
 CONTESTED_JSON: <one-line JSON array of item ids, [] when nothing conflicts>
 RESULT: CONTESTED <count>"
-      agree="$(QUARTERDECK_MODEL_OVERRIDE="${QUARTERDECK_MODEL_LABEL:-claude-haiku-4-5}" QUARTERDECK_RUN_ID="${PANEL_ID}-agree" \
+      agree="$(QUARTERDECK_MODEL_OVERRIDE="${QUARTERDECK_MODEL_LABEL:-haiku}" QUARTERDECK_RUN_ID="${PANEL_ID}-agree" \
                claude_run "$QUARTERDECK_DIR" "$agree_prompt" "Read")" || agree=""
       ids="$(grep -o 'CONTESTED_JSON: .*' <<<"$agree" | tail -1 | sed 's/^CONTESTED_JSON: //')"
       if jq -e 'type == "array" and all(.[]; type == "string")' <<<"$ids" >/dev/null 2>&1; then

@@ -394,7 +394,7 @@ simple_stage purser "Purser" purser "${SUBJ[@]}" $([ "$APPLY" = 1 ] && echo --ap
 
 # ---- 2. the dev panel ------------------------------------------------------------------------------------------------
 # The panel is a light one (one round) on the routine tier's model, as bin/fix does for a routine item; the full panel is a decision for a person.
-PANEL_MODEL="${QUARTERDECK_CYCLE_PANEL_MODEL:-${QUARTERDECK_TIER_ROUTINE:-claude-sonnet-5}}"
+PANEL_MODEL="${QUARTERDECK_CYCLE_PANEL_MODEL:-${QUARTERDECK_TIER_ROUTINE:-sonnet}}"
 panel_stage() {
   local why rc
   case "$(stage_state panel)" in done|skipped) loadstage panel; return 0 ;; esac

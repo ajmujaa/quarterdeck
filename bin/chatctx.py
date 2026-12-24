@@ -306,7 +306,7 @@ def action_wanted(text):
 
 
 # ---- the deep brain: Claude, through the claude CLI, talking only ---------------------------
-CLAUDE_DEFAULT_MODEL = "claude-haiku-4-5"
+CLAUDE_DEFAULT_MODEL = "haiku"
 CLAUDE_DEFAULT_TURN = 0.05      # dollars per turn, passed as --max-budget-usd
 CLAUDE_DEFAULT_DAILY = 1.00     # dollars per day, counted from the spend ledger (duty "helm-chat")
 CLAUDE_TIMEOUT = 45

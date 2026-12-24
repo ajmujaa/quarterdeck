@@ -8,7 +8,7 @@
 <h1 align="center">Quarterdeck</h1>
 
 <p align="center">
-  <strong>A calm control room for your AI coding agents. Runs on your machine. Nothing leaves it.</strong>
+  <strong>A calm control room for your AI coding agents. Runs on your machine, with no server of its own.</strong>
 </p>
 
 <p align="center">
@@ -47,8 +47,9 @@ That is the whole path today: the dashboard opens with a first-run screen that s
 
 ## Why Quarterdeck
 
-- **The model thinks, the harness acts.** Agents never hold credentials or write tools. A script does the privileged step, only with an explicit `--apply`.
-- **Safe by test.** 701 real runs against planted prompt injections: none obeyed. 400 control runs without the guard: 2 obeyed.
+- **The model thinks, the harness acts.** No agent holds your GitHub or cloud credentials, and reviewers get read-only tools. Builders can edit files, and run commands in a sandbox, only inside a throwaway copy of your project. A script does the privileged step, only with an explicit `--apply`.
+- **What leaves your machine.** The code and text an agent reads goes to Anthropic, through your own `claude` sign-in or key. Reviews, issues and pull requests go to GitHub when you ask for them, and a service you connect is asked for its data. [SECURITY.md](SECURITY.md) has the details.
+- **Tested against prompt injection.** 701 real runs with planted instructions on two models: none obeyed. Without the guard, 2 of 400 did. That difference is too small to credit the guard: it shows that these models resist these texts ([report](docs/injection-report-2026-10-17.md)). The protection to count on is that a model has nothing to post, push or merge with.
 - **Every pull request reviewed.** The surveyor reviews each new pull request once per commit, on a timer you set, including ones other collaborators open. Drafts, bots and strangers are skipped unless you say otherwise. The model only reads; a script posts the comment; merging stays yours.
 - **Decisions the agents follow.** Attach a project with no `docs/decisions` and the logkeeper reads the code and suggests the decisions it already makes. You give the reason, and each record you choose becomes a pull request. Reviewers are shown the records that match what a change touches, and builders are shown the ones that match their ticket.
 - **What a change could break.** Reviewers are shown the parts of your project that depend on what a pull request changes. The graph is worked out from your own code each time (`package.json` dependencies, plus an optional `docs/architecture/dependencies.json` for queues and calls a scan cannot see), so there is no file to go stale. `qtdeck graph <project> --check` lists where your declaration and your code disagree. The builder keeps the declaration in step in the same pull request, and is refused when it forgets. The scan reads `package.json` only; other languages go in the declared file.

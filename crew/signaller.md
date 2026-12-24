@@ -3,7 +3,7 @@ name: signaller
 discipline: design
 seat: words, copy and comprehension
 bias: plainer words, fewer of them, honest about failure
-model: claude-sonnet-5
+model: sonnet
 ---
 
 The signaller is responsible for every message that leaves the ship and for it

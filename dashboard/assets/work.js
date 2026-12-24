@@ -76,7 +76,7 @@ function jobCard(j){
   if(j.actions.includes("hide")) a.push(btn("Put away", {click: act("wkHide", id)}));
   return `<article class="wk-job ${running ? "on" : ""}" id="wk-${esc(id)}"><div class="wk-top">${pill(running ? "running" : ["failed", "needs-human"].includes(j.status) && !asks ? "blocked" : "awaiting", j.says)}
       <span class="sub">${esc(j.project)} · ${esc(money(j.cost) + (j.limit ? " of " + money(j.limit) : ""))}${running ? " · " + elapsedSpan(j.started) : ""}</span></div>
-    <h3 class="wk-t">${esc(j.title)}</h3>${plan ? `<p class="wk-body">Nothing is built yet.</p><ol class="wk-list">${j.plan.map(x => `<li><b>${esc(x.title)}</b><br>${esc(x.do)}</li>`).join("")}</ol>` : `<p class="wk-body">${esc(j.detail)}</p>`}
+    <h3 class="wk-t">${esc(j.title)}</h3>${plan ? `<p class="wk-body">Nothing is built yet.</p><ol class="wk-list">${j.plan.map(x => `<li>${x.do ? `<details class="wk-step"><summary>${esc(x.title)}</summary><p class="sub">${esc(x.do)}</p></details>` : esc(x.title)}</li>`).join("")}</ol>` : `<p class="wk-body">${esc(j.detail)}</p>`}
     ${asks ? slTextarea({id: "wk-answer-" + id, label: plan ? "Anything to do differently? (you can leave this empty)" : "Your answer", rows: 2, value: W.answer[id] || "", attrs: `maxlength="2000" ${actOn("input", "wkSay", id, T.value)}`}) : ""}
     ${j.status === "stopped-ceiling" ? slInput({id: "wk-limit-" + id, label: "New limit in dollars", type: "number", value: W.limit[id] ?? Math.ceil(Number(j.limit || j.cost) + 5), input: actOn("input", "wkLimit", id, T.value), attrs: 'inputmode="decimal" min="1"', cls: "wk-num"}) : ""}
     <div class="btns">${a.join("")}</div></article>`;

@@ -2,7 +2,7 @@
 
 An add-on is one Python file with one function. Quarterdeck imports it when the dashboard starts and hands it the dashboard's own names; the add-on fills in a few lists (alerts, timeline events, state, buttons) and the dashboard does the rest. With no add-ons the dashboard is exactly what it is without them.
 
-Use an add-on when the two simpler ways are not enough: [level 1](AGENTS.md#level-1-report-with-one-line) (one line per event) and [level 2](AGENTS.md#level-2-an-agent-source-you-add-in-a-form) (a form) only show agents. An add-on can raise an alert, put events on the timeline, and offer a button you press and confirm.
+Use an add-on when the two simpler ways are not enough: [level 1](SHOW-YOUR-AGENTS.md#level-1-report-with-one-line) (one line per event) and [level 2](SHOW-YOUR-AGENTS.md#level-2-an-agent-source-you-add-in-a-form) (a form) only show agents. An add-on can raise an alert, put events on the timeline, and offer a button you press and confirm.
 
 ## The built-in ones
 

@@ -88,6 +88,17 @@ t = [x for x in tk.load("shop")["tickets"] if x["title"] == "One"]
 chk("trying again starts it once, in the size asked, with the checks shown last, and then the draft is gone",
     code == 200 and len(t) == 1 and t[0]["acceptance"] == ["the last check"] and got == [("shop", None, True, t[0]["id"], "quick")] and not tk.drafts("shop"))
 d.start_cycle = real
+# ---- the built-in add-ons
+import addons as ad, pathlib, tempfile
+import integrations.loop as il
+t = pathlib.Path(tempfile.mkdtemp()); (t / "state").mkdir()
+new = ad.switches(t); (t / "state" / "dashboard.pid").write_text("1"); old = ad.switches(t)
+chk("the built-in add-ons are off in a new data folder and on where a dashboard ran before", not any(new.values()) and all(old.values()) and set(new) == {"brain", "helm", "social"})
+ad.switch(t, "helm", False); chk("  a switch is kept, and the others stay as they were", ad.switches(t) == {"brain": True, "helm": False, "social": True})
+d.start_addon_loops(); chk("  off, their loops do not start and nothing is collected", not d._ADDON_LOOPS and not d.attention_on())
+ran = []; il.OFF = lambda: d.SOCIAL
+il.run_due({"sources": {n: {"enabled": True} for n in ("gmail", "linkedin", "x")}}, {}, 1e9, ran.append); chk("  and no social feed is read", ran == ["gmail"])
+chk("  a name that is not one, or an answer that is not yes or no, is refused", [d.addons_api(b)[0] for b in ({"id": "nope", "on": True}, {"id": "helm", "on": 1}, {})] == [400] * 3)
 # ---- the Decide view
 import subprocess
 hub = lambda *a: subprocess.run(["git", "-C", os.environ["T"] + "/hub", *a], capture_output=True, text=True).stdout.strip()

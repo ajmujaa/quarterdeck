@@ -86,6 +86,7 @@ Usage: qtdeck <command>
                               append one event line (kinds: session_start session_end prompt stop agent_start agent_stop); needs a registered source
   addon new <name>            scaffold addons/ext_<name>.py and a test in your data folder; never overwrites a file
   addon list                  the add-ons in your data folder: loaded, skipped and why (QUARTERDECK_ADDONS=off loads none of them)
+  addon on|off <name>         switch a built-in one: brain, helm, social
   ticket list <project>       the local tickets and the drafts, one line each
   ticket show <project> <id>  one ticket (a number) or one draft (d1, d2 ...)
   ticket file <project> <draft-id> [--apply] [--local]

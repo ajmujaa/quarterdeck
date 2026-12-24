@@ -30,10 +30,14 @@ function settings(sec, limits, rest){
       + `<div class="btns wk-end">${btn("Add a project", {click: act("openAttach")})}</div>`)
     + sec("Spend limits", `<div class="wk-limits">${limits}</div>`)
     + sec("Connections", `<p>GitHub, Slack and the other services you switched on.</p><div class="btns wk-end">${btn("Open connections", {click: act("dockGo", "connections")})}</div>`)
-    + (adds.length ? sec("Add-ons", adds.map(a => `<div class="wk-next"><span>${esc(a.label)}</span>${a.place ? btn("Open", {size: "small", click: act("selectPlace", a.place), attrs: `aria-label="Open ${esc(a.label)}"`}) : ""}</div>`).join("")) : "")
+    + sec("Add-ons", window.QD_BUILTIN.map(b => `<div class="wk-next"><span>${esc(b.label)}<small>${esc(b.what)}</small></span>${slSwitch(`<span class="sr-only">${esc(b.label)}</span>`, {checked: b.on, change: actOn("change", "addonSwitch", b.id, T.checked)})}</div>`).join("")
+      + adds.map(a => `<div class="wk-next"><span>${esc(a.label)}</span>${a.place ? btn("Open", {size: "small", click: act("selectPlace", a.place), attrs: `aria-label="Open ${esc(a.label)}"`}) : ""}</div>`).join("")
+      + `<p class="sub">Switching one off deletes nothing.</p>`)
     + `<details class="wk-more"><summary>More settings: appearance, your data, billing, privacy and version</summary>${rest}</details>`;
 }
 window.QD_EXT.views.push({id: "history", label: "History", ic: "clock-history", title: "History", sub: "Finished work: how it ended and what it cost.", render: page});
 window.QD_EXT.settings = settings;
+window.QD_EXT.sub.settings = "Your projects, limits, connections and add-ons.";
+window.QD_EXT.actions.addonSwitch = async (id, on) => { if(await post("/api/addons", {id, on})) location.reload(); else render(); };
 window.QD_EXT.actions.hsReload = () => { H.at = 0; load(); };
 }

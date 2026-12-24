@@ -92,10 +92,10 @@ try {
   ok("  a job opened from it goes back to it", await here(".wk-next") && /#\/history\/history/.test(page.url()), page.url());
   await page.locator("#dock-links .rail-btn", {hasText: "Settings"}).click(); await here(".set-card");
   const heads = () => page.locator("#view > .set-card > h2, #view .set-card > h2").evaluateAll(hs => hs.filter(h => h.checkVisibility()).map(h => h.textContent));
-  ok("Settings is short, with the rest one click away", JSON.stringify(await heads()) === '["Projects","Spend limits","Connections"]', JSON.stringify(await heads())); await shot("10-settings");
+  ok("Settings is short, with the rest one click away", JSON.stringify(await heads()) === '["Projects","Spend limits","Connections","Add-ons"]', JSON.stringify(await heads())); await shot("10-settings");
   await page.locator("#view .wk-more summary").click(); ok("  and that click shows it", (await heads()).includes("Appearance") && (await heads()).includes("This version"));
   await page.locator("#dock-links .rail-btn", {hasText: "More tools"}).click(); await here("#more[open]"); await sleep(400);
-  ok("More tools holds every other place", /Home.*Brain.*Projects.*Agents.*Connections.*Library/.test(await text("#more-links")), await text("#more-links")); await shot("11-more");
+  ok("More tools holds every other place", /Home.*Projects.*Agents.*Connections.*Library/.test(await text("#more-links")), await text("#more-links")); await shot("11-more");
   await page.locator("#more-links button", {hasText: "Agents"}).click(); await sleep(500);
   ok("  and opens it", /#\/agents\//.test(page.url()) && await page.locator('#dock-links .rail-btn.on', {hasText: "More tools"}).count() === 1, page.url());
 
@@ -113,6 +113,14 @@ try {
   ok("  and the Decide view of one", await here("#wk-job .wk-diff") && /print\.css/.test(await text("#wk-job"))); await sleep(300); await shot("8-demo-decide");
   await page.locator("#dock-links .rail-btn", {hasText: "History"}).click(); ok("  and its own history", await here(".wk-next") && /Sort places by distance/.test(await text("#view")));
   await page.evaluate(() => { document.documentElement.dataset.theme = "light"; }); await sleep(200); await shot("5-light");
+  // ---- the built-in add-ons: this data folder is new, so they are off
+  await page.evaluate(() => post("/api/demo", {on: false})); await page.reload(); await here(".wk-ask"); await sleep(500);
+  const extra = () => page.evaluate(() => performance.getEntriesByType("resource").map(r => r.name.split("/assets/")[1]).filter(n => /^(helm|dock|turns|convo|suggest|brain|brainlists|rhythm-ui|attention|feeds)\.js$/.test(n)));
+  ok("in a new data folder Brain and Helm are off: no script, no panel, no menu entry", (await extra()).length === 0 && !(await page.locator("#helm").isVisible()) && !/Brain/.test(await page.evaluate(() => { renderMore(); return document.querySelector("#more-links").textContent; })), JSON.stringify(await extra()));
+  await page.evaluate(() => { location.hash = "#/brain/map"; }); ok("  an old Brain address says it is off", await here("#view .empty, #view h2") && /The Brain is off/.test(await text("#view")), await text("#view"));
+  await page.evaluate(() => go("settings")); await here("#view sl-switch");
+  await Promise.all([page.waitForEvent("load"), page.locator("#view .wk-next", {hasText: "Helm"}).locator("sl-switch").click()]);
+  ok("a switch in Settings turns Helm on, and only Helm", await here("#helm") && (await extra()).includes("dock.js") && !(await extra()).includes("brainlists.js"), JSON.stringify(await extra())); await sleep(500); await shot("12-addons");
   ok("no error in the console", errors.length === 0, errors.join(" | "));
 } catch (e) { bad++; console.log("FAIL the page test stopped: " + String(e.message).split("\n")[0]); }
 await browser.close(); process.exit(bad ? 1 : 0);

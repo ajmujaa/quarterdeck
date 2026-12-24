@@ -26,6 +26,7 @@ git -C "$T/work" checkout -q main
 jq -n --arg w "$T/work" '
   def p($repo; $duties; $cycle): {repo:$repo, path:$w, summary:"a fixture", default_branch:"main", duties:$duties, guardrails:[], verify:"true", forbidden_paths:["secrets/"]} + (if $cycle then {cycle:true} else {} end);
   {tp: p("x/tp"; ["planner","purser","panel","shipwright"]; true), tb: p("x/tb"; ["planner","purser","panel","shipwright","brief"]; false)}' > "$T/config/projects.json"
+echo '{"helm": true}' > "$T/config/addons.json"        # /api/speak below belongs to the Helm add-on
 
 # the gh stand-in: a pull request's state is the file ghdata/prstate-<number>.json (absent or gh-fail: gh fails); `issue close` is recorded and may be made to fail
 cat > "$T/path/gh2" <<'GH'

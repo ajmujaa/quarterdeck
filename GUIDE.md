@@ -293,6 +293,8 @@ The settings live in `config/quarterdeck.env` (override them in `~/.config/quart
 
 ### The Brain
 
+The Brain, Helm and the social feeds are add-ons. In a new data folder they are off: switch them on in **Settings, Add-ons**. Where you already used the dashboard they stay on.
+
 The Brain is one map of your projects, your agents and the services you connect. It is built from what you have added, so adding or removing a project or a connection changes it with no code edit. Click any dot to see what it is, what state it is in and where it leads. The counts on the map are buttons that open a list.
 
 ![Fleet, in demo mode](images/fleet.png)
@@ -311,7 +313,7 @@ Credentials belong to one account. A second Gmail account needs its own Google c
 
 ### Helm, the optional voice
 
-Helm is an assistant you can talk to and listen to. It is off until you set it up, and the rest of Quarterdeck works without it. Speech recognition (whisper.cpp), the voice (Kokoro) and the small language model that answers (llama.cpp) all run on your machine. You choose the voice and speed with `QUARTERDECK_HELM_VOICE` and `QUARTERDECK_HELM_SPEED` in `config/quarterdeck.env`.
+Helm is an assistant you can talk to and listen to. Switch it on in **Settings, Add-ons**, then set it up; the rest of Quarterdeck works without it. Speech recognition (whisper.cpp), the voice (Kokoro) and the small language model that answers (llama.cpp) all run on your machine. You choose the voice and speed with `QUARTERDECK_HELM_VOICE` and `QUARTERDECK_HELM_SPEED` in `config/quarterdeck.env`.
 
 Helm can think with Claude for open questions, only when you say "think with me". It is off until you turn it on. Once on, it is capped at 5 cents a turn and 1 dollar a day, has no tools, is never on in demo mode, and you choose what it may be told: by default no calendar title, reminder, mail subject, note text or agenda goes with the question. To turn it on, set `QUARTERDECK_HELM_CLAUDE=on` in `~/.config/quarterdeck/env`.
 

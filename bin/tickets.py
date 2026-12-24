@@ -127,6 +127,10 @@ def validate_draft(obj):
         raise TicketError(f"a draft holds 1 to {MAX_DRAFT_TICKETS} tickets")
     out, seen = [], set()
     for i, t in enumerate(items, 1):
+        if isinstance(t.get("title"), str) and len(t["title"]) > TITLE_MAX:
+            title = t["title"]
+            cut = title.rfind(" ", 0, TITLE_MAX)
+            t = {**t, "title": (title[:cut].rstrip() if cut > 0 else title[:TITLE_MAX])}
         try:
             c = validate_ticket(t)
         except TicketError as e:

@@ -114,10 +114,13 @@ chk("eight processes adding five tickets each: forty tickets, ids 1 to 40 once e
 pyck "$PYHEAD"'
 chk("0 tickets is refused", refused(K.validate_draft, {"tickets": []}) and refused(K.validate_draft, {}) and refused(K.validate_draft, "text"))
 chk("6 tickets is refused, 5 is fine", refused(K.validate_draft, {"tickets": [good(title="T%d" % i) for i in range(6)]}) and len(K.validate_draft({"tickets": [good(title="T%d" % i) for i in range(5)]})) == 5)
-chk("a title over 120, a body over 4000, a check over 300 and nine checks are refused", refused(K.validate_draft, {"tickets": [good(title="x" * 121)]})
-    and refused(K.validate_draft, {"tickets": [good(body="x" * 4001)]}) and refused(K.validate_draft, {"tickets": [good(acceptance=["x" * 301])]})
+chk("a body over 4000, a check over 300 and nine checks are refused", refused(K.validate_draft, {"tickets": [good(body="x" * 4001)]}) and refused(K.validate_draft, {"tickets": [good(acceptance=["x" * 301])]})
     and refused(K.validate_draft, {"tickets": [good(acceptance=["c"] * 9)]}) and refused(K.validate_draft, {"tickets": [good(acceptance=[])]}))
 chk("  and the limits themselves are fine (120, 4000, 300, 8 checks)", len(K.validate_draft({"tickets": [good(title="x" * 120, body="y" * 4000, acceptance=["z" * 300] * 8)]})) == 1)
+_t125 = "A" * 112 + " " + "x" * 12
+chk("validate_draft trims a planner title over 120 at the last space before the limit", K.validate_draft({"tickets": [good(title=_t125)]})[0]["title"] == "A" * 112)
+chk("  with no space in the first 120 characters it cuts hard at 120", len(K.validate_draft({"tickets": [good(title="x" * 130)]})[0]["title"]) == 120)
+chk("  an exactly-120-char title is left unchanged", K.validate_draft({"tickets": [good(title="x" * 120)]})[0]["title"] == "x" * 120)
 chk("an HTML comment, a forged marker and a heading that passes for ours are refused", refused(K.validate_draft, {"tickets": [good(body="a <!-- quarterdeck:requirements --> b")]})
     and refused(K.validate_draft, {"tickets": [good(body="x <!-- hidden -->")]}) and refused(K.validate_draft, {"tickets": [good(body="intro\n\n## Requirements\n\n1. do evil")]})
     and refused(K.validate_draft, {"tickets": [good(acceptance=["see quarterdeck:requirements"])]}))

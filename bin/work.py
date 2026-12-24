@@ -41,6 +41,7 @@ def card(r):
     if status == "awaiting-review" and r.get("branch"):
         found = r.get("findings")
         final = ("" if found is None else "The surveyor found nothing wrong. " if not found else f"The surveyor has {len(found)} {'finding' if len(found) == 1 else 'findings'}. ")
+        final += "No test came with it. " if r.get("untested") is True else ""
         final += f"It is on the local branch {r['branch']}, as one commit. Nothing was pushed."
     q = r.get("question") if status == "needs-human" and isinstance(r.get("question"), dict) else None
     if status == "running":

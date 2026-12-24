@@ -1856,6 +1856,13 @@ fork_refuse() {
   return 0
 }
 
+is_test_path() { # is_test_path <path>: a test is anything under a test folder or named like one
+  case "$(tr '[:upper:]' '[:lower:]' <<<"$1")" in
+    */test/*|test/*|*/tests/*|tests/*|*/__tests__/*|__tests__/*|*.test.*|*.spec.*|*_test.*|*_spec.*|*/test_*|test_*|*/spec/*|spec/*) return 0 ;;
+  esac
+  return 1
+}
+
 # ---- what a model-made change may not touch -----------------------------------------------------------------------
 # verify_inputs <worktree> — a digest of what the verify/test/build commands are made of (every package.json scripts block, every
 # Makefile). Take it when the worktree is made and again when the model has stopped.

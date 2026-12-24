@@ -42,7 +42,7 @@ chk("open findings are counted; ready, limit, stopped and failed each say so, an
     and c["stopped"]["title"] == "You stopped it" and W.card(rec("failed", final="why it ended. Resume with: qtdeck cycle --resume x"))["body"] == "why it ended." and [k for k, v in c.items() if "continue" in v["actions"]] == ["stopped-ceiling", "stopped-cap", "stopped", "failed"], c)
 chk("  and the line under it adds something: what the limit stopped, what the surveyor found",
     W.card(rec("stopped-ceiling", final="stopped at the cycle ceiling: this cycle has cost $4.50 of its $5. To go on, give"))["body"] == "This cycle has cost $4.50 of its $5."
-    and [W.card(rec("awaiting-review", branch="b", **f))["body"].split("It is on")[0] for f in ({}, {"findings": []}, {"findings": [1, 2]})] == ["", "The surveyor found nothing wrong. ", "The surveyor has 2 findings. "])
+    and [W.card(rec("awaiting-review", branch="b", **f))["body"].split("It is on")[0] for f in ({}, {"findings": [], "untested": False}, {"findings": [1, 2], "untested": True})] == ["", "The surveyor found nothing wrong. ", "The surveyor has 2 findings. No test came with it. "])
 chk("nothing to change is finished, not something that needs you", c["nothing"]["group"] == "done" and all(c[k]["group"] == "needs" for k in c if k != "nothing"))
 # ---- 2
 bad = ESC + "[31mred" + ESC + "]0;title\x07 \x9b2Jx \u202eevil\u200b\x08\ttab\r\nnext"

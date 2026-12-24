@@ -250,12 +250,6 @@ reject() { # reject <reason> — nothing is committed; the attempt still counts
 }
 changed=$(wt_changed "$WT") || reject "the worktree's .git file was changed, so nothing in it was trusted"
 [ -n "$changed" ] || reject "claimed SEALED but changed nothing"
-is_test_path() { # a test is anything under a test folder or named like one
-  case "$(tr '[:upper:]' '[:lower:]' <<<"$1")" in
-    */test/*|test/*|*/tests/*|tests/*|*/__tests__/*|__tests__/*|*.test.*|*.spec.*|*_test.*|*_spec.*|*/test_*|test_*|*/spec/*|spec/*) return 0 ;;
-  esac
-  return 1
-}
 while read -r f; do
   [ -n "$f" ] || continue
   grep -qxF "$f" <<<"$allowed" || reject "it changed $f, which no finding names (the caulker changes only what was found)"

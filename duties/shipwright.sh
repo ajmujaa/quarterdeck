@@ -234,6 +234,10 @@ How to work:
   neighbouring code, or fix unrelated things you notice — say so in your summary
   instead.
 - Do not add a dependency.
+$([ -n "$TF_FOLDERS" ] || echo "- Add or extend one test that fails without your change and passes with it, next to
+  the project's own tests and in their style. Never weaken or delete a test to get
+  there. A change with no behaviour to test (wording, comments) needs none. If you
+  could not run the test, or wrote none, say so in your summary.")
 ${FOCUS:+$FOCUS
 }$([ -n "$CHECK_LIST" ] && echo "- Before you finish, run every one of these and read what they say:
 $CHECK_LIST

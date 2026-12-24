@@ -84,12 +84,6 @@ say "quarterdeck: assayer on $REPO#$ISSUE — $title"
 # The acceptance checks: the purser's block when there is one (its marks are in bin/markers.py), else the whole issue.
 checks=$(python3 "$QUARTERDECK_DIR/bin/markers.py" checks <<<"$body")
 
-is_test_path() {
-  case "$(tr '[:upper:]' '[:lower:]' <<<"$1")" in
-    */test/*|test/*|*/tests/*|tests/*|*/__tests__/*|__tests__/*|*.test.*|*.spec.*|*_test.*|*_spec.*|*/test_*|test_*|*/spec/*|spec/*) return 0 ;;
-  esac
-  return 1
-}
 forbidden_hit() {
   local p="$1" f
   while read -r f; do

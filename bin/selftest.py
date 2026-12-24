@@ -4865,6 +4865,27 @@ check("decisions card: suggest needs confirm, starts a read-only run of qtdeck r
 d.STATE, d.PROJECTS_FILE, d._ready_start, d.running_locks = _dc_sv
 shutil.rmtree(_dcd, ignore_errors=True)
 
+# ---- draft_set_acceptance: edit acceptance checks in a draft (ticket #7) ----
+import tickets as _tix7
+_tix7_dr = _tix7.draft_save("tix7-test", "add a reset button",
+    [{"title": "Add reset button", "body": "A reset button clears the form.", "acceptance": ["Press Reset; the form is empty.", "Press Reset twice; no error."]}])
+_tix7_new = _tix7.draft_set_acceptance("tix7-test", _tix7_dr["id"], 0, ["Press Reset; the form is empty.", "The page title says Reset."])
+check("draft_set_acceptance: returns the validated list and the draft on disk has the new checks",
+      _tix7_new == ["Press Reset; the form is empty.", "The page title says Reset."]
+      and _tix7.draft_get("tix7-test", _tix7_dr["id"])["tickets"][0]["acceptance"] == _tix7_new)
+_tix7_err1 = None
+try:
+    _tix7.draft_set_acceptance("tix7-test", _tix7_dr["id"], 0, [])
+except _tix7.TicketError as _e7:
+    _tix7_err1 = str(_e7)
+check("draft_set_acceptance: empty list raises TicketError naming the one-check requirement", _tix7_err1 and "at least one" in _tix7_err1.lower(), _tix7_err1)
+_tix7_err2 = None
+try:
+    _tix7.draft_set_acceptance("tix7-test", _tix7_dr["id"], 0, ["x" * 301])
+except _tix7.TicketError as _e7:
+    _tix7_err2 = str(_e7)
+check("draft_set_acceptance: a check over 300 chars raises TicketError naming the 300-character limit", _tix7_err2 and "300" in _tix7_err2, _tix7_err2)
+
 print()
 if FAILS:
     print(f"  {len(FAILS)} check(s) failed")

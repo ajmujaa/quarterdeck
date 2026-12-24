@@ -280,6 +280,24 @@ def draft_drop_ticket(project, did, index):
     _modify(project, go)
 
 
+def draft_set_acceptance(project, did, ticket_index, checks):
+    """Replace the acceptance checks of one ticket in a draft (0-based index). Validates; raises TicketError on bad input."""
+    draft_get(project, did)
+    if not checks:
+        raise TicketError("at least one check is required")
+    validated = [clean(c, "an acceptance check", CHECK_MAX) for c in checks]
+    if len(validated) > CHECKS_MAX:
+        raise TicketError(f"acceptance must be a list of 1 to {CHECKS_MAX} checks")
+    def go(d):
+        for dr in d["drafts"]:
+            if dr.get("id") == did:
+                if 0 <= ticket_index < len(dr["tickets"]):
+                    dr["tickets"][ticket_index]["acceptance"] = validated
+                return
+    _modify(project, go)
+    return validated
+
+
 # ---- tickets -----------------------------------------------------------------------------------------------------------------------
 def local_add(project, tickets, source="local", issues=None):
     """Store tickets as LOCAL tickets. `tickets` is a list of {title, body, acceptance}; each is checked. Returns the stored tickets.

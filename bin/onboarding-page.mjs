@@ -58,7 +58,7 @@ try {
 
   if (MODE === "first") {
     // ================= the first-run panel =================
-    ok("a fresh data folder opens Home with the first-run panel and nothing else on the page", await here(".fr-card #fr-title"));
+    ok("a fresh data folder opens with the first-run panel and nothing else on the page", await here(".fr-card #fr-title"));
     await page.waitForFunction(() => document.querySelectorAll(".fr-item").length >= 8, null, {timeout: 60000}).catch(() => null);
     await sleep(500);
     const f = await page.evaluate(() => ({

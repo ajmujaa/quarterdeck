@@ -556,6 +556,7 @@ function routeState(){
   return {group: g ? g.id : "", view, place: atPlace, id: view === "mission" ? missionId : view === "log" ? logRouteId() : EXT.routeId ? EXT.routeId(view) : "",
           project: !atPlace && projects.includes(sel) ? sel : "", addon: !atPlace && view === "inbox" ? scopeAddon : "", brain: view === "brain" && !atPlace ? brainMode : ""};
 }
+const parseRoute = (h, known) => { const r = routeMod.parseHash(h, known); return !r.ok && EXT.rail ? {...r, group: "work", view: "work"} : r; };       // an address that is not ours opens the first page
 const routeHash = () => routeMod ? routeMod.buildHash(routeState()) : "";
 // Make the address say what the page now shows: a new entry, or (replace, or the same address) the current one rewritten.
 function pushRoute(replace = false){
@@ -607,7 +608,7 @@ function applyRoute(r, draw = true){
 function initRoute(){
   if(routeReady || !routeMod) return;
   const h = location.hash;
-  if(h && h !== "#" && !routeMod.isPairHash(h)) applyRoute(routeMod.parseHash(h, routeKnown()), false);
+  if(h && h !== "#" && !routeMod.isPairHash(h)) applyRoute(parseRoute(h, routeKnown()), false);
   else{
     if(!(S.projects || []).some(p => p.name === keptSel)) keptSel = "";
     if(!VIEWS.some(x => x.id === view && (x.place || "") === atPlace)) view = atPlace || "overview";
@@ -622,7 +623,7 @@ function routeNav(){
   if(!routeMod || !routeReady || routeApplying) return;
   const h = location.hash;
   if(routeMod.isPairHash(h) || h === routeApplied) return;     // a pairing link reloads the page (below); an address already shown is left alone
-  const r = routeMod.parseHash(h, routeKnown());
+  const r = parseRoute(h, routeKnown());
   applyRoute(r);
   if(!r.ok || routeHash() !== h) pushRoute(true);              // an address that was not ours is rewritten as the page it opened (Home), never kept
 }
@@ -632,7 +633,7 @@ function routeBack(hash){
   const at = history.state.qd;
   for(let i = at - 1; i >= 0 && i >= at - 8; i--){
     if(routeLog[i] !== hash) continue;
-    applyRoute(routeMod.parseHash(hash, routeKnown()));     // drawn now; the popstate that follows finds the address already shown and does nothing
+    applyRoute(parseRoute(hash, routeKnown()));     // drawn now; the popstate that follows finds the address already shown and does nothing
     history.go(i - at);
     return true;
   }
@@ -667,7 +668,7 @@ const NAV_GROUPS = [
   {id:"library",     label:"Library",     ic:"book",        views:["documents","panels","notes","showcase"]},
   {id:"settings",    label:"Settings",    ic:"gear",        views:["settings"]},
 ];
-NAV_GROUPS.unshift(...(EXT.groups || []));                 // assets/work.js, served when QUARTERDECK_UI=simple
+NAV_GROUPS.unshift(...(EXT.groups || []));                 // assets/work.js, served unless QUARTERDECK_UI=classic
 const groupOf = v => NAV_GROUPS.find(g => g.views.includes(v)) || NAV_GROUPS.find(g => g.id === (v === "mission" ? "projects" : v === "job" ? "work" : ""));
 // The tab last used in a place. The Projects place was called Work: a tab remembered under that name is still honoured.
 const lastTab = g => { try{ for(const k of g.id === "projects" ? ["projects", "work"] : [g.id]){ const t = localStorage.getItem("quarterdeck.tab." + k); if(t && g.views.includes(t)) return t; } }catch(e){} return g.views[0]; };

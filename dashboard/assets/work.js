@@ -1,4 +1,4 @@
-// The Work page: say what you want, answer what is asked, watch what runs. Served only when QUARTERDECK_UI=simple (config/quarterdeck.env).
+// The Work page: say what you want, answer what is asked, watch what runs. Not served when QUARTERDECK_UI=classic (config/quarterdeck.env).
 // It uses the page's own helpers (btn, card, act, post) and reads one address, GET /api/jobs, which gives the same rows as `qtdeck work`.
 // Everything a model wrote goes through esc(): it is shown as text, never as markup. Every write is one click that posts confirm:true.
 "use strict";
@@ -84,6 +84,7 @@ function jobCard(j){
 const section = (title, rows, n = rows.length) => `<section class="wk-sec" aria-label="${title}"><h2>${title}${n ? ` <span class="count">${n}</span>` : ""}</h2>${rows.join("")}</section>`;
 
 function page(){
+  if(S.first_run && !FR.gone){ loadFirstRun(); return firstRunCard(); }
   if(W.demo !== demo()) Object.assign(W, {demo: demo(), data: null, at: 0, asked: "", request: "", draftError: "", project: "", checks: {}, size: {}, answer: {}, limit: {}});      // real jobs never stay on screen in Demo mode
   setTimeout(load, 0);
   if(!W.data) return W.error ? emptyState({title: "The list could not be read", body: W.error, label: "Try again", click: act("wkReload")}) : `<sl-skeleton effect="sheen" style="height:140px"></sl-skeleton>`;

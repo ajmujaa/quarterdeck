@@ -15,6 +15,7 @@
 # QD_KEEP=1 keeps the throwaway folder; QD_KEEP_SHOTS=<folder> copies the pictures the page checks take there.
 source "$(dirname "${BASH_SOURCE[0]}")/selftest-lib.sh"
 st_init
+export QUARTERDECK_UI=classic       # this suite drives the long menu; selftest-workpage.sh drives the short one
 cp -R "$REAL"/bin/. "$T/bin/"; rm -rf "$T/bin/__pycache__" "$T/bin/integrations/__pycache__"
 cp -R "$REAL/dashboard" "$T/dashboard"; cp -R "$REAL/packs" "$T/packs"
 mkdir -p "$T/home" "$T/state/panels" "$T/state/cycles" "$T/state/profiles" && export HOME="$T/home" XDG_CONFIG_HOME="$T/home/.config"

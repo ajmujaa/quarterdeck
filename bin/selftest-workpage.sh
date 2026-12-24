@@ -1,9 +1,9 @@
 #!/bin/bash
-# The Work page of the dashboard (assets/work.js, QUARTERDECK_UI=simple): a request becomes a draft, a draft becomes a job, a question is answered, a limit is raised.
+# The Work page of the dashboard (assets/work.js, the default): a request becomes a draft, a draft becomes a job, a question is answered, a limit is raised.
 # A real dashboard on a free port in a throwaway Quarterdeck, the fake model, a real git repository, no network and no real model.
 #   1  GET /api/jobs and POST /api/ticket/start: the shapes and the refusals; the draft is kept when the job cannot start
 #      GET /api/job and POST /api/job/action (the Decide view): the change, the checks, a pull request pushed at the commit shown, a branch thrown away
-#   2  without the setting nothing of it is served
+#   2  with QUARTERDECK_UI=classic nothing of it is served
 #   3  the page in a headless browser, at 1280 and 390 pixels, by keyboard and in Demo mode (skipped, saying so, when this machine has none)
 # QD_KEEP_SHOTS=<folder> copies the pictures there.
 ST_PROVIDER=fake
@@ -53,13 +53,13 @@ P
 up() { # up <the setting>
   [ -z "$DASH" ] || { kill "$DASH" 2>/dev/null; wait "$DASH" 2>/dev/null; }
   PORT=$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1]); s.close()'); export QD_PORT="$PORT"
-  QUARTERDECK_UI="$1" QUARTERDECK_DASHBOARD_PORT="$PORT" python3 "$T/bin/dashboard.py" > "$T/dash.log" 2>&1 & DASH=$!
+  ${1:+env QUARTERDECK_UI="$1"} env QUARTERDECK_DASHBOARD_PORT="$PORT" python3 "$T/bin/dashboard.py" > "$T/dash.log" 2>&1 & DASH=$!
   st_http_up "http://127.0.0.1:$PORT/api/health" || { echo "  FAIL  the dashboard did not start: $(tail -3 "$T/dash.log" | tr '\n' ' ')"; exit 1; }
 }
-up ""
-ck "without the setting the page does not carry the Work page" '! curl -s "http://127.0.0.1:$PORT/" | grep '"'"'src=./assets/work.js'"'"' >/dev/null'
-up simple
-ck "with it, it does" 'curl -s "http://127.0.0.1:$PORT/" | grep '"'"'src=./assets/work.js'"'"' >/dev/null'
+up classic
+ck "with the classic setting the page does not carry the Work page" '! curl -s "http://127.0.0.1:$PORT/" | grep '"'"'src=./assets/work.js'"'"' >/dev/null'
+unset QUARTERDECK_UI; up
+ck "with no setting, it does" 'curl -s "http://127.0.0.1:$PORT/" | grep '"'"'src=./assets/work.js'"'"' >/dev/null'
 ck "the setting works from your own config file, with quotes and without" 'cd "$T/bin" && for v in "=simple" "=\"simple\"" "=simple   # on"; do mkdir -p "$T/cfg/config"; echo "QUARTERDECK_UI$v" > "$T/cfg/config/quarterdeck.env"; [ "$(env -u QUARTERDECK_UI python3 -c "import projectroots as p, pathlib; print(p.env_flag(\"QUARTERDECK_UI\", \"\", (pathlib.Path(\"$T/cfg\"),)))")" = simple ] || break; v=ok; done; [ "$v" = ok ]'
 ck "an unpaired reader gets nothing from /api/jobs" '[ "$(curl -s -o /dev/null -w "%{http_code}" "http://127.0.0.1:$PORT/api/jobs")" = 401 ]'
 

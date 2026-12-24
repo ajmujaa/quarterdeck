@@ -6477,7 +6477,7 @@ class Handler(BaseHTTPRequestHandler):
                 html = (ROOT / "dashboard" / "index.html").read_text()
             except Exception:
                 return self._send(500, "dashboard/index.html is missing", "text/plain")
-            simple = env_flag("QUARTERDECK_UI") == "simple"                    # the Work page (assets/work.js), off unless asked for
+            simple = env_flag("QUARTERDECK_UI") != "classic"                   # the short menu and its pages (assets/work.js, history.js); "classic" is the dashboard as it was
             html = html.replace("__QUARTERDECK_EXT__", "".join(f'<script src="{u}"></script>\n' for u in (["/assets/work.js", "/assets/history.js"] if simple else []) + EXT["scripts"]))
             nonce = secrets.token_urlsafe(16)                                  # this response's scripts, and no one else's, may run
             return self._send(200, html.replace("__QUARTERDECK_NONCE__", nonce), "text/html; charset=utf-8", nonce=nonce)
@@ -6645,6 +6645,8 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 return self._send(200, json.dumps(jobs_view()))
             except Exception as e:
+                if demo_on():                                   # Demo was switched on while this was read: answer from it
+                    return self.do_GET()
                 return self._send(500, json.dumps({"error": _why(e)}))
         if u.path == "/api/tickets":
             try:

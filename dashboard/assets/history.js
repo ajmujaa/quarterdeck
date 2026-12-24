@@ -1,4 +1,4 @@
-// History (the jobs that are over, GET /api/history) and the short Settings page. Served with work.js, only when QUARTERDECK_UI=simple.
+// History (the jobs that are over, GET /api/history) and the short Settings page. Served with work.js, unless QUARTERDECK_UI=classic.
 "use strict";
 {
 const H = {jobs: null, at: 0, error: ""};

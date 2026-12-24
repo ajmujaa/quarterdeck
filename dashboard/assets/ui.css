@@ -1040,7 +1040,7 @@ body{min-height:100dvh}
 .flow-kid.run b{color:var(--ink)}
 @keyframes flowpulse{0%,100%{box-shadow:0 0 0 0 var(--ok-edge)}50%{box-shadow:0 0 0 6px transparent}}
 
-/* The Work page (assets/work.js, only with QUARTERDECK_UI=simple): one column, the request first, then what needs you */
+/* The Work page (assets/work.js): one column, the request first, then what needs you */
 .wk{display:flex;flex-direction:column;gap:var(--s5);max-width:760px}
 .wk-ask .card-b,.wk-draft .card-b{padding-top:20px}
 .wk-row{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s3);margin:var(--s3) 0}

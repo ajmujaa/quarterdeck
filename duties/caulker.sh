@@ -185,7 +185,7 @@ attempt() { # attempt <outcome> <summary> <notes-json> — one cycle used, writt
         '.cycles += 1 | .history += [{cycle: .cycles, outcome: $o, summary: $s, notes: $n, head: $h, at: $at}]' | cyc_write
 }
 
-prompt="$(preamble "$PROJECT")
+prompt="$(preamble "$PROJECT" build)
 
 Seal exactly what the reviewers found on pull request #$PR, and nothing else. You are in a throwaway worktree at the
 head of its branch; edit files here freely. Do not commit, push or open anything: the harness does that after it has

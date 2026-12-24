@@ -113,7 +113,7 @@ worktree_at "$SOURCE_REPO_DIR" "$WTB" "origin/$BASE" || worktree_at "$SOURCE_REP
 INPUTS_BEFORE="$(verify_inputs "$WTB")"
 wt_mark "$WTB"
 
-prompt="$(preamble "$PROJECT")
+prompt="$(preamble "$PROJECT" build)
 
 You are writing tests for one issue, from its acceptance checks alone. You are in a throwaway worktree of the project's
 BASE branch: the change that is meant to satisfy the issue does not exist here, and you must not go looking for it. You

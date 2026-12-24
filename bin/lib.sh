@@ -1278,8 +1278,12 @@ profile_block() {
   python3 "$QUARTERDECK_DIR/bin/survey.py" block "$1" 2>/dev/null || true
 }
 
-preamble() { # preamble <project>
-  local pb; pb=$(profile_block "$1"); [ -z "$pb" ] || pb="$pb"$'\n\n'
+preamble() { # preamble <project> [build]: build is for the duties that hand out Edit and Write; without it the prompt says the tools only read
+  local pb tools="You have read-only tools. Do not attempt to post, push, comment, merge, or file
+anything yourself — you have no credentials and the attempt will fail."
+  [ "${2:-read}" != build ] || tools="You may edit files in this worktree, and nowhere else. You cannot commit, push or post:
+you have no credentials and the attempt will fail."
+  pb=$(profile_block "$1"); [ -z "$pb" ] || pb="$pb"$'\n\n'
   cat <<EOF
 You are working on the project "$1" ($(project_get "$1" repo)).
 
@@ -1287,8 +1291,7 @@ ${pb}Hard rules for this project:
 $(project_guardrails "$1")
 $(packs=$(project_packs_text "$1"); [ -n "$packs" ] && printf '\nNotes on this project'"'"'s stack (follow them; the hard rules above win if they differ):\n%s\n' "$packs")
 
-You have read-only tools. Do not attempt to post, push, comment, merge, or file
-anything yourself — you have no credentials and the attempt will fail. A harness
+$tools A harness
 reads your final lines and performs the action. Say what should happen; it
 happens. If you are unsure, say so in the contract rather than guessing.
 

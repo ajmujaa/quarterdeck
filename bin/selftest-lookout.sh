@@ -88,11 +88,14 @@ if st_have_browser; then
   PR_TITLE="Needs settings" st_pr 2 feat-envl ok.html '<!doctype html><html><body><p>Welcome</p><form><input id="email"><button>Sign in</button></form></body></html>' \
     err.html '<!doctype html><html><body><h1>Configuration Error</h1><p>Missing Supabase environment variables</p></body></html>' \
     blank.html '<!doctype html><html><body></body></html>' index.html 'placeholder' .env 'FROM_DOTENV=1'
-  ENVSTART="case \"\$APPMODE\" in ok) cp ok.html index.html;; blank) cp blank.html index.html;; *) cp err.html index.html;; esac; env > \"$T/seen-env.txt\"; exec python3 -m http.server \"\$PORT\" --bind 127.0.0.1 # $MARK"
+  ENVSTART="case \"\$APPMODE\" in ok) cp ok.html index.html;; blank) cp blank.html index.html;; *) cp err.html index.html;; esac; env | sed 's/^/SEEN /'; exec python3 -m http.server \"\$PORT\" --bind 127.0.0.1 # $MARK"
   reg() { st_registry '["lookout"]' "$(jq -nc --arg s "$ENVSTART" --argjson e "$1" --argjson r "${2:-[\"/\"]}" '{qa:{start:$s, env:$e}, lookout:{routes:$r}}')"; }
-  reset() { st_noreplies; st_reply default "$CLEAN"; : > "$T/claude-calls"; rm -rf "$T/state/findings" "$T"/workspace/*lookout*.md "$T/gh-calls" "$T/state/lookout"; }
+  # the app prints its environment, and its output is in the duty's log: on Linux the sandbox has no other way out of the worktree
+  seen() { sed -n 's/^SEEN //p' "$T"/logs/*lookout*.log > "$T/seen-env.txt"; }
+  reset() { rm -f "$T"/logs/*lookout*.log; st_noreplies; st_reply default "$CLEAN"; : > "$T/claude-calls"; rm -rf "$T/state/findings" "$T"/workspace/*lookout*.md "$T/gh-calls" "$T/state/lookout"; }
   reg '{}'; reset
   OWNER_SENTINEL=owner-secret-do-not-pass st_duty lookout --pr 2 --apply
+  seen
   ck "an app that shows only a configuration error is BLOCKED with what it says, never CLEAN" '[ "$(last_verdict)" = BLOCKED ] && grep -q "Missing Supabase environment variables" <<<"$(last_detail)" && [ "$(last_verdict)" != CLEAN ]'
   pic=$(sed -n 's/.*(picture: \([^)]*\)).*/\1/p' <<<"$(last_detail)" | head -1)
   ck "  with the harness's own picture of that screen, no model asked, and nothing written or posted" '[ -s "$pic" ] && [[ "$pic" == "$T/state/lookout/"* ]] && [ ! -s "$T/claude-calls" ] && no_gh_writes && [ -z "$(ls "$T"/state/findings 2>/dev/null)" ] && [ -z "$(ls "$T"/workspace/*lookout*.md 2>/dev/null)" ]'
@@ -103,6 +106,7 @@ if st_have_browser; then
   ck "a blank page in every picture is BLOCKED too, never CLEAN" '[ "$(last_verdict)" = BLOCKED ] && grep -q "blank page" <<<"$(last_detail)" && [ ! -s "$T/claude-calls" ]'
   reg '{"APPMODE":"ok","SUPABASE_URL":"http://127.0.0.1:54321","LEVEL":3}'; reset
   OWNER_SENTINEL=owner-secret-do-not-pass st_duty lookout --pr 2
+  seen
   ck "the same app with qa.env set renders its form and is judged normally: the model is asked, and CLEAN is possible" 'grep -q "CLEAN" <<<"$OUT" && [ "$(last_verdict)" = DRY-RUN ] && [ "$(wc -l < "$T/claude-calls" | tr -d " ")" = 1 ]'
   ck "  the qa.env values (strings and numbers) reached the app and nothing else of the owner's did" 'grep -q "^APPMODE=ok$" "$T/seen-env.txt" && grep -q "^SUPABASE_URL=http://127.0.0.1:54321$" "$T/seen-env.txt" && grep -q "^LEVEL=3$" "$T/seen-env.txt" && ! grep -q "owner-secret-do-not-pass" "$T/seen-env.txt"'
   reg '{"APPMODE":"ok"}' '["/","/err.html"]'; reset

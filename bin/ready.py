@@ -324,15 +324,19 @@ def _agents_item(name, entry, record):
 
 def _cycle_item(name, entry):
     duties = entry.get("duties", [])
-    ok = entry.get("cycle") is True and "purser" in duties and "panel" in duties
+    ok = entry.get("cycle") is True and "shipwright" in duties
     if ok:
-        return {"key": "cycle", "label": "Cycles", "state": "done", "detail": "Allowed: a ticket can go through the purser, the dev panel and the shipwright in one go. A cycle spends model money.", "action": ""}
-    missing = [d for d in ("purser", "panel") if d not in duties]
+        full = "purser" in duties and "panel" in duties
+        if full:
+            detail = "Allowed: a ticket goes through the purser, the dev panel and the shipwright in one go (standard cycle). A cycle spends model money."
+        else:
+            detail = "Allowed: a ticket goes through the shipwright alone (quick cycle). Add the purser and panel to enable a standard cycle. A cycle spends model money."
+        return {"key": "cycle", "label": "Cycles", "state": "done", "detail": detail, "action": ""}
     why = []
     if entry.get("cycle") is not True:
         why.append("it is not switched on")
-    if missing:
-        why.append("the " + " and ".join(missing) + " " + ("is" if len(missing) == 1 else "are") + " off")
+    if "shipwright" not in duties:
+        why.append("the shipwright is off")
     return {"key": "cycle", "label": "Cycles", "state": "todo", "detail": "Optional: a whole ticket in one go needs cycles (" + " and ".join(why) + "). A cycle spends model money, so it is on only when you say so.",
             "action": f"qtdeck enable {name} cycle"}
 

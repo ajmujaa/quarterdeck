@@ -4786,6 +4786,21 @@ check("decisions: the survey counts only NNNN-slug.md files under docs/decisions
       and _rd9._decisions_item("p", _none9)["state"] == "todo" and _rd9._decisions_item("p", _none9)["action"] == "qtdeck run p logkeeper --suggest"
       and _rd9._decisions_item("p", {"docs": {"present": {"readme": []}, "missing": {}}})["state"] == "unknown" and _rd9._decisions_item("p", None)["state"] == "unknown")
 
+# cycle item: done condition requires only cycle on + shipwright, not purser/panel
+check("cycle item: cycle on and shipwright in duties → done (quick cycle)",
+      _rd9._cycle_item("p", {"cycle": True, "duties": ["shipwright"]})["state"] == "done")
+check("cycle item: cycle on with shipwright and purser and panel → done (standard cycle)",
+      _rd9._cycle_item("p", {"cycle": True, "duties": ["shipwright", "purser", "panel"]})["state"] == "done")
+check("cycle item: cycle off → todo regardless of duties",
+      _rd9._cycle_item("p", {"duties": ["shipwright", "purser", "panel"]})["state"] == "todo")
+check("cycle item: cycle on but no shipwright → todo, reason names only shipwright",
+      _rd9._cycle_item("p", {"cycle": True, "duties": []})["state"] == "todo"
+      and "shipwright" in _rd9._cycle_item("p", {"cycle": True, "duties": []})["detail"]
+      and "purser" not in _rd9._cycle_item("p", {"cycle": True, "duties": []})["detail"])
+check("cycle item: done detail for quick cycle does not name purser or panel as required",
+      "purser" not in _rd9._cycle_item("p", {"cycle": True, "duties": ["shipwright"]})["detail"].split("Add")[0]
+      and "panel" not in _rd9._cycle_item("p", {"cycle": True, "duties": ["shipwright"]})["detail"].split("Add")[0])
+
 # the decisions card: what the page is shown, and what the two buttons refuse
 _dcd = Path(tempfile.mkdtemp(prefix="qd-dc-"))
 _dc_sv = (d.STATE, d.PROJECTS_FILE, d._ready_start, d.running_locks)

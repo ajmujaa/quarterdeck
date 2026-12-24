@@ -417,7 +417,7 @@ def review_command(project, branch, kind="diff"):
         ent = {}
     path = os.path.expanduser(str(ent.get("path") or "<project folder>"))
     base = str(ent.get("default_branch") or "main")
-    return f"git -C {path} diff {base}...{branch}" if kind == "diff" else f"git -C {path} merge {branch}"
+    return f'git -C "{path}" diff {base}...{branch}' if kind == "diff" else f'git -C "{path}" merge {branch}'
 
 
 def line(t):

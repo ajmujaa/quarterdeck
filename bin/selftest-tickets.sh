@@ -512,7 +512,8 @@ RESULT: STANCES 1'
   st_reply 'FINDINGS_JSON' "${REVIEW:-FINDINGS_JSON: []
 ADR: searched none
 VERDICT: CLEAN}"
-  st_reply 'TEST_JSON' 'TEST_JSON: {"exists":true,"name":"n","given":"g","when":"w","then":"t","where":"x"}
+  st_reply 'TEST_JSON' 'ATTEMPTS_JSON: [{"try":"a","happens":"b","where":"x:1","holds":true},{"try":"c","happens":"d","where":"x:2","holds":true},{"try":"e","happens":"f","where":"x:3","holds":true}]
+TEST_JSON: {"exists":true,"name":"n","given":"g","when":"w","then":"t","where":"x"}
 ADR: searched none
 RESULT: PROVEN a test in the diff fails without the change'
   st_reply default 'ITEMS_JSON: [{"area":"app","severity":"major","title":"Make counter_reset return zero","claim":"it returns its argument","where":"app.py","why":"the ticket asks for zero","action":"return 0"}]

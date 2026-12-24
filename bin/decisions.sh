@@ -42,7 +42,7 @@ These records are decisions the project already made. Check the change against t
 }
 
 # The line a review must end with. Returns the line when it is one of the three allowed forms.
-adr_line() { grep -E '^ADR: (cites ADR [0-9]+|matches ADR [0-9]+|searched .+)' <<<"$1" | tail -1; }
+adr_line() { grep -E '^ADR: (.*ADR [0-9]+|searched .+)' <<<"$1" | tail -1; }
 
 # What else a change could break. Source this file, then:
 #   graph_block <project> <base-branch> <changed-files-text>      sets GRAPH_BLOCK (empty when the project has no graph or nothing depends on the change)

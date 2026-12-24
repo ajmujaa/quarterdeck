@@ -187,7 +187,9 @@ $(printf '%s\n' "$gh_titles" | untrusted "open issue titles")
 
 Turn the request into ONE to FIVE tickets. Read the project first (you may read, search and list files here) so each ticket names things that
 exist. A ticket is one change that someone could build on one branch and a person could review: smaller is better, and a request that is one
-change is one ticket. For each ticket write:
+change is one ticket. The builder gets one sitting of about 20 minutes per ticket, tests included. Split a request that changes more than one
+program, or that adds a way of working to one program and then uses it from another: one ticket for each, in the order they must be built, each
+useful and testable when it is merged by itself. In a later ticket, say which earlier one it needs. For each ticket write:
 - title: one line, at most 120 characters, saying what will be true when it is done;
 - body: what to build and why, in plain sentences, at most 4000 characters;
 - acceptance: one to eight checks, each an observable behaviour a person could try (press, type, open, run) and the result they must see.

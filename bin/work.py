@@ -34,6 +34,15 @@ STEP = {"purser": "Planning", "panel": "Planning", "shipwright": "Building"}
 ESCAPES = re.compile(r"(?:\x1b\[|\x9b)[0-?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)?|\x1b.?")
 
 
+def doubt(r):
+    """What the inspector is not convinced of, as one sentence, or nothing."""
+    x = next((x for x in reversed(r.get("stages") or []) if isinstance(x, dict) and x.get("duty") == "inspector" and re.match("UNPROVEN|BROKEN", str(x.get("verdict") or ""))), None)
+    if not x:
+        return ""
+    why = re.sub(r"^@\w+\s*[—-]+\s*", "", str(x.get("detail") or "")).strip(" —.")
+    return ("The inspector says it is broken" if x["verdict"].startswith("BROKEN") else "The inspector is not convinced") + (f": {why}. " if why else ". ")
+
+
 def card(r):
     """What one cycle record is called and what can be done with it: {group: needs | progress | done, title, body, actions}. Pure."""
     status, cost = r.get("status"), float(r.get("cost") or 0)
@@ -42,6 +51,7 @@ def card(r):
     if status == "awaiting-review" and r.get("branch"):
         found = r.get("findings")
         final = ("" if found is None else "The surveyor found nothing wrong. " if not found else f"The surveyor has {len(found)} {'finding' if len(found) == 1 else 'findings'}. ")
+        final += doubt(r)
         final += "No test came with it. " if r.get("untested") is True else ""
         final += f"It is on the local branch {r['branch']}, as one commit. Nothing was pushed."
     q = r.get("question") if status == "needs-human" and isinstance(r.get("question"), dict) else None

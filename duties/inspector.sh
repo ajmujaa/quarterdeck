@@ -212,9 +212,24 @@ fixed? Read the code as it now stands and trace the failing path the issue
 describes. A description of a fix is not a fix, and a passing type-check is not
 evidence that a behaviour changed.
 
+Then break it. That the new tests pass, and would fail without the change, says
+only that the author's own case works. Your work is the cases the author did not
+think of. Find three, the likeliest to go wrong, and trace each through the code
+to what really happens, line by line:
+- the exact situation the claim describes, if the code handles a narrower one;
+- a value from outside of the wrong type, missing or empty, where the code calls
+  a method on it or indexes it before checking it;
+- a command, file or call that fails: does the code go on as if it had worked?
+- for anything deleted or overwritten: whose work could still be in it, and what
+  exactly does the guard compare? A guard that matches words in a message, a name
+  or a prefix does not know who made something;
+- another caller of what was changed, and any existing test that the diff removes
+  or loosens: which behaviour is no longer protected?
+An attempt \"holds\" only if you can name the line that stops it.
+
 Decide between:
-- PROVEN   — you traced the path and the defect cannot occur any more, or a test
-             in this diff would fail without the change. Say which.
+- PROVEN   — you traced the path, the defect cannot occur any more, and all
+             three attempts hold.
 - UNPROVEN — it plausibly works but nothing here demonstrates it. This is the
              common and correct answer for a change with no test. Say exactly
              what would settle it.
@@ -228,6 +243,7 @@ and explain in \"then\".
 
 ${ADR_BLOCK:-}${GRAPH_BLOCK:-}
 End your reply with exactly these lines and nothing after them:
+ATTEMPTS_JSON: <one-line JSON array of exactly three {\"try\":\"the case\",\"happens\":\"what the code does\",\"where\":\"file:line\",\"holds\":true|false}>
 TEST_JSON: <one-line JSON object {\"exists\":true|false,\"name\":\"what the test is called\",\"given\":\"the starting state\",\"when\":\"the action\",\"then\":\"the assertion\",\"where\":\"the file it belongs in\"}>
 ${ADR_SPEC}RESULT: PROVEN <one line> | UNPROVEN <one line> | BROKEN <one line>"
 
@@ -255,6 +271,16 @@ detail=${verdict#* }
 if [ "$state" = PROVEN ] && [ -n "$CI_FAILING" ]; then
   state=UNPROVEN
   detail="$detail — but its own checks fail: $(tr '\n' ';' <<<"$CI_FAILING" | sed 's/;$//; s/;/; /g')"
+fi
+
+# Nor without three attempts to break it that all hold (record 0012): asked in words alone, the inspector called every build proven.
+attempts=$(grep -o 'ATTEMPTS_JSON: .*' <<<"$result" | tail -1 | sed 's/^ATTEMPTS_JSON: //')
+jq -e 'type == "array" and length >= 3 and all(.[]; (.try | type) == "string" and (.holds | type) == "boolean")' <<<"$attempts" >/dev/null 2>&1 || attempts=""
+broke=$(jq -r '[.[] | select(.holds == false) | "\(.try): \(.happens // "?") (\(.where // "?"))"] | join("; ")' <<<"${attempts:-[]}")
+if [ "$state" = PROVEN ] && [ -z "$attempts" ]; then
+  state=UNPROVEN; detail="$detail — but it did not say how it tried to break it"
+elif [ "$state" = PROVEN ] && [ -n "$broke" ]; then
+  state=UNPROVEN; detail="this does not hold: $broke"
 fi
 
 body_out="**Inspection — $what**

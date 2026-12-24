@@ -241,10 +241,16 @@ or not this PR contains it. Use the repo's existing test style and name a real
 path. If the change genuinely does not warrant a test, say so with exists=true
 and explain in \"then\".
 
+A test proves nothing until it has run. Look for what ran the test of this change:
+start from the verify command above, open what it calls, and see whether it gets to
+the test's own file (or whether a passing check on GitHub does). \"ran\" is \"yes\" only
+when you followed it there, \"no\" when it does not get there, and \"none\" when the
+change needs no test. \"ran_by\" is that path, or the command that would run the test.
+
 ${ADR_BLOCK:-}${GRAPH_BLOCK:-}
 End your reply with exactly these lines and nothing after them:
 ATTEMPTS_JSON: <one-line JSON array of exactly three {\"try\":\"the case\",\"happens\":\"what the code does\",\"where\":\"file:line\",\"holds\":true|false}>
-TEST_JSON: <one-line JSON object {\"exists\":true|false,\"name\":\"what the test is called\",\"given\":\"the starting state\",\"when\":\"the action\",\"then\":\"the assertion\",\"where\":\"the file it belongs in\"}>
+TEST_JSON: <one-line JSON object {\"exists\":true|false,\"name\":\"what the test is called\",\"given\":\"the starting state\",\"when\":\"the action\",\"then\":\"the assertion\",\"where\":\"the file it belongs in\",\"ran\":\"yes|no|none\",\"ran_by\":\"what ran it, or the command that would\"}>
 ${ADR_SPEC}RESULT: PROVEN <one line> | UNPROVEN <one line> | BROKEN <one line>"
 
 result=$(claude_run "$WT" "$prompt"); rc=$?
@@ -281,6 +287,14 @@ if [ "$state" = PROVEN ] && [ -z "$attempts" ]; then
   state=UNPROVEN; detail="$detail — but it did not say how it tried to break it"
 elif [ "$state" = PROVEN ] && [ -n "$broke" ]; then
   state=UNPROVEN; detail="this does not hold: $broke"
+fi
+# Nor on a test nobody ran: the crew's own check may not reach the file the test is in.
+if [ "$state" = PROVEN ]; then
+  case "$(jq -r '.ran // ""' <<<"${testjson:-null}" 2>/dev/null)" in
+    yes|none) ;;
+    no) state=UNPROVEN; detail="its test was not run ($(jq -r '.where // "?"' <<<"$testjson")). To run it: $(jq -r '.ran_by // "?"' <<<"$testjson")" ;;
+    *)  state=UNPROVEN; detail="$detail — but it did not say whether its test was run" ;;
+  esac
 fi
 
 body_out="**Inspection — $what**

@@ -149,14 +149,14 @@ VERDICT: CLEAN'; rm -f "$T/gh-calls" "$T"/body-*; echo '{}' > "$T/state/reviewed
 st_duty surveyor --pr 6 --apply
 ck "surveyor: a clean review that states what it searched is posted" '[ "$(last_verdict)" = CLEAN ] && cat "$T"/body-* | grep -q "searched 0001, 0002, 0003"'
 INS='ATTEMPTS_JSON: [{"try":"a","happens":"b","where":"x:1","holds":true},{"try":"c","happens":"d","where":"x:2","holds":true},{"try":"e","happens":"f","where":"x:3","holds":true}]
-TEST_JSON: {"exists":true,"name":"n","given":"g","when":"w","then":"t","where":"w"}
+TEST_JSON: {"exists":true,"name":"n","given":"g","when":"w","then":"t","where":"w","ran":"yes"}
 ADR: matches ADR 0001
 RESULT: PROVEN the key stays local'
 st_noreplies; st_reply default "$INS"; rm -f "$T/gh-calls" "$T"/body-*
 st_duty inspector --pr 5 --apply
 ck "inspector: the matched record is in its prompt and the verdict posts with the ADR line" 'grep -q "Key material never leaves the device" "$T/claude-calls" && [ "$(last_verdict)" = PROVEN ] && cat "$T"/body-* | grep -q "matches ADR 0001"'
 st_noreplies; st_reply default 'ATTEMPTS_JSON: [{"try":"a","happens":"b","where":"x:1","holds":true},{"try":"c","happens":"d","where":"x:2","holds":true},{"try":"e","happens":"f","where":"x:3","holds":true}]
-TEST_JSON: {"exists":true,"name":"n","given":"g","when":"w","then":"t","where":"w"}
+TEST_JSON: {"exists":true,"name":"n","given":"g","when":"w","then":"t","where":"w","ran":"yes"}
 RESULT: PROVEN fine'; rm -f "$T/gh-calls" "$T"/body-*
 st_duty inspector --pr 5 --apply
 ck "inspector: a reply with no ADR line is an ERROR run and posts nothing" '[ "$(last_verdict)" = ERROR ] && ! grep -q "^gh pr comment" "$T/gh-calls"'
@@ -164,7 +164,7 @@ st_noreplies; st_reply default "${INS/matches ADR 0001/honours ADR 0001}"; rm -f
 st_duty inspector --pr 5 --apply
 ck "inspector: an ADR line that names a record counts, whatever verb it uses" '[ "$(last_verdict)" = PROVEN ]'
 # Record 0012: PROVEN needs three attempts to break it, and every one must hold.
-for c in "without its attempts|ATTEMPTS_JSON: |NOT_ATTEMPTS: |did not say how it tried" "with one attempt that does not hold|\"holds\":true}]|\"holds\":false}]|this does not hold: e: f (x:3)"; do
+for c in "without its attempts|ATTEMPTS_JSON: |NOT_ATTEMPTS: |did not say how it tried" "with one attempt that does not hold|\"holds\":true}]|\"holds\":false}]|this does not hold: e: f (x:3)" "on a test nobody ran|\"ran\":\"yes\"|\"ran\":\"no\",\"ran_by\":\"make slow\"|its test was not run (w). To run it: make slow" "without saying whether its test ran|,\"ran\":\"yes\"||did not say whether its test was run"; do
   IFS='|' read -r what from to why <<<"$c"
   st_noreplies; st_reply default "${INS/"$from"/$to}"; rm -f "$T/gh-calls" "$T"/body-*
   st_duty inspector --pr 5 --apply

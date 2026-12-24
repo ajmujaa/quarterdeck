@@ -379,7 +379,7 @@ nodes = {n["id"]: n for n in m["pipeline"]}
 chk("/api/mission renders it: a title with ticket #n, the pipeline with the pull-request groups skipped (never blocked), human awaiting", st == 200 and "ticket #%d" % tid in m["title"] and m["state"] == "awaiting"
     and nodes["brief"]["state"] == "done" and nodes["build"]["state"] == "done" and nodes["review"]["state"] == "skipped" and nodes["seal"]["state"] == "skipped" and nodes["human"]["state"] == "awaiting"
     and not any(n["state"] in ("blocked", "failed") for n in m["pipeline"]))
-chk("  the skipped stages carry their reason in the history, as skipped", [h for h in m["history"] if h["verdict"] == "SKIPPED"] and all("pull request" in h["detail"] or "not enabled" in h["detail"] for h in m["history"] if h["verdict"] == "SKIPPED"))
+chk("  the skipped stages carry their reason in the history, as skipped", [h for h in m["history"] if h["verdict"] == "SKIPPED"] and all("pull request" in h["detail"] or "not enabled" in h["detail"] or "nothing to fix" in h["detail"] for h in m["history"] if h["verdict"] == "SKIPPED"))
 chk("  the ticket block: number, branch, the review command and one line of what is next", m["ticket"]["n"] == tid and m["ticket"]["branch"] == rec["branch"] and "diff" in m["ticket"]["review"] and "merge it yourself" in m["ticket"]["next"])
 r = tickets("norepo")
 t = [x for x in r["tickets"] if x["id"] == tid][0]

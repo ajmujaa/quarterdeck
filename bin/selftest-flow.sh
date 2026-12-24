@@ -85,7 +85,7 @@ RESULT: STANCES 1'
 ADR: searched none
 VERDICT: CLEAN}"
   st_reply 'TEST_JSON' 'ATTEMPTS_JSON: [{"try":"a","happens":"b","where":"x:1","holds":true},{"try":"c","happens":"d","where":"x:2","holds":true},{"try":"e","happens":"f","where":"x:3","holds":true}]
-TEST_JSON: {"exists":true,"name":"n","given":"g","when":"w","then":"t","where":"x"}
+TEST_JSON: {"exists":true,"name":"n","given":"g","when":"w","then":"t","where":"x","ran":"yes"}
 ADR: searched none
 RESULT: PROVEN a test in the diff fails without the change'
   st_reply default 'ITEMS_JSON: [{"area":"logic","severity":"major","title":"Add the function the ticket asks for","claim":"it is missing","where":"src/todos.js","why":"the ticket asks for it","action":"add it"}]
@@ -369,7 +369,7 @@ chk("/api/mission shows ticket #2, the crew's steps (brief, build, review) done,
     and not any(n["state"] in ("blocked", "failed") for n in m["pipeline"]), m.get("pipeline"))
 skipped = [h for h in m["history"] if h["verdict"] == "SKIPPED"]
 chk("  the history has the purser, the dev panel and the shipwright, the verify result, and the pull-request stages as SKIPPED with the reason", len(skipped) >= 4
-    and all("needs a GitHub pull request" in h["detail"] for h in skipped) and any("verify exit 0" in h["detail"] for h in m["history"])
+    and all(("nothing to fix" if h["duty"].lower().startswith("caulker") else "needs a GitHub pull request") in h["detail"] for h in skipped) and any("verify exit 0" in h["detail"] for h in m["history"])
     and {"purser", "panel", "shipwright"} <= {h["duty"].lower() for h in m["history"]} | {w for h in m["history"] for w in h["duty"].lower().split()}, m["history"])
 chk("  the ticket block has the branch and the review command as plain text, and one line of what is next", m["ticket"]["n"] == 2 and m["ticket"]["branch"] == mine["branch"] and "diff" in m["ticket"]["review"] and "merge it yourself" in m["ticket"]["next"], m.get("ticket"))
 r = tickets("sample-web")

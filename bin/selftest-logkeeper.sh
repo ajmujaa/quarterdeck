@@ -148,16 +148,28 @@ ADR: searched 0001, 0002, 0003; none contradicted
 VERDICT: CLEAN'; rm -f "$T/gh-calls" "$T"/body-*; echo '{}' > "$T/state/reviewed.json"
 st_duty surveyor --pr 6 --apply
 ck "surveyor: a clean review that states what it searched is posted" '[ "$(last_verdict)" = CLEAN ] && cat "$T"/body-* | grep -q "searched 0001, 0002, 0003"'
-INS='TEST_JSON: {"exists":true,"name":"n","given":"g","when":"w","then":"t","where":"w"}
+INS='ATTEMPTS_JSON: [{"try":"a","happens":"b","where":"x:1","holds":true},{"try":"c","happens":"d","where":"x:2","holds":true},{"try":"e","happens":"f","where":"x:3","holds":true}]
+TEST_JSON: {"exists":true,"name":"n","given":"g","when":"w","then":"t","where":"w"}
 ADR: matches ADR 0001
 RESULT: PROVEN the key stays local'
 st_noreplies; st_reply default "$INS"; rm -f "$T/gh-calls" "$T"/body-*
 st_duty inspector --pr 5 --apply
 ck "inspector: the matched record is in its prompt and the verdict posts with the ADR line" 'grep -q "Key material never leaves the device" "$T/claude-calls" && [ "$(last_verdict)" = PROVEN ] && cat "$T"/body-* | grep -q "matches ADR 0001"'
-st_noreplies; st_reply default 'TEST_JSON: {"exists":true,"name":"n","given":"g","when":"w","then":"t","where":"w"}
+st_noreplies; st_reply default 'ATTEMPTS_JSON: [{"try":"a","happens":"b","where":"x:1","holds":true},{"try":"c","happens":"d","where":"x:2","holds":true},{"try":"e","happens":"f","where":"x:3","holds":true}]
+TEST_JSON: {"exists":true,"name":"n","given":"g","when":"w","then":"t","where":"w"}
 RESULT: PROVEN fine'; rm -f "$T/gh-calls" "$T"/body-*
 st_duty inspector --pr 5 --apply
 ck "inspector: a reply with no ADR line is an ERROR run and posts nothing" '[ "$(last_verdict)" = ERROR ] && ! grep -q "^gh pr comment" "$T/gh-calls"'
+st_noreplies; st_reply default "${INS/matches ADR 0001/honours ADR 0001}"; rm -f "$T/gh-calls" "$T"/body-*
+st_duty inspector --pr 5 --apply
+ck "inspector: an ADR line that names a record counts, whatever verb it uses" '[ "$(last_verdict)" = PROVEN ]'
+# Record 0012: PROVEN needs three attempts to break it, and every one must hold.
+for c in "without its attempts|ATTEMPTS_JSON: |NOT_ATTEMPTS: |did not say how it tried" "with one attempt that does not hold|\"holds\":true}]|\"holds\":false}]|this does not hold: e: f (x:3)"; do
+  IFS='|' read -r what from to why <<<"$c"
+  st_noreplies; st_reply default "${INS/"$from"/$to}"; rm -f "$T/gh-calls" "$T"/body-*
+  st_duty inspector --pr 5 --apply
+  ck "inspector: PROVEN $what is UNPROVEN, and the reason is posted" '[ "$(last_verdict)" = UNPROVEN ] && cat "$T"/body-* | grep -qF "$why"'
+done
 mv "$T/bin/decisions.sh" "$T/bin/decisions.off"; st_noreplies; st_reply default 'FINDINGS_JSON: []
 VERDICT: CLEAN'; rm -f "$T/gh-calls" "$T"/body-*; echo '{}' > "$T/state/reviewed.json"
 st_duty surveyor --pr 5 --apply

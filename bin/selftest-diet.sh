@@ -22,7 +22,8 @@ PR_BODY="Fixes #7" st_pr 2 fix-qty src/cart.js $'function total(c) { return c.le
 st_registry '["shipwright","inspector","panel"]'
 calls() { [ -f "$T/claude-calls" ] && grep -c . "$T/claude-calls" || echo 0; }
 argv_has() { jq -e --arg a "$1" 'select(.argv | index([$a]))' "$T/claude-calls" >/dev/null 2>&1; }
-INSPECT_OK='TEST_JSON: {"exists":true,"name":"n","given":"g","when":"w","then":"t","where":"test/x.js"}
+INSPECT_OK='ATTEMPTS_JSON: [{"try":"a","happens":"b","where":"x:1","holds":true},{"try":"c","happens":"d","where":"x:2","holds":true},{"try":"e","happens":"f","where":"x:3","holds":true}]
+TEST_JSON: {"exists":true,"name":"n","given":"g","when":"w","then":"t","where":"test/x.js"}
 ADR: searched none
 RESULT: UNPROVEN no test'
 

@@ -499,7 +499,7 @@ PLAN_ARGS=(); [ "$LST" = skipped ] || PLAN_ARGS=(--plan "$CYCLES/$ID.plan.md")
 PR_NEEDED="needs a GitHub pull request: connect a repo with qtdeck repo $PROJECT and run them there"
 PR_HOW="connect a repo (qtdeck repo $PROJECT)"
 if [ -n "$(project_get "$PROJECT" repo)" ] && ! safe_git -C "$WORKDIR" remote get-url origin >/dev/null 2>&1; then      # a repo is registered: say what is actually missing
-  ADD_ORIGIN=$(printf 'git -C "%s" remote add origin <url>' "$WORKDIR")
+  ADD_ORIGIN=$(printf 'git -C %q remote add origin <url>' "$WORKDIR")
   PR_HOW="add an 'origin' remote that points at $(project_get "$PROJECT" repo) ($ADD_ORIGIN)"
   PR_NEEDED="needs a GitHub pull request: this checkout has no 'origin' remote. Add one that points at $(project_get "$PROJECT" repo) with $ADD_ORIGIN, then run them there"
 fi
@@ -567,7 +567,7 @@ if [ -n "$TICKET" ]; then
   [ -n "$TBRANCH" ] || finish failed "the shipwright reported a branch but the ticket does not name one. Look in $WORKDIR for a branch that starts with ticket/$TICKET-" 1
   TBASE=$(project_get "$PROJECT" default_branch main)
   safe_git -C "$WORKDIR" rev-parse --verify -q "refs/remotes/origin/$TBASE" >/dev/null 2>&1 && TBASE="origin/$TBASE"
-  REVIEW_CMD=$(printf 'git -C "%s" diff %s...%s' "$WORKDIR" "$TBASE" "$TBRANCH")
+  REVIEW_CMD=$(printf 'git -C %q diff %s...%s' "$WORKDIR" "$TBASE" "$TBRANCH")
   rec_set --arg b "$TBRANCH" --arg r "$REVIEW_CMD" '.branch = $b | .review = $r'
   THEAD=$(safe_git -C "$WORKDIR" rev-parse --verify -q "refs/heads/$TBRANCH^{commit}") || finish failed "there is no branch $TBRANCH in $WORKDIR any more" 1
   LOCAL_DIFF=(--diff "$TBASE" --head "$THEAD")
@@ -579,7 +579,7 @@ if [ -n "$TICKET" ]; then
   case "$(stage_state r1:surveyor):$FN" in done:0) RSAY="The surveyor found nothing wrong in it." ;; done:*) RSAY="The surveyor has $FN finding(s), listed below." ;; *) RSAY="The surveyor did not read it (it is off for this project)." ;; esac
   case "$IV" in UNPROVEN*|BROKEN*) RSAY="$RSAY The inspector says $IV: $(stage_get r1:inspector .detail)" ;; esac
   stage_patch human "$(jq -nc '{title:"Human review", duty:"human", state:"waiting", verdict:"WAITING", detail:"a person reads the local branch and decides", url:"", cost:0, runs:[]}')"
-  DISCARD_CMD=$(printf 'git -C "%s" branch -D %s' "$WORKDIR" "$TBRANCH")
+  DISCARD_CMD=$(printf 'git -C %q branch -D %s' "$WORKDIR" "$TBRANCH")
   finish awaiting-review "The build is on the local branch $TBRANCH in $WORKDIR, as one commit. Nothing was pushed and no pull request exists. $RSAY Review it: $REVIEW_CMD   Throw it away: $DISCARD_CMD   For the other reviewers and a pull request, $PR_HOW and cycle an issue." 0
 fi
 

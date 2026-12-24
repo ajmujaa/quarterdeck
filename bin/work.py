@@ -85,7 +85,9 @@ def dash():
 
 
 def settled(r):
-    """A local branch that was merged or deleted is decided: there is nothing left to do for it."""
+    """A pull request or a local branch that was merged or closed is decided: there is nothing left to do for it. The scheduled pass asks GitHub."""
+    if r.get("status") != "running" and r.get("pr_state") in ("merged", "closed"):
+        return True
     if r.get("status") != "awaiting-review" or not r.get("branch"):
         return False
     import safegit

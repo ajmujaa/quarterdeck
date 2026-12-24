@@ -36,6 +36,7 @@ ck "  no worktree is left" 'no_worktree'
 ck "  the owner's branch, commit and uncommitted files are unchanged" '[ "$(owner)" = "$before" ]'
 ck "  its refs too, and FETCH_HEAD, which every other reviewer of a cycle fetches into at the same moment" '[ "$(refs)" = "$refs_before" ]'
 named=$(head -1 "$T/seen")
+ck "no duty reads a pull request's head through FETCH_HEAD, and each drops the ref of its own it used" '! grep -n "\(worktree_at\|rev-parse\).*FETCH_HEAD" "$REAL"/duties/*.sh && for f in $(grep -l "pull/\$[A-Za-z]*/head" "$REAL"/duties/*.sh); do grep -q "update-ref -d" "$f" || { echo "$f"; exit 1; }; done'
 
 # ---- a sweep: one pull request that cannot be fetched does not stop the others ----------------------------------------------
 echo '[{"number":3,"author":{"login":"a"},"authorAssociation":"OWNER","updatedAt":"3"},{"number":2,"author":{"login":"a"},"authorAssociation":"OWNER","updatedAt":"2"},{"number":1,"author":{"login":"a"},"authorAssociation":"OWNER","updatedAt":"1"}]' > "$T/ghdata/pr-list.json"

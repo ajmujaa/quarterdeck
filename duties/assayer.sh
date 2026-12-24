@@ -62,11 +62,13 @@ acquire_lock "assayer-$PROJECT-$ISSUE"
 export QUARTERDECK_RUN_ID="$(tr '/' '_' <<<"$REPO")-assay-$ISSUE"
 WTB="$QUARTERDECK_HOME/workspace/wt-assay-base-${PROJECT}-${ISSUE}"
 WTH="$QUARTERDECK_HOME/workspace/wt-assay-head-${PROJECT}-${ISSUE}"
+REF="refs/quarterdeck/${WTH##*/}"
 TMP="$(mktemp -d)"
 cleanup() {
   [ "${BASH_SUBSHELL:-0}" = 0 ] || return 0
   safe_git -C "$SOURCE_REPO_DIR" worktree remove --force "$WTB" >/dev/null 2>&1 || true
   safe_git -C "$SOURCE_REPO_DIR" worktree remove --force "$WTH" >/dev/null 2>&1 || true
+  safe_git -C "$SOURCE_REPO_DIR" update-ref -d "$REF" >/dev/null 2>&1 || true
   rm -rf "$TMP"
 }
 trap 'cleanup; release_lock' EXIT
@@ -213,8 +215,8 @@ fi
 # ---- 3. and pass on the pull request's head -------------------------------------------------------------------------------------------
 pmeta=$(guard 60 "$GH" pr view "$PR" -R "$REPO" --json number,title,state,headRefOid,headRefName,isCrossRepository 2>>"$LOG_FILE") || die "cannot read $REPO#$PR"
 sha=$(jq -r '.headRefOid // ""' <<<"$pmeta"); HEADBR=$(jq -r '.headRefName // ""' <<<"$pmeta")
-guard 180 "${SAFE_GIT[@]}" -C "$SOURCE_REPO_DIR" fetch -q origin "pull/$PR/head" 2>>"$LOG_FILE" || die "could not fetch pull/$PR/head"
-worktree_at "$SOURCE_REPO_DIR" "$WTH" FETCH_HEAD || die "could not create a worktree at $WTH"
+guard 180 "${SAFE_GIT[@]}" -C "$SOURCE_REPO_DIR" fetch -q --no-tags --no-write-fetch-head origin "+pull/$PR/head:$REF" 2>>"$LOG_FILE" || die "could not fetch pull/$PR/head"
+worktree_at "$SOURCE_REPO_DIR" "$WTH" "$REF" || die "could not create a worktree at $WTH"
 verified=""; failed_on_head=""
 while read -r f; do
   [ -n "$f" ] || continue

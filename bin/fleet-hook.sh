@@ -67,12 +67,13 @@ case "${1:-}" in
     umask 077
     in="$(cat 2>/dev/null)" || exit 0
     kind=""
-    IFS=$'\x1f' read -r name sess cwd agent < <(printf '%s' "$in" | jq -r '[(.hook_event_name // ""), (.session_id // ""), (.cwd // ""), (.agent_type // "")] | map(tostring | gsub("\n"; " ") | gsub("\r"; " ") | gsub("\u001f"; " ")) | join("\u001f")' 2>/dev/null) || exit 0
+    IFS=$'\x1f' read -r name sess cwd agent aid < <(printf '%s' "$in" | jq -r '[(.hook_event_name // ""), (.session_id // ""), (.cwd // ""), (.agent_type // ""), (.agent_id // "")] | map(tostring | gsub("\n"; " ") | gsub("\r"; " ") | gsub("\u001f"; " ")) | join("\u001f")' 2>/dev/null) || exit 0
     case "$name" in
       SessionStart) kind=session_start ;; SessionEnd) kind=session_end ;; UserPromptSubmit) kind=prompt ;; Stop) kind=stop ;;
       SubagentStart) kind=agent_start ;; SubagentStop) kind=agent_stop ;; *) exit 0 ;;
     esac
     case "$sess" in ""|*[!A-Za-z0-9_-]*) exit 0 ;; esac
+    case "$aid" in *[!A-Za-z0-9_-]*) aid="" ;; esac; aid="${aid:0:40}"     # the agent's own id, so a stop can be paired with its start
     [ -n "$cwd" ] && [ -d "$cwd" ] && { [ -r "$CONFIG" ] || [ -r "$REGISTRY" ]; } || exit 0
     common="$("${GITSAFE[@]}" -C "$cwd" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)" || exit 0
     common="$(cd "$common" 2>/dev/null && pwd -P)" || exit 0
@@ -90,8 +91,8 @@ case "${1:-}" in
     branch="$("${GITSAFE[@]}" -C "$cwd" rev-parse --abbrev-ref HEAD 2>/dev/null)"
     mkdir -p "$EVENTS" && chmod 700 "$EVENTS" 2>/dev/null
     f="$EVENTS/$src.jsonl"
-    jq -nc --arg e "$kind" --arg s "$sess" --arg w "$(basename "${top:-$cwd}")" --arg b "$branch" --arg a "$agent" \
-      '{t: now, event: $e, session: $s, worktree: $w, branch: $b, agent: (if ($e | startswith("agent_")) then $a else "" end)}' >> "$f" 2>/dev/null
+    jq -nc --arg e "$kind" --arg s "$sess" --arg w "$(basename "${top:-$cwd}")" --arg b "$branch" --arg a "$agent" --arg i "$aid" \
+      '{t: now, event: $e, session: $s, worktree: $w, branch: $b, agent: (if ($e | startswith("agent_")) then $a else "" end)} + (if ($e | startswith("agent_")) and $i != "" then {aid: $i} else {} end)' >> "$f" 2>/dev/null
     chmod 600 "$f" 2>/dev/null
     # keep the file small: past two megabytes keep the newest three thousand events
     sz="$(stat -f%z "$f" 2>/dev/null || stat -c%s "$f" 2>/dev/null || echo 0)"

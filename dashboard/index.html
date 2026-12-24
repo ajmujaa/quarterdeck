@@ -2909,10 +2909,10 @@ function fleetJob(sid, j){
   const jobBtn = a => { const armed = fleetArmed === k + ":" + a;
     return btn(armed ? "Confirm " + lbl[a].toLowerCase() : lbl[a], {size: "small", variant: armed ? "primary" : "", click: act("fleetAct", sid, j.id, a)}); };
   return card(j.name, `<p class="sub">${esc(j.what)}</p>
-      <p class="mono sub">${j.next ? "next " + esc(j.next) + " · " : ""}last activity ${esc(agoS(j.last_activity_ago))}</p>
+      <p class="mono sub">${j.schedule ? esc(j.schedule) + " · " : ""}${j.next ? "next " + esc(j.next) + " · " : ""}last activity ${esc(agoS(j.last_activity_ago))}</p>
       <div class="btns" style="margin-top:var(--s3)">${(j.actions || []).map(jobBtn).join("")}</div>
       <sl-details summary="Log" data-fk="${esc(k)}" ${fleetOpen.has(k) ? "open" : ""} style="margin-top:var(--s3)"><pre class="fleet-log">${esc((j.log || []).join("\n") || "No log lines yet.")}</pre></sl-details>`,
-    {kicker: "Job", actions: pill(j.state === "on" ? "running" : "", j.state === "on" ? "running" : j.state === "paused" ? "paused" : "unknown"), tone: j.state === "on" ? "running" : ""});
+    {kicker: "Job", actions: pill(j.state === "on" ? "running" : "", j.pill || (j.state === "on" ? "running" : j.state === "paused" ? "paused" : "unknown")), tone: j.state === "on" ? "running" : ""});
 }
 function fleetTree(w, sessions){
   const live = (sessions || []).find(x => x.worktree === w.name && ["working", "idle"].includes(x.state));
@@ -2939,7 +2939,7 @@ function fleetRepo(s){
   const flowOne = x => { const kids = (x.runs || []).filter(r => r.running || r.ended_ago != null).slice(0, 8), on = x.state === "working";
     const nm = (x.home || x.worktree || "a session");
     return `<div class="flow-s ${on ? "on" : ""}"><div class="flow-root ${on ? "run" : ""}"><span class="flow-dot"></span><b>${esc(nm)}</b><span class="sub">${on ? "working" : x.state === "idle" ? "waiting for you" : esc(x.state)} · last activity ${esc(agoS(x.last_ago))}</span></div>
-      <ul class="flow-kids">${kids.map(r => `<li class="flow-kid ${r.running ? "run" : ""}"><span class="flow-dot"></span><b>${esc(r.agent)}</b><span class="sub">${r.running ? "running " + esc(agoS(r.started_ago)) : "done " + esc(agoS(r.ended_ago)) + " ago"}</span></li>`).join("") || `<li class="flow-kid"><span class="sub">No sub-agent has run in this session today.</span></li>`}</ul>
+      <ul class="flow-kids">${kids.map(r => `<li class="flow-kid ${r.running ? "run" : ""}"><span class="flow-dot"></span><b>${esc(r.agent)}</b><span class="sub">${r.running ? "running " + esc(agoS(r.started_ago)) : "done " + esc(agoS(r.ended_ago)) + (r.took != null ? " · took " + (r.took < 60 ? r.took + "s" : r.took < 3600 ? Math.floor(r.took / 60) + "m" : Math.floor(r.took / 3600) + "h") : "")}</span></li>`).join("") || `<li class="flow-kid"><span class="sub">No sub-agent has run in this session today.</span></li>`}</ul>
       ${x.unnamed_stops ? `<p class="hint">Plus ${x.unnamed_stops} stops from sub-agents that report no name. They are counted, never shown as running.</p>` : ""}</div>`; };
   const liveFlow = (S_ || []).filter(x => ["working", "idle"].includes(x.state));
   const flowCard = S_ && liveFlow.length ? card(null, liveFlow.slice(0, 4).map(flowOne).join("") + (liveFlow.length > 4 ? `<p class="hint">${liveFlow.length - 4} more open ${plural(liveFlow.length - 4, "session")} are under Sessions now.</p>` : ""), {kicker: "Live flow", count: `${liveFlow.length} open ${plural(liveFlow.length, "session")}`, label: "Live flow"}) : "";

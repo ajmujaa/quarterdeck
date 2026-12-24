@@ -171,6 +171,16 @@ check("a running panel is never superseded", m["live"] is None)
 # ---- one duty, several live locks -----------------------------------------------
 # Several duties now lock per target (an issue, a PR), not per project, so the
 # dashboard's agents list can no longer assume at most one running instance.
+import tempfile as _rl_tf, shutil as _rl_sh
+_rl_state, _rl_alive = d.STATE, d.pid_alive
+d.STATE = Path(_rl_tf.mkdtemp()); (d.STATE / "ends-now.lock").mkdir(); (d.STATE / "ends-now.lock" / "pid").write_text("1")
+d.pid_alive = lambda pid: not _rl_sh.rmtree(d.STATE / "ends-now.lock")          # the run ends while its lock is being read
+try:
+    _rl = d.running_locks()
+except OSError as e:
+    _rl = e
+check("a run that ends while its lock is read does not break the page", isinstance(_rl, dict))
+d.STATE.rmdir(); d.STATE, d.pid_alive = _rl_state, _rl_alive
 _dl_locks = {"shipwright-my-web-app-247": {"pid": 1}, "shipwright-my-web-app-300": {"pid": 2},
              "panel-my-web-app-9": {"pid": 3}, "surveyor-my-web-app-sweep": {"pid": 4}}
 check("both live instances of the same duty are found",

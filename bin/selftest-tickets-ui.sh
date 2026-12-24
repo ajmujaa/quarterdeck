@@ -148,7 +148,8 @@ chk("an unregistered project is a 400, and so is a missing or odd name", get("/a
 chk("unpaired, the read is 401", req("GET", "/api/tickets?project=tp")[0] == 401)
 WRITES = [("/api/ticket/draft", {"project": "tp", "request": "x", "confirm": True}), ("/api/ticket/file", {"project": "tp", "draft": "d1", "confirm": True}),
           ("/api/ticket/discard", {"project": "tp", "draft": "d1", "confirm": True}), ("/api/repo", {"project": "norepo", "action": "set", "repo": "a/b", "confirm": True}),
-          ("/api/cycle/start", {"project": "tp", "issue": 5, "confirm": True}), ("/api/cycle/answer", {"id": "cyc-x", "answer": "x", "confirm": True})]
+          ("/api/cycle/start", {"project": "tp", "issue": 5, "confirm": True}), ("/api/cycle/answer", {"id": "cyc-x", "answer": "x", "confirm": True}),
+          ("/api/cycle/stop", {"id": "cyc-x", "confirm": True}), ("/api/cycle/continue", {"id": "cyc-x", "confirm": True})]
 chk("unpaired, every write is 401", all(req("POST", p, b)[0] == 401 for p, b in WRITES))
 chk("a cookie without this tab's token is 403", all(post(p, b, **{"X-Quarterdeck-Token": None})[0] == 403 for p, b in WRITES))
 chk("a wrong token is 403", all(post(p, b, **{"X-Quarterdeck-Token": "nope"})[0] == 403 for p, b in WRITES))
@@ -158,7 +159,7 @@ bad = []
 for p, b in WRITES:
     body = dict(b); body.pop("confirm")
     st, j = post(p, body)
-    if p == "/api/cycle/answer": continue          # it needs a cycle that asks: checked in part 6
+    if p in ("/api/cycle/answer", "/api/cycle/stop", "/api/cycle/continue"): continue          # each needs a cycle in the right state: checked in part 6
     if st != 400 or "confirm" not in json.dumps(j): bad.append((p, st, j))
 chk("without confirm: true, draft, file, discard, repo set and cycle start are each a 400 that says confirm", not bad)
 st, j = post("/api/repo", {"project": "norepo", "action": "create"})
@@ -345,6 +346,7 @@ REPLIES = ({"match": "REQUIREMENTS_JSON", "text": 'REQUIREMENTS_JSON: {"summary"
        {"match": "Build this one ticket", "text": "RESULT: FIXED the counter resets to zero", "cost_usd": 0.05},
        {"text": 'ITEMS_JSON: [{"area":"app","severity":"major","title":"Make counter_reset return zero","claim":"it returns its argument","where":"app.py","why":"the ticket asks for zero","action":"return 0"}]\nRESULT: ITEMS 1', "cost_usd": 0.05})
 script(*REPLIES)
+json.dump(REPLIES, open(T + "/cycle-replies.json", "w"))          # the browser part uses them too
 K.local_add("nocycle", [{"title": "Cycle me where I may not", "body": "b", "acceptance": ["c"]}])
 st, j = post("/api/cycle/start", {"project": "nocycle", "ticket": 1, "confirm": True})
 chk("a ticket cycle on a project without cycle: true is refused with the registry hint, and starts nothing", st == 400 and "qtdeck enable nocycle cycle" in j["error"] and not os.path.exists(T + "/state/cycles"))
@@ -408,6 +410,21 @@ script(*REPLIES)
 st, j = post("/api/cycle/answer", good); rec = until(qid)
 chk("  answered: the same cycle goes on to a branch for review, with the question and the answer kept", st == 200 and j["answered"] is True and rec["status"] == "awaiting-review" and rec["answers"][0]["answer"] == "No, reset at once" and "question" not in rec)
 chk("  the log says it was answered, never what", "answered from the dashboard" in open(T + "/logs/cycle-norepo.log").read() and "reset at once" not in open(T + "/logs/cycle-norepo.log").read())
+# stop and continue
+script({"match": "REQUIREMENTS_JSON", "text": "late", "sleep": 90}, *REPLIES)
+n = K.local_add("norepo", [{"title": "Stop me", "body": "b", "acceptance": ["c"]}])[0]["id"]
+sid = post("/api/cycle/start", {"project": "norepo", "ticket": n, "confirm": True})[1]["id"]
+end = time.time() + 30
+while time.time() < end and get("/api/mission?id=cycle:" + sid)[1]["cycle_can"] != "stop": time.sleep(0.3)
+time.sleep(1.5)
+chk("a running cycle can be stopped, only with confirm, and not continued", post("/api/cycle/stop", {"id": sid})[0] == 400 and post("/api/cycle/continue", {"id": sid, "confirm": True})[0] == 409 and until(cid)["status"] == "awaiting-review"
+    and post("/api/cycle/stop", {"id": cid, "confirm": True})[0] == 409)
+t0 = time.time(); st, j = post("/api/cycle/stop", {"id": sid, "confirm": True}); m = get("/api/mission?id=cycle:" + sid)[1]
+chk("  stopped: the answer comes after the work has ended, the page says you stopped it and offers to continue", st == 200 and time.time() - t0 < 30 and m["detail"]["title"] == "You stopped it" and m["cycle_can"] == "continue"
+    and not [p for p in os.listdir(T + "/state") if p.startswith("cycle-norepo")])
+script(*REPLIES)
+st, j = post("/api/cycle/continue", {"id": sid, "confirm": True}); rec = until(sid)
+chk("  continued: the same cycle goes on to the end, with one confirm and only then", post("/api/cycle/continue", {"id": sid})[0] in (400, 409) and st == 200 and rec["status"] == "awaiting-review" and rec["resumed"] == 1)
 asks("Ask me in the browser")          # left waiting: the browser part answers it
 script(*REPLIES)
 # an issue cycle is as it was
@@ -439,6 +456,7 @@ acts = [("/api/ticket/draft", {"project": "saltpan-blog", "request": "x", "confi
         ("/api/ticket/discard", {"project": "saltpan-blog", "draft": "d1", "confirm": True}), ("/api/repo", {"project": "saltpan-blog", "action": "set", "repo": "a/b", "confirm": True}),
         ("/api/repo", {"project": "saltpan-blog", "action": "create", "confirm": True})]
 got = [post(p, b) for p, b in acts]
+chk("  and the same for answering, stopping and continuing a cycle", all(post("/api/cycle/" + x, {"id": "cyc-x", "answer": "x", "confirm": True}) == (400, {"error": "Demo mode: nothing is changed."}) for x in ("answer", "stop", "continue")))
 chk("Demo mode answers each new action with the plain message, a 400", all(st == 400 and j["error"] == MSG for st, j in got))
 st, j = get("/api/tickets?project=saltpan-blog")
 chk("the made-up GET has the real shape: no repo, the sentence, four options, local tickets (one in review with a branch), a draft", st == 200 and j["has_repo"] is False and j["sentence"].startswith("saltpan-blog has no GitHub repo")

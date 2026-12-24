@@ -673,7 +673,7 @@ def running_locks():
             continue
         pidfile = lock / "pid"
         try:
-            pid = pidfile.read_text().strip()
+            pid, since = pidfile.read_text().strip(), pidfile.stat().st_mtime      # both now: the run may end any moment and take its lock along
         except Exception:
             continue
         if pid and pid_alive(pid):
@@ -692,7 +692,7 @@ def running_locks():
                 pass
             out[lock.stem] = {
                 "pid": int(pid),
-                "since": iso(datetime.fromtimestamp(pidfile.stat().st_mtime, timezone.utc)),
+                "since": iso(datetime.fromtimestamp(since, timezone.utc)),
                 "what": what,
                 "fixrun": fixrun or None,
             }
@@ -882,7 +882,8 @@ def fix_index(locks):
 # ---- cycles: the run records `qtdeck cycle` keeps in state/cycles/<id>.json ------------
 # The records are read only. The one thing the dashboard can do is start a cycle, and only through POST /api/cycle/start
 # (start_cycle below), on a project that opted in with "cycle": true. It can also pass on the owner's answer to
-# a cycle that asked something (POST /api/cycle/answer), and that cycle then goes on. It cannot stop one. A record that still says
+# a cycle that asked something (POST /api/cycle/answer), and that cycle then goes on; and
+# stop and continue one (POST /api/cycle/stop, /api/cycle/continue), through `qtdeck cycle --stop` and `--resume`. A record that still says
 # "running" with no live lock behind it was killed, and is shown as failed, like a fix record in the same position.
 def cycle_lock_name(r):
     """The lock `qtdeck cycle` holds while a cycle runs: cycle-<project>-<issue>, or cycle-<project>-t<ticket> for a local ticket (record field "ticket")."""
@@ -1012,6 +1013,51 @@ def start_cycle(project, issue, confirm, ticket=None):
         if cid:
             break
     return {"started": f"cycle {project} " + (f"--ticket {ticket}" if ticket is not None else f"--issue {issue}"), "id": cid}
+
+
+CYCLE_CAN_GO_ON = ("failed", "stopped", "stopped-cap", "stopped-ceiling")
+
+
+def stop_cycle(cid, confirm):
+    """`qtdeck cycle --stop`: ends the cycle and everything it started, books the cost, leaves a record that can go on."""
+    no_demo("stop a cycle")
+    r = cycle_record(cid, running_locks()) if isinstance(cid, str) else None
+    if not r:
+        raise ValueError("no such cycle")
+    if confirm is not True:
+        raise ValueError("stopping ends the work in progress: confirm it")
+    if r.get("status") != "running":
+        raise ValueError("this cycle is not running")
+    p = subprocess.run([str(ROOT / "bin" / "qtdeck"), "cycle", "--stop", cid], capture_output=True, text=True, stdin=subprocess.DEVNULL, cwd=str(ROOT), timeout=60)
+    if p.returncode:
+        raise RuntimeError((p.stderr.strip().splitlines() or ["it did not stop"])[-1][:300])
+    return {"id": cid, "stopped": True}
+
+
+def continue_cycle(cid, confirm):
+    """`qtdeck cycle --resume`, detached: the same cycle goes on from the stage that did not finish."""
+    no_demo("continue a cycle")
+    r = cycle_record(cid, running_locks()) if isinstance(cid, str) else None
+    if not r:
+        raise ValueError("no such cycle")
+    if r.get("status") not in CYCLE_CAN_GO_ON or r.get("apply") is not True:
+        raise ValueError("this cycle has nothing to continue")
+    if confirm is not True:
+        raise ValueError("the cycle goes on and spends money: confirm it")
+    if over_budget():
+        raise ValueError("today's budget is spent: the cycle would stop at once")
+    LOGS.mkdir(exist_ok=True)
+    before = r.get("resumed") or 0
+    with open(LOGS / f"cycle-{r['project']}.log", "a") as out:
+        out.write(f"\n[{iso(now_utc())}] continued from the dashboard: cycle {cid}\n")
+        out.flush()
+        subprocess.Popen([str(ROOT / "bin" / "qtdeck"), "cycle", "--resume", cid], stdout=out, stderr=subprocess.STDOUT,
+                         stdin=subprocess.DEVNULL, cwd=str(ROOT), start_new_session=True)
+    for _ in range(40):                       # up to 4 s, so the page does not show it as stopped again
+        time.sleep(0.1)
+        if ((read_json(CYCLES / f"{cid}.json", {}) or {}).get("resumed") or 0) > before:
+            return {"id": cid, "continued": True}
+    raise RuntimeError(f"the cycle did not go on; see logs/cycle-{r['project']}.log")
 
 
 def answer_cycle(cid, answer, confirm):
@@ -1536,7 +1582,7 @@ def _mission_state(kind, r):
         return "running" if st == "running" else "done" if st == "done" else "blocked"
     if kind == "cycle":
         return ("running" if st == "running" else "awaiting" if st == "awaiting-review" or (st == "needs-human" and r.get("question")) else "nothing" if st == "nothing"
-                else "blocked" if st in ("needs-human", "failed", "stopped-cap", "stopped-ceiling") else "done")
+                else "blocked" if st in CYCLE_BAD else "done")
     if kind == "brief":
         mk = r.get("mockups")
         return ("running" if st == "drafting" or mk == "working" else "blocked" if st == "failed" or mk == "failed"
@@ -1983,7 +2029,7 @@ def _open_decision(items):
 
 
 CYCLE_GROUPS = (("brief", "Brief"), ("build", "Build"), ("review", "Review"), ("seal", "Seal"), ("human", "Human review"))
-CYCLE_BAD = ("needs-human", "failed", "stopped-cap", "stopped-ceiling")
+CYCLE_BAD = ("needs-human", "failed", "stopped", "stopped-cap", "stopped-ceiling")
 
 
 def _cycle_group(sid):
@@ -2039,7 +2085,7 @@ def cycle_nodes(r):
         n = next((n for n in reversed(out) if n["state"] == "done"), None)
         if n:
             n["state"], n["note"] = "awaiting", "Has a question"
-    elif status in ("needs-human", "failed"):
+    elif status in ("needs-human", "failed", "stopped"):
         started = [n for n in out if n["state"] in ("done", "blocked", "active") and n["id"] != "human"]
         if started and not any(n["state"] == "blocked" for n in out):
             started[-1]["state"] = "blocked"
@@ -2061,7 +2107,7 @@ def cycle_mission(r, out):
             "awaiting-review": (f"The crew built it on the local branch {r['branch']}, as one commit. Nothing was pushed and no pull request exists." if local_done else (r.get("final") or "")) + f" It cost {_money(cost)} in all.",
             "nothing": r.get("final") or "There was nothing to build.",
             "report-only": r.get("final") or "A report-only cycle: nothing was written."}.get(status, r.get("final") or "No reason was recorded.")
-    title = {"running": "Working", "awaiting-review": "Waiting for you", "needs-human": "Needs a person", "failed": "Failed",
+    title = {"running": "Working", "awaiting-review": "Waiting for you", "needs-human": "Needs a person", "failed": "Failed", "stopped": "You stopped it",
              "stopped-cap": "Stopped at the cap", "stopped-ceiling": "Stopped at the cycle ceiling", "nothing": "Nothing to build",
              "report-only": "Report only"}.get(status, status)
     q = r.get("question") if status == "needs-human" and isinstance(r.get("question"), dict) else None
@@ -2070,8 +2116,10 @@ def cycle_mission(r, out):
         out["state"] = "awaiting"
         title, body = f"The {out['question']['stage']} asks you", out["question"]["text"]
     elif status in CYCLE_BAD:
-        out["blocker"] = {"cause": body, "cls": None, "rerun": False}
-        body = "The cycle stopped here. The stages that finished are on the record and are not repeated when it resumes."
+        if status != "stopped":             # the owner knows why
+            out["blocker"] = {"cause": body, "cls": None, "rerun": False}
+        body = "The stages that finished are on the record and are not repeated when it goes on."
+    out["cycle_can"] = "stop" if status == "running" else "continue" if status in CYCLE_CAN_GO_ON and r.get("apply") is True else ""
     out["detail"] = {"title": title, "body": body}
     if isinstance(r.get("ticket"), int) and not isinstance(r.get("ticket"), bool):
         # a ticket cycle ends at a local branch: what the owner needs to review it, and one line of what is next (plain text; the page selects, never links, the command)
@@ -2080,7 +2128,7 @@ def cycle_mission(r, out):
         nxt = {"running": "The crew is working. Nothing is pushed and no pull request is made for a local ticket.",
                "awaiting-review": f"Review the branch {branch or ''}, merge it yourself if you agree, or connect a GitHub repo to run the reviewers on a pull request.".replace("  ", " "),
                "needs-human": "Answer the question and the same work goes on." if q else "A person has to look at this. The reason is above; the ticket stays on the list.",
-               "failed": "The cycle stopped. The ticket stays on the list; resume the cycle from a terminal."}.get(status, "")
+               "failed": "Continue the cycle; what is finished is not repeated."}.get(status, "")
         out["ticket"] = {"n": r["ticket"], "branch": branch, "review": review, "next": nxt}
     # the history lens is the stage table: one row per stage, its cost in the detail
     out["history"] = [{"at": x.get("finished") or x.get("started"), "duty": x.get("title") or x.get("id"), "verdict": x.get("verdict") or x.get("state"),
@@ -6824,11 +6872,12 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(500, json.dumps({"error": _why(e)}))
             return self._send(200, json.dumps(got))
 
-        if u.path == "/api/cycle/answer":
+        if u.path in ("/api/cycle/answer", "/api/cycle/stop", "/api/cycle/continue"):
             try:
-                got = answer_cycle(b.get("id"), b.get("answer"), b.get("confirm"))
+                got = (answer_cycle(b.get("id"), b.get("answer"), b.get("confirm")) if u.path.endswith("answer")
+                       else (stop_cycle if u.path.endswith("stop") else continue_cycle)(b.get("id"), b.get("confirm")))
             except ValueError as e:
-                return self._send(409 if "budget" in str(e) or "not waiting" in str(e) else 400, json.dumps({"error": str(e)}))
+                return self._send(409 if re.search("budget|not waiting|not running|nothing to continue", str(e)) else 400, json.dumps({"error": str(e)}))
             except Exception as e:
                 return self._send(500, json.dumps({"error": _why(e)}))
             return self._send(200, json.dumps(got))

@@ -391,6 +391,7 @@ st_registry '["planner","purser","panel","shipwright"]' '{"cycle":true,"repo":""
 printf '%s' "$DEC" > "$T/decoy"
 cat > "$T/claude-hook" <<HOOK
 #!/bin/bash
+[ ! -f "$T/stall" ] || case "\$1" in *"\$(cat "$T/stall")"*) case "\$1" in *TEST_JSON*) trap '' TERM ;; esac; echo here > "$T/stalled"; sleep 97531; sleep 97531 ;; esac
 case "\$1" in
   *"Build this one ticket"*)
     case "\$1" in
@@ -585,6 +586,27 @@ cyc tp --ticket "$TQ" --apply; QID=$ID
 mv "$T/purser-ok" "$T/replies/000.reply"; : > "$T/claude-calls"
 cyc --answer "$QID" 'No, reset at once. $(touch '"$T"'/pwned) "quotes" too'
 ck "an answer reaches the purser and the shipwright word for word, marked as the owner's, next to the question as data" '[ "$RC" = 0 ] && [ "$ID" = "$QID" ] && [ "$(jq -r .status "$REC")" = awaiting-review ] && [ ! -e "$T/pwned" ] && for w in REQUIREMENTS_JSON "Build this one ticket"; do p=$(jq -r --arg w "$w" "select(.prompt | contains(\$w)) | .prompt" "$T/claude-calls"); grep -q "^BEGIN OWNER ANSWER" <<<"$p" && grep -qF "No, reset at once. \$(touch $T/pwned) \"quotes\" too" <<<"$p" && grep -A1 "BEGIN UNTRUSTED question" <<<"$p" | grep -q "should Reset ask first" || { false; break; }; done'
+# stop and continue: whatever stage is running, everything it started ends, and the same cycle goes on from there
+cp "$REAL"/duties/{surveyor,inspector}.sh "$T/duties/"; cp "$REAL/bin/stoptree.py" "$T/bin/" 2>/dev/null
+st_registry '["planner","purser","panel","shipwright","surveyor","inspector"]' '{"cycle":true,"repo":"","verify":"PYTHONPATH=. python3 -c \"import app\"","forbidden_paths":["secrets/"]}'
+crew_replies; TS=$(addt "Stop me anywhere"); SID=""
+left() { ps -A -o command= | grep -E "sleep 97531|$T/(duties|bin/cycle|providers)" | grep -v grep; ls -d "$T"/state/*.lock "$T"/workspace/wt-*/ 2>/dev/null; git -C "$T/work" worktree list | tail -n +2; }
+was=$(left)      # worktrees an earlier part of this suite kept on purpose
+bad=""; n=0
+for w in "purser|REQUIREMENTS_JSON" "panel|ITEMS_JSON" "shipwright|Build this one ticket" "r1:surveyor|FINDINGS_JSON" "r1:inspector|TEST_JSON"; do
+  rm -f "$T/stalled"; printf '%s' "${w#*|}" > "$T/stall"; n=$((n + 1))
+  if [ -z "$SID" ]; then $QD cycle tp --ticket "$TS" --apply > "$T/stop.out" 2>&1 & else $QD cycle --resume "$SID" > "$T/stop.out" 2>&1 & fi
+  for i in $(seq 200); do [ -f "$T/stalled" ] && break; sleep 0.1; done
+  rm -f "$T/stall"; SID=$(ls -t "$T/state/cycles"/cyc-*.json | head -1 | xargs basename | sed 's/\.json$//'); R="$T/state/cycles/$SID.json"
+  STOUT=$($QD cycle --stop "$SID" 2>&1); rc=$?; wait
+  REC=$R; [ "$rc" = 0 ] && [ "$(jq -r .status "$R")" = stopped ] && [ "$(stg "${w%%|*}" .state)" = failed ] && [ "$(stg "${w%%|*}" .verdict)" = STOPPED ] && [ "$(left)" = "$was" ] \
+    && jq -e --arg s "${w%%|*}" '.stages[] | select(.id == $s) | .cost > 0' "$R" >/dev/null || bad="$bad [${w%%|*}: $rc $(jq -r .status "$R") $(stg "${w%%|*}" ".state, .verdict, .cost" | tr '\n' ' ')$(left | head -3)]"
+done
+ck "stopped during the purser, the panel, the build, the surveyor and the inspector: no process, lock or worktree is left, the record says stopped and what the cut-off call may have cost$bad" '[ "$n" = 5 ] && [ -z "$bad" ]'
+ck "  the message says what was stopped and how to go on" 'grep -q "You stopped it" <<<"$STOUT" && grep -q "qtdeck cycle --resume $SID" <<<"$STOUT"'
+: > "$T/claude-calls"; cyc --resume "$SID"
+ck "  continued: only the stopped stage runs again, and it ends at the branch for review" '[ "$RC" = 0 ] && [ "$ID" = "$SID" ] && [ "$(jq -r .status "$REC")" = awaiting-review ] && ! grep -qE "REQUIREMENTS_JSON|Build this one ticket" "$T/claude-calls"'
+cyc --stop "$SID"; ck "  a cycle that is not running cannot be stopped" '[ "$RC" != 0 ] && grep -q "not running" <<<"$OUT" && [ "$(jq -r .status "$REC")" = awaiting-review ]'
 T10=$(addt "Nothing to change HOOK-NOTHING")
 cyc tp --ticket "$T10" --apply
 ck "a build that changes nothing ends the cycle with an error and puts the ticket back to open" '[ "$RC" != 0 ] && [ "$(store ".tickets | map(select(.id == $T10)) | .[0].status")" != review ]'

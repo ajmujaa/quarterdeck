@@ -163,41 +163,23 @@ rc, out, err = qd("do", "it", cwd=T + "/other/sub"); chk("the project is the one
 rc, out, err = qd("do", "it", cwd=T); chk("  outside every project it asks which", rc == 2 and "--project" in err, err)
 chk("  neither asked a model", len(open(T + "/claude-calls").read().splitlines()) == n)
 rc, out, err = qd("another", "one", "--project", "tp", cwd=T); chk("with nobody to say yes, the draft is kept and nothing starts", rc == 0 and "draft" in out and "ticket file tp d" in out and len(recs()) == 3, out + err)
-# ---- 6: r removes an awaiting-review branch with guards
-tmpl = next(r for r in recs() if r.get("apply") is True)
-def mk_br(name, msg):
-    subprocess.run(["git", "-C", T + "/work", "checkout", "-q", "-b", name, "main"], check=True, capture_output=True)
-    subprocess.run(["git", "-C", T + "/work", "commit", "--allow-empty", "-q", "-m", msg], check=True, capture_output=True)
-    subprocess.run(["git", "-C", T + "/work", "checkout", "-q", "main"], check=True, capture_output=True)
-def mk_cyc(cid, ticket, title, branch):
-    r = {**tmpl, "id": cid, "ticket": ticket, "title": title, "status": "awaiting-review", "branch": branch,
-         "review": f"git -C {T}/work diff main...{branch}", "findings": None, "untested": False}
-    json.dump(r, open(T + "/state/cycles/" + cid + ".json", "w"))
-mk_br("r-co", "Quarterdeck r-co commit")
-mk_cyc("cyc-tp-t10-1", 10, "Checked out", "r-co")
-subprocess.run(["git", "-C", T + "/work", "worktree", "add", "-q", T + "/wt-r", "r-co"], check=True, capture_output=True)
-t = Term(); ok = t.see("Needs you"); t.key("r")
-chk("r is refused when the branch is checked out in a worktree", ok and t.see("checked out"), t.buf)
-t.key("q"); t.end()
-subprocess.run(["git", "-C", T + "/work", "worktree", "remove", "-f", T + "/wt-r"], capture_output=True)
-os.remove(T + "/state/cycles/cyc-tp-t10-1.json"); subprocess.run(["git", "-C", T + "/work", "branch", "-D", "r-co"], capture_output=True)
-mk_br("r-fc", "a commit without the magic word")
-mk_cyc("cyc-tp-t11-1", 11, "Foreign commit", "r-fc")
-t = Term(); ok = t.see("Needs you"); t.key("r")
-chk("r is refused when the branch has commits Quarterdeck did not make", ok and t.see("did not make"), t.buf)
-t.key("q"); t.end()
-os.remove(T + "/state/cycles/cyc-tp-t11-1.json"); subprocess.run(["git", "-C", T + "/work", "branch", "-D", "r-fc"], capture_output=True)
-mk_br("r-ok", "Quarterdeck r-ok commit")
-mk_cyc("cyc-tp-t12-1", 12, "Remove branch test", "r-ok")
-t = Term(); ok = t.see("Needs you"); t.key("r"); ok = ok and t.see("Remove branch r-ok"); t.key("n\n")
-chk("n at the confirmation leaves the branch and the job on the list", ok and t.see("Needs you") and len([x for x in W.rows("tp") if x.get("branch") == "r-ok"]) == 1, t.buf)
-t.key("r"); ok = t.see("Remove branch r-ok"); t.key("y\n")
-ok2 = t.see("Branch"); t.key("q")
-chk("y deletes the branch; the job is gone on the next refresh", ok and ok2 and t.end() == 0)
-chk("  the branch is gone and the job no longer needs you",
-    subprocess.run(["git", "-C", T + "/work", "show-ref", "--verify", "-q", "refs/heads/r-ok"], capture_output=True).returncode != 0
-    and not any(x.get("branch") == "r-ok" for x in W.rows("tp")))
-os.remove(T + "/state/cycles/cyc-tp-t12-1.json")
+# ---- 6: throwing away what was built
+script(DRAFT, READY, RULING, BUILD, ITEMS); open(T + "/config/quarterdeck.env", "a").write('\nQUARTERDECK_CYCLE_BUDGET="15"\n')
+n4 = K.local_add("tp", [{"title": "Throw me away", "body": "b", "acceptance": ["c"]}])[0]["id"]
+subprocess.run(["bash", T + "/bin/qtdeck", "cycle", "tp", "--ticket", str(n4), "--apply"], capture_output=True)
+b4 = K.get("tp", n4)["branch"]; there = lambda: subprocess.run(["git", "-C", T + "/work", "rev-parse", "-q", "--verify", "refs/heads/" + b4], capture_output=True, text=True).stdout.strip()
+built = there(); git("branch", "-f", b4, git("commit-tree", b4 + "^{tree}", "-p", b4, "-m", "mine, about Quarterdeck").stdout.strip())
+t = Term(); ok = t.see("Throw me away"); t.key("r")
+chk("a branch with a commit of yours on it is not thrown away, whatever its message says", ok and t.see("left alone") and there() not in ("", built), t.buf)
+t.key("q"); t.end(); git("branch", "-f", b4, built); git("worktree", "add", "-q", T + "/wt-r", b4)
+t = Term(); ok = t.see("Throw me away"); t.key("r"); ok = ok and t.see("and what was built"); t.key("y\n")
+chk("  nor is one that is checked out", ok and t.see("Not done:") and there() == built, t.buf)
+t.key("q"); t.end(); git("worktree", "remove", "-f", T + "/wt-r")
+t = Term(); ok = t.see("Throw me away"); t.key("r"); ok = ok and t.see("and what was built"); t.key("n\n"); ok = ok and t.see("r throw away")
+chk("  without a yes it stays", ok and there() == built, t.buf)
+t.key("r"); t.see("and what was built"); t.key("y\n")
+chk("  with a yes the branch goes, the ticket can be built again, and the way back is shown", t.see(b4 + " " + built[:12]) and there() == "" and K.get("tp", n4)["status"] == "open" and n4 not in [r["ticket"] for r in W.rows("tp")], t.buf)
+t.key("\n"); t.see("Thrown away."); t.key("q"); t.end()
 sys.exit(1 if fails else 0)
 PY
 python3 "$T/t.py"; rc=$?

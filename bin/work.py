@@ -174,7 +174,7 @@ def list_text(got, width=80):
     return out or ["Nothing needs you and nothing is in progress.", "", 'Say what you want built:  qtdeck work "add a reset button"']
 
 
-KEYS = {"answer": "a answer", "stop": "s stop", "continue": "c continue", "diff": "d see the change", "hide": "x put away", "remove": "r remove branch"}
+KEYS = {"answer": "a answer", "stop": "s stop", "continue": "c continue", "diff": "d see the change", "hide": "x put away", "remove": "r throw away"}
 
 
 def frame(got, w, h, sel, project=None, opened=None, top=0, note=""):
@@ -236,32 +236,24 @@ def act(name, r):
         return see(r)
     if name == "remove":
         import safegit
-        branch = r.get("branch")
-        if not branch:
+        import tickets
+        branch, head = str(r.get("branch") or ""), str(r.get("head") or "")
+        path = os.path.expanduser(str((d.read_json(d.PROJECTS_FILE, {}).get(r.get("project")) or {}).get("path") or ""))
+        tip = lambda: safegit.run(path, "rev-parse", "--verify", "-q", "refs/heads/" + branch, capture_output=True, text=True).stdout.strip()
+        if not head or tip() != head:
+            raise ValueError("left alone: the branch is not exactly what the crew built")
+        if ask(f"Throw away the branch {branch} and what was built on it? [y/N] ").lower() not in ("y", "yes"):
             return ""
-        ent = d.read_json(d.PROJECTS_FILE, {}).get(r.get("project")) or {}
-        path = os.path.expanduser(str(ent.get("path") or ""))
-        if safegit.refusal(path):
-            raise ValueError(safegit.refusal(path))
-        wt = safegit.run(path, "worktree", "list", "--porcelain", capture_output=True, text=True, errors="replace")
-        for line in (wt.stdout or "").splitlines():
-            if line.strip() == f"branch refs/heads/{branch}":
-                print("the branch is checked out")
-                return ""
-        span = str(r.get("review") or "").rsplit(" ", 1)[-1]
-        if re.fullmatch(r"[\w./-]+\.\.\.[\w./-]+", span) and not span.startswith("-"):
-            base = span.split("...")[0]
-            log = safegit.run(path, "log", "--format=%x00%B", f"{base}...{branch}", capture_output=True, text=True, errors="replace")
-            for body in (log.stdout or "").split("\x00"):
-                if body.strip() and "Quarterdeck" not in body:
-                    print("the branch has commits Quarterdeck did not make")
-                    return ""
-        if ask(f"Remove branch {branch}? [y/N] ").lower() not in ("y", "yes"):
-            return ""
-        result = safegit.run(path, "branch", "-D", branch)
-        if result.returncode != 0:
-            raise RuntimeError(f"could not delete {branch}")
-        return f"Branch {branch} removed."
+        if tip() != head:
+            raise ValueError("left alone: the branch changed while you were asked")
+        p = safegit.run(path, "branch", "-D", "--", branch, capture_output=True, text=True)          # git itself refuses a branch that is checked out
+        if p.returncode:
+            raise ValueError(one_line(p.stderr) or f"git could not delete {branch}")
+        if isinstance(r.get("ticket"), int):
+            tickets.update(r["project"], r["ticket"], status="open", branch=None)
+        print(f"Thrown away. The ticket is open again. To undo:\n  git -C {shlex.quote(path)} branch {branch} {head[:12]}")
+        ask("Press Enter to go back. ")
+        return "Thrown away."
     if name == "hide":
         print("It leaves this list. The branch, the ticket and the record stay; the dashboard can bring it back.")
         return ask("Put it away? [y/N] ").lower() in ("y", "yes") and d.mission_action({"id": "cycle:" + cid, "action": "dismiss"}) and "Put away."

@@ -575,6 +575,7 @@ if [ -n "$TICKET" ]; then
   REVIEW_CMD=$(printf 'git -C %q diff %s...%s' "$WORKDIR" "$TBASE" "$TBRANCH")
   rec_set --arg b "$TBRANCH" --arg r "$REVIEW_CMD" '.branch = $b | .review = $r'
   THEAD=$(safe_git -C "$WORKDIR" rev-parse --verify -q "refs/heads/$TBRANCH^{commit}") || finish failed "there is no branch $TBRANCH in $WORKDIR any more" 1
+  rec_set --arg h "$THEAD" '.head = $h'      # what the crew built, so nothing newer is ever thrown away with it
   LOCAL_DIFF=(--diff "$TBASE" --head "$THEAD")
   review_round 1
   skip_pr_stages

@@ -3857,7 +3857,7 @@ check("settled: a cycle whose pr_state is merged or closed is settled without a 
       _wm.settled({**_cy, "pr_state": "merged"}) is True and _wm.settled({**_cy, "pr_state": "closed"}) is True)
 check("settled: pr_state open or absent is not settled; without a branch it falls through to False",
       _wm.settled({**_cy, "pr_state": "open"}) is False and _wm.settled({**_cy}) is False)
-check("settled: a record that is not awaiting-review is not settled even when pr_state is merged",
+check("settled: a running record is not settled even when pr_state is merged",
       _wm.settled({**_cy, "status": "running", "pr_state": "merged"}) is False)
 # ---- _sync_cycle_pr_records: a merged PR is written as pr_state to the cycle record; already-synced records are skipped ----
 import stat as _stat
@@ -3877,6 +3877,9 @@ try:
     _scr = _json.loads(_scf.read_text())
     check("sync cycle pr: a merged PR writes pr_state: merged to the cycle record without changing status",
           _scn == 1 and _scr.get("pr_state") == "merged" and _scr.get("status") == "awaiting-review")
+    _scf.write_text(_json.dumps({**_cy, "status": "stopped-ceiling"}))
+    check("sync cycle pr: a cycle that stopped at its limit and whose pull request was merged since is settled too",
+          d._sync_cycle_pr_records() == 1 and _wm.settled(_json.loads(_scf.read_text())) is True)
     check("sync cycle pr: a cycle whose pr_state is already set is not updated on the next pass",
           d._sync_cycle_pr_records() == 0)
 finally:

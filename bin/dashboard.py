@@ -1300,7 +1300,7 @@ def _sync_pr_records():
 
 
 def _sync_cycle_pr_records():
-    """The scheduled pass: every awaiting-review cycle record with a pull request URL."""
+    """The scheduled pass: every cycle that waits for a person, whatever stopped it, with a pull request URL."""
     if demo_on():
         return 0
     if not CYCLES.is_dir():
@@ -1308,7 +1308,7 @@ def _sync_cycle_pr_records():
     n = 0
     for f in CYCLES.glob("cyc-*.json"):
         rec = read_json(f, None)
-        if not isinstance(rec, dict) or rec.get("status") != "awaiting-review" or not isinstance(rec.get("pr"), str):
+        if not isinstance(rec, dict) or rec.get("status") not in ("awaiting-review", *CYCLE_BAD) or not isinstance(rec.get("pr"), str):
             continue
         if rec.get("pr_state") in ("merged", "closed"):
             continue
@@ -1316,7 +1316,7 @@ def _sync_cycle_pr_records():
         if not info or info["state"] not in ("merged", "closed"):
             continue
         cur = read_json(f, None)
-        if not isinstance(cur, dict) or cur.get("status") != "awaiting-review" or cur.get("pr_state") in ("merged", "closed"):
+        if not isinstance(cur, dict) or cur.get("status") != rec["status"]:
             continue
         write_json(f, {**cur, "pr_state": info["state"]})
         n += 1

@@ -118,6 +118,12 @@ await fill("#tk-request", "Another idea for the counter");
 await page.locator("#tk-draft").click();
 ok("with a repo the primary button says where it files: File 2 issues on octo/pagetest, and there is a small Save on this computer only", await here("#tk-file-d2:not([disabled])", 40000) && (await text("#tk-file-d2")) === "File 2 issues on octo/pagetest" && await page.getByText("Save on this computer only", {exact: true}).count() === 1);
 await shot("07-draft-with-repo");
+// a second question that comes while the first one is still closing: it must stay on the screen, and wait for its own answer
+await page.evaluate(() => { window.second = "waiting"; confirmDlg("First?").then(() => new Promise(r => setTimeout(r, 60))).then(() => confirmDlg("Second?")).then(v => { window.second = v; }); });
+await confirmText(); await sleep(400); await dlgClick("#confirm-yes"); await sleep(800);
+ok("a question right after another one stays until it is answered", await page.evaluate(() => window.second) === "waiting" && await page.locator("#confirm-no").isVisible() && await text("#confirm-msg") === "Second?", await page.evaluate(() => String(window.second)));
+await page.evaluate(() => { $("#confirm-no").click(); $("#confirm-yes").click(); }); await sleep(800);
+ok("  and Yes pressed while a cancelled question closes does not count", await page.evaluate(() => window.second) === false);
 const before = calls().filter(l => l.startsWith("gh issue create")).length;
 await page.locator("#tk-file-d2").click();
 const msg = await confirmText();

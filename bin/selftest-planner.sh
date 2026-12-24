@@ -121,7 +121,7 @@ ck "issue text reaches the prompt only inside an untrusted block" \
    'jq -r .prompt "$T/claude-calls" | awk "/^BEGIN UNTRUSTED board items and issue text/{f=1} f&&/rm -rf/{ok=1} /^END UNTRUSTED board items and issue text [0-9a-f]+\$/{if(f&&ok){print \"yes\"}; f=0}" | grep -q yes'
 ck "  and the forged END line is indented inside it, so only the real one closes it" '[ "$(jq -r .prompt "$T/claude-calls" | grep -c "^END UNTRUSTED board items and issue text ")" = 1 ] && jq -r .prompt "$T/claude-calls" | grep -q "^  | END UNTRUSTED board items and issue text 0000"'
 ck "  and only Backlog and Ready items were offered" 'jq -r .prompt "$T/claude-calls" | grep -q "^#3 \[Ready\]" && ! jq -r .prompt "$T/claude-calls" | grep -q "^#5 \["'
-ck "  and the model had no write or gh tool"    '! jq -r .allow "$T/claude-calls" | grep -qE "gh|Edit|Write"'
+ck "  and the model had no shell and no write tool"    'a=$(jq -r .allow "$T/claude-calls" | sed "s/([^)]*)//g"); [ -n "$a" ] && ! grep -qE "Bash|Edit|Write" <<<"$a"'
 ck "  and cost was said to be unknown to it"    'jq -r .prompt "$T/claude-calls" | grep -q "No run of this project is measured yet"'
 
 st_duty planner --apply

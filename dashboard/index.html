@@ -302,10 +302,10 @@ function confirmDlg(msg, o = {}){
     $("#confirm-msg").textContent = msg; d.label = o.title || "Please confirm";
     const yes = $("#confirm-yes"), no = $("#confirm-no");
     yes.textContent = o.ok || "Continue"; yes.variant = o.danger ? "danger" : "primary";
-    let done = false;
-    const fin = v => { if(done) return; done = true; yes.removeEventListener("click", y); no.removeEventListener("click", n); d.removeEventListener("sl-after-hide", h); d.removeEventListener("sl-request-close", rc); res(v); };
-    const y = () => { fin(true); d.hide(); }, n = () => { fin(false); d.hide(); }, h = e => { if(e.target === d) fin(false); };
-    const t0 = Date.now(), rc = e => { if(e.target === d && e.detail && e.detail.source === "overlay" && Date.now() - t0 < 300) e.preventDefault(); };   // the second click of a double click lands on the overlay: it must not cancel
+    let said;   // the first answer counts, and it is handed on once the dialog has closed: a next question opened before that would be closed with this one
+    const fin = v => { yes.removeEventListener("click", y); no.removeEventListener("click", n); d.removeEventListener("sl-after-hide", h); d.removeEventListener("sl-request-close", rc); res(v); };
+    const y = () => { said ??= true; d.hide(); }, n = () => { said ??= false; d.hide(); }, h = e => { if(e.target === d) fin(!!said); };
+    const t0 = Date.now(), rc = e => { if(e.target === d && e.detail && e.detail.source === "overlay" && Date.now() - t0 < 300) e.preventDefault(); else if(e.target === d) said ??= false; };   // the second click of a double click lands on the overlay: it must not cancel
     d.addEventListener("sl-request-close", rc);
     yes.addEventListener("click", y); no.addEventListener("click", n); d.addEventListener("sl-after-hide", h); d.show();
   });

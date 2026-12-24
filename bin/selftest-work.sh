@@ -100,12 +100,15 @@ READY = {"match": "REQUIREMENTS_JSON", "text": 'REQUIREMENTS_JSON: {"summary":"L
 ASK = {"match": "REQUIREMENTS_JSON", "text": "RESULT: NEEDS_HUMAN should Reset ask first?", "cost_usd": 0.05}
 SLOW = {**READY, "sleep": 60}
 script(DRAFT, ASK)
-t = Term("add", "a", "reset", "button", PAGER="less -S")
+open(T + "/editor", "w").write("#!/bin/sh\nif [ -e '" + T + "/empty' ]; then : > \"$1\"; else echo 'Press it twice: still 0' >> \"$1\"; fi\n"); os.chmod(T + "/editor", 0o755)
+t = Term("add", "a", "reset", "button", PAGER="less -S", VISUAL=T + "/editor")
 chk("a sentence becomes a draft, shown with its checks, the size, the limit and that nothing is pushed", t.see("Start?") and all(t.see(w, 1) for w in ("Add a reset button", "Press Reset: the count shows 0", "Quick", "$15.00", "Nothing is pushed")) and not recs(), t.buf)
+t.key("e\n"); chk("  e opens the checks in your editor, and the card comes back with what you wrote", t.see("Press it twice: still 0") and t.see("Start?"), t.buf)
+open(T + "/empty", "w").close(); t.key("e\n"); chk("  an empty file changes nothing", t.see("checks are unchanged") and t.see("Start?") and "Press it twice: still 0" in t.buf, t.buf)
 t.key("s\n"); chk("  the size can be changed before it starts", t.see("Standard") and t.see("Start?") and not recs(), t.buf)
 t.key("y\n"); chk("  yes starts it and opens the live view; its question arrives there by itself", t.see("Needs you") and t.see("should Reset ask first?"), t.buf)
 r = recs()[0]; cid = r["id"]
-chk("  it is a local ticket, of the size that was chosen", r["ticket"] == 1 and r["size"] == "standard" and K.get("tp", 1)["title"] == "Add a reset button")
+chk("  it is a local ticket, of the size that was chosen", r["ticket"] == 1 and r["size"] == "standard" and K.get("tp", 1)["title"] == "Add a reset button" and K.get("tp", 1)["acceptance"] == ["Press Reset: the count shows 0", "Press it twice: still 0"])
 script(SLOW, RULING, BUILD, ITEMS)
 t.key("a"); ok = t.see("Your answer"); t.key("No, reset at once\n")
 chk("the question is answered from the live view, and the same job goes on", ok and t.see("Planning") and recs()[0]["answers"][0]["answer"] == "No, reset at once", t.buf)

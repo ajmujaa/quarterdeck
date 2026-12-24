@@ -485,7 +485,7 @@ class World:
             tid: {"kind": "cycle", "id": tid, "project": "saltpan-blog", "issue": None, "ticket": 2, "title": "Add a recipe card to the template", "apply": True, "status": "awaiting-review",
                   "started": self.ago(minutes=305), "finished": self.ago(minutes=287), "seconds": 1080,
                   "branch": "ticket/2-add-a-recipe-card", "review": "git -C ~/Projects/saltpan-blog diff main...ticket/2-add-a-recipe-card",
-                  "final": "The build is on the local branch ticket/2-add-a-recipe-card, as one commit. Nothing was pushed and no pull request exists.",
+                  "final": "The build is on the local branch ticket/2-add-a-recipe-card. Nothing was pushed and no pull request exists.",
                   "checks": [{"name": "verify", "cmd": "npm test", "before": 0, "after": 0}], "findings": [
                       {"severity": "minor", "file": "templates/recipe.html", "line": 42, "title": "A recipe with no ingredients prints an empty card", "body": "Hide the card when the list is empty."}],
                   "demo_diff": "diff --git a/templates/recipe.html b/templates/recipe.html\n--- a/templates/recipe.html\n+++ b/templates/recipe.html\n@@ -40,3 +40,8 @@\n <article>{{ steps }}</article>\n"

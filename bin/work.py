@@ -52,8 +52,10 @@ def card(r):
         found = r.get("findings")
         final = ("" if found is None else "The surveyor found nothing wrong. " if not found else f"The surveyor has {len(found)} {'finding' if len(found) == 1 else 'findings'}. ")
         final += doubt(r)
+        if any(isinstance(x, dict) and x.get("id") == "caulk1" and x.get("verdict") == "SEALED" for x in r.get("stages") or []) and not r.get("pr"):
+            final += "What it found first was fixed in a second commit. "
         final += "No test came with it. " if r.get("untested") is True else ""
-        final += f"It is on the pull request {r['pr']}." if r.get("pr") else f"It is on the local branch {r['branch']}, as one commit. Nothing was pushed."
+        final += f"It is on the pull request {r['pr']}." if r.get("pr") else f"It is on the local branch {r['branch']}. Nothing was pushed."
     q = r.get("question") if status == "needs-human" and isinstance(r.get("question"), dict) else None
     if status == "running":
         now = next((x for x in r.get("stages") or [] if isinstance(x, dict) and x.get("state") == "running"), None)

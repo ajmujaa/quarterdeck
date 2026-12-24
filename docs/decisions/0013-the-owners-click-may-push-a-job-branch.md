@@ -7,7 +7,7 @@ Keywords: open as pull request, push, local branch, decide view, discard, merge 
 
 ## What was chosen
 
-A local job ends as one commit on a local branch. The Decide view offers **Open as pull request**: it pushes that branch and opens a pull request for it. It is the paired user's click, like Merge (record 0003), and no duty can reach it.
+A local job ends on a local branch, as one commit, or two when the crew fixed something the surveyor found. The Decide view offers **Open as pull request**: it pushes that branch and opens a pull request for it. It is the paired user's click, like Merge (record 0003), and no duty can reach it.
 
 - It pushes the exact commit the page showed. If the branch moved since, it is refused.
 - It never pushes the default branch and never forces.

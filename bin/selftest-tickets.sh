@@ -555,7 +555,7 @@ ck "  the record keeps ticket: n and issue: null, and no pull request" '[ "$(jq 
 ck "  the project's check is on the record as it was before the change and after it" '[ "$(jq -c "[.checks[] | [.name, .before, .after]]" "$REC")" = "[[\"verify\",0,0]]" ]'
 ck "  the shipwright stage is a BRANCH, and the verify result is in the record" '[ "$(stg shipwright .verdict)" = BRANCH ] && grep -q "verify exit 0" <<<"$(stg shipwright .detail)"'
 ck "  the local branch exists with one commit; origin has no new branch; gh was never called" '[ "$BR7" = "ticket/$T7-cycle-me-to-a-branch" ] && [ "$(git -C "$T/work" rev-list --count main..$BR7)" = 1 ] && [ "$(refs_now)" = "$refs_before" ] && nogh'
-ck "  the stages that need a pull request are skipped with the plain reason, never failed" 'R="needs a GitHub pull request: connect a repo with qtdeck repo tp and run them there"; for sid in assayer r1:marshal r1:lookout r1:pilot caulker; do [ "$(stg $sid .state)" = skipped ] && [ "$(stg $sid .detail)" = "$R" ] && [ "$(stg $sid .verdict)" = SKIPPED ] || { echo "bad $sid"; false; break; }; done'
+ck "  the stages that need a pull request are skipped with the plain reason, never failed" 'R="needs a GitHub pull request: connect a repo with qtdeck repo tp and run them there"; for sid in assayer r1:marshal r1:lookout r1:pilot; do [ "$(stg $sid .state)" = skipped ] && [ "$(stg $sid .detail)" = "$R" ] && [ "$(stg $sid .verdict)" = SKIPPED ] || { echo "bad $sid"; false; break; }; done'
 ck "  the final message names the branch and the review command; the record has them too" 'grep -q "local branch $BR7" <<<"$OUT" && grep -q "diff .*\.\.\.$BR7" <<<"$OUT" && [ "$(jq -r .branch "$REC")" = "$BR7" ] && jq -r .review "$REC" | grep -q "diff .*\.\.\.$BR7" && grep -q "Nothing was pushed and no pull request exists" <<<"$OUT"'
 ck "  the cost of each stage is read back from the spend ledger under this cycle's key" 'jq -e "[.stages[] | select(.state == \"done\") | .cost] | all(. > 0.04 and . < 0.6)" "$REC" >/dev/null && [ "$(jq -s "map(select(.fix == \"cycle:$ID\") | .cost) | add" "$T/state/spend.jsonl")" = "$(jq -r .cost "$REC")" ]'
 ck "  the ticket is in review with the cycle id and the branch; the lock is released; the run ledger has the cycle row" '[ "$(store ".tickets | map(select(.id == $T7)) | .[0].status")" = review ] && [ "$(store ".tickets | map(select(.id == $T7)) | .[0].cycle")" = "$ID" ] && [ ! -d "$T/state/cycle-tp-t$T7.lock" ] && [ "$(jq -r "map(select(.duty == \"cycle\")) | last | .verdict" "$T/state/runs.json")" = AWAITING-REVIEW ]'
@@ -620,6 +620,42 @@ ck "  the message says what was stopped and how to go on" 'grep -q "You stopped 
 : > "$T/claude-calls"; cyc --resume "$SID"
 ck "  continued: only the stopped stage runs again, and it ends at the branch for review" '[ "$RC" = 0 ] && [ "$ID" = "$SID" ] && [ "$(jq -r .status "$REC")" = awaiting-review ] && ! grep -qE "REQUIREMENTS_JSON|Build this one ticket" "$T/claude-calls"'
 cyc --stop "$SID"; ck "  a cycle that is not running cannot be stopped" '[ "$RC" != 0 ] && grep -q "not running" <<<"$OUT" && [ "$(jq -r .status "$REC")" = awaiting-review ]'
+# one fix round: the caulker seals what the surveyor found on the local branch, and the surveyor reads the new head
+cp "$REAL/duties/caulker.sh" "$T/duties/"; cp "$T/claude-hook" "$T/hook.keep"
+FOUND1='FINDINGS_JSON: [{"file":"app.py","line":2,"severity":"major","title":"reset ignores the argument","body":"it returns 0 for every input"}]
+ADR: searched none
+VERDICT: FINDINGS 1'
+fixer() { # fixer <what the caulker does in its worktree>: afterwards the surveyor has nothing left to say, unless STILL is set
+  cp "$T/hook.keep" "$T/claude-hook"
+  { echo 'case "$1" in *FIXES_JSON*)'; echo "$1"; [ -n "${STILL:-}" ] || echo "f=\$(grep -l '^FINDINGS_JSON' '$T'/replies/*.reply); printf 'FINDINGS_JSON: []\\nADR: searched none\\nVERDICT: CLEAN\\n' > \"\$f\""; echo ';; esac'; } >> "$T/claude-hook"
+}
+SEALED='FIXES_JSON: [{"id":"surveyor-1","status":"fixed","note":"done"}]
+RESULT: SEALED the argument counts'
+SEAL='printf "# sealed\n" >> app.py'
+fixcycle() { # fixcycle <title> <hook>
+  REVIEW="$FOUND1" crew_replies
+  st_reply 'FIXES_JSON' "${FIXSAYS:-$SEALED}"
+  fixer "$2"; TF=$(addt "$1"); rm -f "$T/gh-calls"; : > "$T/claude-calls"; cyc tp --ticket "$TF" --apply
+  BF=$(store ".tickets | map(select(.id == $TF)) | .[0].branch"); COMMITS=$(git -C "$T/work" rev-list --count main.."$BF")
+}
+st_registry '["planner","purser","panel","shipwright","surveyor","inspector","caulker"]' '{"cycle":true,"repo":"","verify":"PYTHONPATH=. python3 -c \"import app\"","forbidden_paths":["secrets/"]}'
+fixcycle "Fix it once" "$SEAL"
+ck "the surveyor finds something in a local ticket: the caulker fixes it in a second commit and the surveyor reads the new head" '[ "$RC" = 0 ] && [ "$(jq -r .status "$REC")" = awaiting-review ] && [ "$(stg caulk1 .verdict)" = SEALED ] && [ "$(stg r2:surveyor .state)" = done ] && [ "$COMMITS" = 2 ] && [ "$(jq ".findings | length" "$REC")" = 0 ] && [ "$(jq -r .head "$REC")" = "$(git -C "$T/work" rev-parse "$BF")" ]'
+ck "  the last message says so; nothing was pushed and gh was not called" 'grep -q "found nothing wrong in it. The caulker fixed what it found first, in a second commit" <<<"$OUT" && [ "$(refs_now)" = "$refs8" ] && nogh'
+STILL=1 fixcycle "Fix it but not enough" "$SEAL"
+ck "still something wrong after the fix: no second fix round, and it stops for the owner with the finding" '[ "$(jq -r .status "$REC")" = awaiting-review ] && [ "$(jq "[.stages[] | select(.duty == \"caulker\")] | length" "$REC")" = 1 ] && [ "$COMMITS" = 2 ] && [ "$(jq ".findings | length" "$REC")" = 1 ] && grep -q "has 1 finding(s), listed below. The caulker fixed" <<<"$OUT"'
+STILL=1 fixcycle "Fix it badly" 'printf "def (\n" >> app.py'
+ck "a fix that breaks the project's check is not kept: one commit, the finding stays open and the reason is said" '[ "$(stg caulk1 .verdict)" = REJECTED ] && [ "$COMMITS" = 1 ] && [ "$(jq -r .status "$REC")" = awaiting-review ] && [ "$(stg r2:surveyor .state)" = "" ] && [ "$(jq ".findings | length" "$REC")" = 1 ] && grep -q "caulker changed nothing (REJECTED.*worse" <<<"$OUT"'
+STILL=1 fixcycle "Fix it under my feet" "$SEAL; for b in \$(git -C '$T/work' for-each-ref --format='%(refname)' 'refs/heads/ticket/*under-my-feet'); do git -C '$T/work' update-ref \$b main; done"
+ck "the branch moved while the caulker worked: its commit is dropped and the branch stays where its owner put it" '[ "$(stg caulk1 .verdict)" = REJECTED ] && [ "$COMMITS" = 0 ] && grep -q "not at the commit that was reviewed" <<<"$OUT"'
+STILL=1 fixcycle "Fix it while open" "$SEAL; git -C '$T/work' worktree add -q '$T/open' \$(git -C '$T/work' for-each-ref --format='%(refname:short)' 'refs/heads/ticket/*while-open')"
+ck "the branch is open in a folder: it is not moved under it" '[ "$(stg caulk1 .verdict)" = REJECTED ] && [ "$COMMITS" = 1 ] && [ -z "$(git -C "$T/open" status --porcelain)" ] && grep -q "is open in a folder" <<<"$OUT"'
+git -C "$T/work" worktree remove --force "$T/open"
+STILL=1 FIXSAYS="no contract here" fixcycle "Fix it later" "$SEAL"
+ck "a caulker that says nothing usable used its one try: the owner still gets the build and the finding" '[ "$(jq -r .status "$REC")" = awaiting-review ] && [ "$COMMITS" = 1 ] && [ "$(jq ".findings | length" "$REC")" = 1 ]'
+cp "$T/hook.keep" "$T/claude-hook"; crew_replies; TC=$(addt "Nothing to fix"); cyc tp --ticket "$TC" --apply
+ck "the surveyor finds nothing: no fix round and no second reading" '[ "$(jq -r .status "$REC")" = awaiting-review ] && [ "$(jq "[.stages[] | select(.id == \"caulk1\" or .id == \"r2:surveyor\")] | length" "$REC")" = 0 ]'
+st_registry '["planner","purser","panel","shipwright","surveyor","inspector"]' '{"cycle":true,"repo":"","verify":"PYTHONPATH=. python3 -c \"import app\"","forbidden_paths":["secrets/"]}'
 # the limit of a cycle holds inside a step too, and the reason a step ended is said (the stand-in's calls cost 0.05 each, the panel makes four)
 cp "$REAL/bin/limits.py" "$T/bin/"; export QUARTERDECK_CALL_BUDGET=1
 TL=$(addt "Stay under the limit"); : > "$T/claude-calls"

@@ -197,10 +197,20 @@ await page.locator("#answer-yes").click(); await sleep(300);
 ok("  an empty answer is not sent: the dialog stays", await page.locator("#answer-dlg").evaluate(d => d.open));
 await page.locator("#answer-text").evaluate(e => { e.value = "No, reset at once"; });
 await shot("13c-answer");
+const FS = process.env.QUARTERDECK_FAKE_SCRIPT, good = fs.readFileSync(path.join(T, "cycle-replies.json"), "utf8");      // the crew's next answer is slow, so there is something to stop
+fs.writeFileSync(FS, JSON.stringify([{match: "REQUIREMENTS_JSON", text: "late", sleep: 120}, ...JSON.parse(good)]));
 await page.locator("#answer-yes").click();
 let went = false;          // the page itself, not the server: the dialog closed and the question left the page
 for (let i = 0; i < 60 && !went; i++) { await sleep(500); went = !(await page.locator("#answer-dlg").evaluate(d => d.open)) && !(await text("#view .mission-main")).includes("ask first?"); }
 ok("  a written one is sent: the dialog closes, the question goes and the work goes on", went && await page.evaluate(id => fetch("/api/mission?id=cycle:" + id).then(r => r.json()).then(m => !m.question), asking), await text("#view .mission-main"));
+const shows = async (want, ms = 60000) => { for (let i = 0; i < ms / 500; i++) { if ((await text("#view .mission-main")).includes(want)) return true; await sleep(500); } return false; };
+ok("  while it works there is a Stop button that says what it does", await shows("Ends everything this job started"), await text("#view .mission-main"));
+await page.locator("#view .mact-row sl-button:has-text('Stop')").click(); await confirmText(); await shot("13d-stop"); await dlgClick("#confirm-yes");
+ok("  stopped: the page says so and offers Continue, not Try again", await shows("You stopped it") && await shows("Finished steps are not repeated.") && !(await text("#view")).includes("Try again") && !(await text("#view")).includes("Why it stopped"), await text("#view .mission-main"));
+await shot("13e-stopped");
+fs.writeFileSync(FS, good);
+await page.locator("#view .mact-row sl-button:has-text('Continue')").click(); await confirmText(); await dlgClick("#confirm-yes");
+ok("  continued: it goes on and ends waiting for the owner", await shows("Waiting for you", 120000), await text("#view .mission-main"));
 
 // ---- a review ticket in the list, and the other widths and theme ----
 const reviewTk = await page.evaluate(() => 1);

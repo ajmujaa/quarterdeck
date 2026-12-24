@@ -109,6 +109,7 @@ Usage: qtdeck <command>
                               the project's entry. Report only without --apply. --resume <id> goes on after a stop;
                               --status [<id>] shows the stages and their cost.
                               --answer <id> "<text>" answers the question a cycle stopped with; the same cycle goes on.
+                              --stop <id> ends a running cycle and everything it started; --resume <id> goes on from there.
                               --size quick is for one small job (tickets too): build, surveyor, inspector and at most one fix round,
                               with no purser and no dev panel. --size standard is everything above, and the default.
   plan approve <project> <id> approve a sprint plan the planner wrote (run: qtdeck run <p> planner --apply)

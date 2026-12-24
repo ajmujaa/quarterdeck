@@ -1768,9 +1768,9 @@ function recentMissions(limit = 8, withDismissed = false){
   const fx = Object.values(S.fixes || {}).filter(mine).map(r => ({id: fixMissionId(r), title: r.title, project: r.project, state: fixStateOf(r), when: r.finished || r.started || ""}));
   const pn = S.panels.filter(mine).filter(p => !p.superseded_by).map(p => ({id: "panel:" + p.id, title: p.headline || p.subject || p.discipline + " panel", project: p.project,
     state: p.status === "running" ? "running" : p.status === "done" ? "done" : "blocked", when: p.finished || p.started || ""}));
-  // a cycle (qtdeck cycle) is one mission too; the page reads its record. It can start one (Start a full cycle) and answer one that asks something, never stop it
+  // a cycle (qtdeck cycle) is one mission too; the page reads its record. It can start one (Start a full cycle) answer one that asks something, and stop and continue one
   const cy = (S.cycles || []).filter(mine).map(c => ({id: "cycle:" + c.id, title: `Cycle · ${Number.isInteger(c.ticket) ? "ticket #" + c.ticket : "#" + c.issue} ${c.title || ""}`.trim(), project: c.project,
-    state: c.status === "running" ? "running" : c.status === "awaiting-review" || c.question ? "awaiting" : c.status === "nothing" ? "nothing" : ["needs-human", "failed", "stopped-cap", "stopped-ceiling"].includes(c.status) ? "blocked" : "done",
+    state: c.status === "running" ? "running" : c.status === "awaiting-review" || c.question ? "awaiting" : c.status === "nothing" ? "nothing" : ["needs-human", "failed", "stopped", "stopped-cap", "stopped-ceiling"].includes(c.status) ? "blocked" : "done",
     when: c.finished || c.started || ""}));
   // a design brief or a sprint plan waiting for you is a mission too; a brief for a new idea has no project yet, so it shows with every project together and under none in particular
   const bf = (S.briefs || []).filter(b => sel ? b.project === sel : true).map(b => ({id: "brief:" + b.id, title: "Brief · " + b.title, project: b.project,
@@ -2330,7 +2330,9 @@ function missionDoRows(m, hasPrimary){
     rows.push(m.issue_closed ? [`<span class="hint">Issue #${esc(m.issue)} was closed from here.</span>`, ""]
       : [btn("Close the issue", {variant: pick(), click: act("closeIssueFor", m.id, repo, Number(m.issue))}), `Closes issue #${esc(m.issue)} on GitHub with a short comment, only after you say yes. It never closes anything else.`]);
   }
-  if(m.state === "blocked") rows.push([btn("Try again", {variant: pick(), click: act("retryMission", m.id)}), "Starts the same work again within today's budget and limits, after you say yes. It never changes what already ran."]);
+  if(m.cycle_can === "stop") rows.push([btn("Stop", {click: act("cycleStop", m.id)}), "Ends everything this job started. What is finished is kept, and you can continue later."]);
+  if(m.cycle_can === "continue") rows.push([btn("Continue", {variant: pick(), click: act("cycleContinue", m.id)}), "Goes on from the step that did not finish, within the same limit. Finished steps are not repeated."]);
+  else if(m.state === "blocked") rows.push([btn("Try again", {variant: pick(), click: act("retryMission", m.id)}), "Starts the same work again within today's budget and limits, after you say yes. It never changes what already ran."]);
   if(["done", "nothing", "blocked"].includes(m.state)) rows.push(dismissRow(m));
   return doRows(rows);
 }
@@ -2362,6 +2364,18 @@ async function retryMission(id){
   const j = await missionPost(id, "retry", {confirm: true});
   if(j) toast("Started again. It appears here when it has something to say.");
 }
+async function cycleStop(id){
+  if(!await confirmDlg("The step that is running ends now and starts again when you continue. What it cost so far is counted.", {title: "Stop this job?", ok: "Yes, stop it"})) return;
+  if(await cyclePost(id, "stop")) toast("Stopped. You can continue it here.");
+}
+async function cycleContinue(id){
+  if(!await confirmDlg("The job goes on from the step that did not finish, and it spends money again, within the same limit.", {title: "Continue this job?", ok: "Yes, continue"})) return;
+  if(await cyclePost(id, "continue")) toast("The job goes on.");
+}
+async function cyclePost(id, what){ return once("cycle:" + id, async () => {
+  const j = await post("/api/cycle/" + what, {id: id.slice(6), confirm: true});
+  delete missionCache[id]; await tick(); render(); return j;
+}); }
 let answerId = "";
 function answerOpen(id){
   const q = ((missionCache[id] || {}).data || {}).question; if(!q) return;
@@ -5734,7 +5748,7 @@ const ACTIONS = {
   openWhatChanged, palGo, pickCase, planAct, planMove, projSwitch, proposeMissionPlan, publishShowcase, queueAction, replayStep, restartDemo, rhythmScope,
   rowClick, rowKey, runHarbourmaster, runNext, saveFocus, saveMissionDraft, saveMissionEdit, saveShowcaseDraft, saveShowcaseEdit, schedAction,
   selectAddon, selectPlace, selectProject, setBilling, setBrainMode, setLimitsSave, setFleetView, setHandsFree, setKeyRemove, setKeySave, setLens, setSizeBy, setTheme, sgSpeakToggle, showGuardrails, showLog, showPrivacy,
-  setHideHandled, dismissedToggle, oldToggle, dismissMission, markMerged, closeIssueFor, retryMission, answerOpen, answerCancel, answerSend,
+  setHideHandled, dismissedToggle, oldToggle, dismissMission, markMerged, closeIssueFor, retryMission, answerOpen, answerCancel, answerSend, cycleStop, cycleContinue,
   startCycle, startMissionPanel, stopRun, talkSubmit, thinkToggle, tlClick, tlHover, tlSet, toggleCalm, toggleDemo, toggleLedger,
   toggleMissionForm, toggleMobileMenu, toggleOld, toggleReplay, toggleSched, toggleSel, toggleShowcaseForm, unpublishShowcase, unqueue, workOn,
   grEdit, grNew, grAdd, grRemove, grMove, grSave, openProject, openProjects, addonNeeds, homeDay, finToggle, trajToggle, tkRequest, tkDraft, tkFile, tkDiscard, tkRepoName, tkRepoSave, tkRepoCreate, tkMission,

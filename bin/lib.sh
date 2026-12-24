@@ -737,8 +737,19 @@ _qd_settle() { # _qd_settle <hold id or empty>: the call that held it is booked 
   [ -z "$1" ] || python3 "$QUARTERDECK_DIR/bin/billing.py" settle "$1" >/dev/null 2>&1 \
     || log "billing: could not settle hold $1; it counts against the API caps until midnight"
 }
-_qd_book_unknown() { # _qd_book_unknown <duty> <effort> <budget> <billing>: a call billed to the key whose cost is not known is booked at its budget
-  [ "$4" = api ] || return 0
+# call_estimate <duty>: what one call of that duty may cost: the most expensive of its last 20, or the per-call budget while there are under 5 to
+# go by, and never more than that budget.
+call_estimate() {
+  jq -Rnr --arg d "$1" --arg cap "${QUARTERDECK_CALL_BUDGET:-0}" '($cap | tonumber? // 0) as $c
+    | [inputs | fromjson? | select(.duty == $d and .cost_known != false and .reused != true and (.cost // 0) > 0) | .cost] | .[-20:]
+    | if length < 5 then $c elif $c > 0 then ([max, $c] | min) else max end' "$QUARTERDECK_HOME/state/spend.jsonl" 2>/dev/null || echo "${QUARTERDECK_CALL_BUDGET:-0}"
+}
+_qd_book_unknown() { # _qd_book_unknown <duty> <effort> <budget> <billing> <exit>: a call whose cost is not known is booked at its budget when the key pays;
+  # on the plan, one that was cut off (time was up, or it was stopped) is booked at what such a call may cost
+  if [ "$4" != api ]; then
+    case "$5" in 142|143) record_spend_neutral "$(jq -nc --argjson c "$(call_estimate "$1")" '{provider: "claude", cost_usd: $c, cost_known: false, error: true, stop: "error"}')" "$1" "$2" "" "$4" ;; esac
+    return 0
+  fi
   record_spend_neutral "$(jq -nc --argjson c "${3:-0}" '{provider: "claude", cost_usd: $c, cost_known: false, error: true, stop: "error"}')" "$1" "$2" "" api
 }
 
@@ -946,20 +957,22 @@ for p in sys.stdin.buffer.read().split(b"\0"):
         QD_CALL_BUDGET=$cbudget QD_CALL_BILLING=$bmode QD_CALL_TIMEOUT="${QUARTERDECK_RUN_TIMEOUT:-900}" QD_CALL_SOURCES="${QUARTERDECK_SETTING_SOURCES:-}" \
         QD_CALL_SANDBOX=$sandbox QD_CALL_TURNS=$turns QD_CALL_STABLE=$stable QD_CALL_ENVELOPE="$QUARTERDECK_HOME/logs/runs/${QUARTERDECK_RUN_ID:-run}.json"
   rc=0
+  trap : TERM               # a stop ends the program below; this shell stays until what it cost is booked
   out=$(printf '%s' "$prompt" | "provider_call_$QD_PROVIDER") || rc=$?
+  trap - TERM
   # Review r9 A4: a call billed to the key that was killed at the timeout, crashed, printed nothing or no cost may still have been billed. It is
   # booked at its budget (the most it could have spent), so the caps count it, and its hold is settled.
-  [ -n "$out" ] || { log "$QD_PROVIDER returned nothing (exit $rc, workdir=$wdir)"; _qd_book_unknown "$duty" "$effort" "$cbudget" "$bmode"; _qd_settle "$hold"; return 1; }
+  [ -n "$out" ] || { log "$QD_PROVIDER returned nothing (exit $rc, workdir=$wdir)"; _qd_book_unknown "$duty" "$effort" "$cbudget" "$bmode" "$rc"; _qd_settle "$hold"; return 1; }
   if ! jq -e 'type == "object"' >/dev/null 2>&1 <<<"$out"; then
     log "claude_run: the $QD_PROVIDER adapter printed something that is not a reply envelope (exit $rc, workdir=$wdir)"
-    _qd_book_unknown "$duty" "$effort" "$cbudget" "$bmode"; _qd_settle "$hold"; return 1
+    _qd_book_unknown "$duty" "$effort" "$cbudget" "$bmode" "$rc"; _qd_settle "$hold"; return 1
   fi
 
   # What it cost, before deciding whether it succeeded. A call that fails
   # or is stopped at its cap has still been paid for, and a spend ledger that
   # only counts successes is wrong in exactly the cases worth looking at.
   if [ "$(jq -r '.unparsed // false' <<<"$out")" = true ]; then
-    if [ "$bmode" = api ]; then _qd_book_unknown "$duty" "$effort" "$cbudget" "$bmode"
+    if [ "$bmode" = api ]; then _qd_book_unknown "$duty" "$effort" "$cbudget" "$bmode" "$rc"
     else log "record_spend: could not record a ${duty} call — the daily budget will undercount it"; fi
   else
     [ "$bmode" = api ] && out=$(jq -c --argjson b "${cbudget:-0}" 'if .cost_known == false then .cost_usd = ([.cost_usd // 0, $b] | max) else . end' <<<"$out")

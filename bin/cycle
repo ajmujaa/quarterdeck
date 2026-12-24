@@ -27,6 +27,8 @@
 #   qtdeck cycle --resume <id>                     a stopped or crashed cycle goes on at the failed stage; a finished stage is never repeated
 #   qtdeck cycle --answer <id> "<text>"            the purser or the shipwright asked you something: your answer (at most 2000 characters) goes to every
 #                                                   agent of this cycle as your own words, and the same cycle goes on from the stage that asked
+#   qtdeck cycle --stop <id>                       ends a running cycle and everything it started (bin/stoptree.py); --resume <id> goes on from the
+#                                                   stage that was stopped
 #   qtdeck cycle --status [<id>]                   the stages, their verdicts and what each cost
 #
 # Off unless the project opts in: "cycle": true in its registry entry. It is never started by a schedule or the fix queue (it is not
@@ -59,13 +61,14 @@ PANEL_ROUNDS="${QUARTERDECK_CYCLE_PANEL_ROUNDS:-1}"
 REVIEWERS="surveyor marshal lookout pilot inspector"
 QUICK_SKIPS=" purser panel assayer marshal lookout pilot "
 
-ANSWERING=0 ANSWER="" SIZE="" PROJECT="" ISSUE="" TICKET="" APPLY=0 RESUME="" STATUS_ID="" WANT_STATUS=0 WANT_RESUME=0
+STOPPING=0 ANSWERING=0 ANSWER="" SIZE="" PROJECT="" ISSUE="" TICKET="" APPLY=0 RESUME="" STATUS_ID="" WANT_STATUS=0 WANT_RESUME=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --issue)  ISSUE="${2:-}"; need_num "--issue" "$ISSUE"; shift ;;
     --ticket) TICKET="${2:-}"; need_num "--ticket" "$TICKET"; shift ;;
     --apply)  APPLY=1 ;;
     --answer) ANSWERING=1; WANT_RESUME=1; RESUME="${2:-}"; ANSWER="${3:-}"; [ $# -lt 3 ] || shift; [ $# -lt 2 ] || shift ;;
+    --stop)   STOPPING=1; WANT_RESUME=1; RESUME="${2:-}"; shift ;;
     --size)   SIZE="${2:-}"; shift; case "$SIZE" in quick|standard) ;; *) die "cycle: --size is quick or standard" ;; esac ;;
     # --resume and --status take a cycle id, or a project (with --ticket n): then the latest cycle of that project (of that ticket) is meant
     --resume) WANT_RESUME=1; case "${2:-}" in ""|--*) ;; *) if [ -f "$CYCLES/$2.json" ] || ! project_exists "$2"; then RESUME="$2"; else PROJECT="$2"; fi; shift ;; esac ;;
@@ -151,9 +154,18 @@ if [ -n "$RESUME" ]; then
     ANSWER=$(printf '%s' "$ANSWER" | LC_ALL=C tr -d '\000-\010\013-\037\177')
     [ -n "$(tr -d '[:space:]' <<<"$ANSWER")" ] || die "cycle: the answer is empty. The question: $QUESTION"
     [ "$(python3 -c 'import sys; print(len(sys.argv[1]))' "$ANSWER")" -le 2000 ] || die "cycle: the answer is over 2000 characters. Say it shorter"
+  elif [ "$STOPPING" = 1 ]; then
+    [ "$(jq -r .status "$REC")" = running ] || die "cycle: $ID is not running ($(jq -r .status "$REC"))"
+    pid=$(cat "$QUARTERDECK_HOME/state/cycle-$PROJECT-${ISSUE:-t$TICKET}.lock/pid" 2>/dev/null || true)
+    # a lock can outlive its run and a process id gets reused: only a cycle of this installation is stopped. Without one, the record alone is put right.
+    case "$([ -z "$pid" ] || ps -p "$pid" -o command= 2>/dev/null)" in *"/bin/cycle "*)
+      for p in $(python3 "$QUARTERDECK_DIR/bin/stoptree.py" "$pid"); do       # a duty that had to be killed could not drop its own lock
+        for l in "$QUARTERDECK_HOME"/state/*.lock; do [ "$(cat "$l/pid" 2>/dev/null)" != "$p" ] || rm -rf "$l"; done
+      done ;;
+    esac
   elif [ -n "$QUESTION" ]; then die "cycle: $ID asked you: $QUESTION Answer with: qtdeck cycle --answer $ID \"<your answer>\""
   else case "$(jq -r .status "$REC")" in
-    running|failed|stopped-cap|stopped-ceiling) ;;
+    running|failed|stopped|stopped-cap|stopped-ceiling) ;;
     needs-human)
       # Only a caulker that stopped on its own verdict (not the hand-over after three cycles) can be tried again, once whatever stopped it is fixed.
       last=$(jq -r '[.stages[] | select((.id | test("^caulk[0-9]+$")) and .state == "done")] | last | if . != null and (.verdict == "NEEDS_HUMAN" or .verdict == "REFUSED") then .id else "" end' "$REC")
@@ -210,7 +222,7 @@ else
     jq --arg a "$ANSWER" --arg at "$(now)" '.question as $q | .answers = (.answers // []) + [{stage: $q.stage, question: $q.text, answer: $a, at: $at}]
       | .stages |= map(if .id == $q.stage then .state = "failed" else . end) | del(.question) | .status = "running"' "$REC" > "$REC.t" && mv "$REC.t" "$REC"
   fi
-  jq --arg at "$(now)" '.status = "running" | .final = "" | .finished = null | .resumed = ((.resumed // 0) + 1)' "$REC" > "$REC.t" && mv "$REC.t" "$REC"
+  jq --arg at "$(now)" '.status = "running" | .final = "" | .finished = null | .resumed = ((.resumed // 0) + $n)' --argjson n $((1 - STOPPING)) "$REC" > "$REC.t" && mv "$REC.t" "$REC"
 fi
 export QUARTERDECK_CYCLE_RECORD="$REC" QUARTERDECK_MISSION_RUN="cycle:$ID" QUARTERDECK_FIX_KEY="cycle:$ID"
 # A cycle without --apply is report-only whatever the machine's default says: a duty run with QUARTERDECK_DRY_RUN=0 would write unasked.
@@ -390,6 +402,14 @@ ask() { # ask <stage> <question> — stop with a question for the owner; --answe
   finish needs-human "The $1 asks: $2 Answer it and the same cycle goes on: qtdeck cycle --answer $ID \"<your answer>\"" 0
 }
 note() { rec_set --arg n "$1" 'if (.notes | index($n)) then . else .notes += [$n] end'; }
+
+if [ "$STOPPING" = 1 ]; then
+  for id in $(jq -r '.stages[] | select(.state == "running") | .id' "$REC"); do
+    end_stage "$id" "$(stage_get "$id" .duty)" 143
+    [ "$LST" = done ] || stage_patch "$id" '{"state":"failed","verdict":"STOPPED","detail":"you stopped it here; it starts again when you continue"}'
+  done
+  finish stopped "You stopped it. What is finished is kept. To go on from there: qtdeck cycle --resume $ID" 0
+fi
 
 # ---- 0. is there anything to start from ------------------------------------------------------------------------------
 if [ -z "$RESUME" ] && [ -n "$TICKET" ]; then

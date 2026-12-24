@@ -2035,6 +2035,10 @@ def cycle_nodes(r):
             if n["state"] in ("notstarted", "active") and n["id"] != "human":
                 n["state"], n["note"] = "blocked", "Not started: stopped at the cap" if status == "stopped-cap" else "Not started: cycle ceiling"
                 break
+    elif status == "needs-human" and r.get("question"):
+        n = next((n for n in reversed(out) if n["state"] == "done"), None)
+        if n:
+            n["state"], n["note"] = "awaiting", "Has a question"
     elif status in ("needs-human", "failed"):
         started = [n for n in out if n["state"] in ("done", "blocked", "active") and n["id"] != "human"]
         if started and not any(n["state"] == "blocked" for n in out):
@@ -2064,7 +2068,7 @@ def cycle_mission(r, out):
     if q:
         out["question"] = {"stage": str(q.get("stage") or ""), "text": str(q.get("text") or "")[:2000]}
         out["state"] = "awaiting"
-        title, body = "A question for you", "Answer it and the same work goes on. The stages that finished are not repeated."
+        title, body = f"The {out['question']['stage']} asks you", out["question"]["text"]
     elif status in CYCLE_BAD:
         out["blocker"] = {"cause": body, "cls": None, "rerun": False}
         body = "The cycle stopped here. The stages that finished are on the record and are not repeated when it resumes."
@@ -2075,7 +2079,7 @@ def cycle_mission(r, out):
         review = str(r.get("review") or "")[:500]
         nxt = {"running": "The crew is working. Nothing is pushed and no pull request is made for a local ticket.",
                "awaiting-review": f"Review the branch {branch or ''}, merge it yourself if you agree, or connect a GitHub repo to run the reviewers on a pull request.".replace("  ", " "),
-               "needs-human": "Answer the question above and the same work goes on." if q else "A person has to look at this. The reason is above; the ticket stays on the list.",
+               "needs-human": "Answer the question and the same work goes on." if q else "A person has to look at this. The reason is above; the ticket stays on the list.",
                "failed": "The cycle stopped. The ticket stays on the list; resume the cycle from a terminal."}.get(status, "")
         out["ticket"] = {"n": r["ticket"], "branch": branch, "review": review, "next": nxt}
     # the history lens is the stage table: one row per stage, its cost in the detail

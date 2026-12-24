@@ -399,6 +399,7 @@ def until(c):
 qid, rec = asks("Ask me something")
 m = get("/api/mission?id=cycle:" + qid)[1]
 chk("a cycle that asks something waits for the owner with the question, and is not shown as blocked", rec["status"] == "needs-human" and m["state"] == "awaiting" and m["question"] == {"stage": "purser", "text": "should <b>Reset</b> ask first?"} and m["blocker"] is None
+    and m["detail"]["body"] == "should <b>Reset</b> ask first?" and m["pipeline"][0]["state"] == "awaiting"
     and [c["question"] for c in get("/api/state")[1]["cycles"] if c["id"] == qid] == [True])
 good = {"id": qid, "answer": "No, reset at once", "confirm": True}
 chk("  an answer that is empty, too long or not confirmed, and an unknown cycle, are each a 400; a cycle that asks nothing is a 409; none changes the record",

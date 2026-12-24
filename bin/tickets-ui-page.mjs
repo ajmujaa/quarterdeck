@@ -198,9 +198,9 @@ ok("  an empty answer is not sent: the dialog stays", await page.locator("#answe
 await page.locator("#answer-text").evaluate(e => { e.value = "No, reset at once"; });
 await shot("13c-answer");
 await page.locator("#answer-yes").click();
-const answered = () => page.evaluate(id => fetch("/api/mission?id=cycle:" + id).then(r => r.json()).then(m => !m.question), asking);
-let went = false; for (let i = 0; i < 40 && !went; i++) { await sleep(500); went = await answered(); }
-ok("  a written one is sent: the dialog closes, the question goes and the work goes on", went && !(await page.locator("#answer-dlg").evaluate(d => d.open)) && !(await text("#view .mission-main")).includes("ask first?"));
+let went = false;          // the page itself, not the server: the dialog closed and the question left the page
+for (let i = 0; i < 60 && !went; i++) { await sleep(500); went = !(await page.locator("#answer-dlg").evaluate(d => d.open)) && !(await text("#view .mission-main")).includes("ask first?"); }
+ok("  a written one is sent: the dialog closes, the question goes and the work goes on", went && await page.evaluate(id => fetch("/api/mission?id=cycle:" + id).then(r => r.json()).then(m => !m.question), asking), await text("#view .mission-main"));
 
 // ---- a review ticket in the list, and the other widths and theme ----
 const reviewTk = await page.evaluate(() => 1);

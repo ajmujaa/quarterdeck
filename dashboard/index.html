@@ -2392,7 +2392,6 @@ function missionSummary(m){
   const b = m.blocker, d = m.decision, ev = m.evidence;
   const main = (m.pipeline ? pipelineHtml(m.pipeline) : "")
     + callout(TONE[m.state], esc(m.detail.title), esc(m.detail.body), {}).replace(/<\/div>$/, missionActions(m) + "</div>")
-    + (m.question ? callout("awaiting", `The ${esc(m.question.stage)} asks`, esc(m.question.text), {}) : "")
     + (m.ticket ? ticketMission(m) : "")
     + (b ? callout("blocked", b.cls ? "Blocked" : "Why it stopped", esc(b.cause) + (b.cls === "config" ? `<br><span class="sub">Running it again will not fix this. It needs a configuration change first.</span>` : ""), {}).replace("<h3>", `<h3>`) : "")
     + (ev && ev.proof && m.state === "done" ? `<div class="callout done"><h3>Proof</h3><p>${esc(ev.proof)}</p></div>` : "");

@@ -501,6 +501,12 @@ RESULT: RULED 1'
   st_reply 'STANCES_JSON' 'STANCES_JSON: [{"id":"shipwright-1","stance":"agree","note":"n"}]
 RESULT: STANCES 1'
   st_reply 'Build this one ticket' "${1:-RESULT: FIXED the counter resets to zero}"
+  st_reply 'FINDINGS_JSON' "${REVIEW:-FINDINGS_JSON: []
+ADR: searched none
+VERDICT: CLEAN}"
+  st_reply 'TEST_JSON' 'TEST_JSON: {"exists":true,"name":"n","given":"g","when":"w","then":"t","where":"x"}
+ADR: searched none
+RESULT: PROVEN a test in the diff fails without the change'
   st_reply default 'ITEMS_JSON: [{"area":"app","severity":"major","title":"Make counter_reset return zero","claim":"it returns its argument","where":"app.py","why":"the ticket asks for zero","action":"return 0"}]
 RESULT: ITEMS 1'
 }
@@ -534,11 +540,11 @@ refs_before=$(refs_now)
 rm -f "$T/gh-calls"
 cyc tp --ticket "$T7" --apply
 BR7=$(store ".tickets | map(select(.id == $T7)) | .[0].branch")
-ck "cycle --ticket --apply: purser, dev panel and shipwright ran in order, then it stops: awaiting-review" '[ "$RC" = 0 ] && [ "$(jq -r .status "$REC")" = awaiting-review ] && [ "$(jq -r "[.stages[] | select(.state == \"done\") | .id] | join(\" \")" "$REC")" = "purser panel shipwright" ] && [ "$(stg human .state)" = waiting ]'
+ck "cycle --ticket --apply: purser, dev panel and shipwright ran in order, then it stops: awaiting-review (the reviewers are not on for this project)" '[ "$RC" = 0 ] && [ "$(jq -r .status "$REC")" = awaiting-review ] && [ "$(jq -r "[.stages[] | select(.state == \"done\") | .id] | join(\" \")" "$REC")" = "purser panel shipwright" ] && [ "$(stg human .state)" = waiting ]'
 ck "  the record keeps ticket: n and issue: null, and no pull request" '[ "$(jq -r .ticket "$REC")" = "$T7" ] && [ "$(jq -r .issue "$REC")" = null ] && [ "$(jq -r .pr "$REC")" = null ] && [ "$(jq -r .apply "$REC")" = true ] && [ "$(jq -r .kind "$REC")" = cycle ] && [ "$(jq -r .project "$REC")" = tp ]'
 ck "  the shipwright stage is a BRANCH, and the verify result is in the record" '[ "$(stg shipwright .verdict)" = BRANCH ] && grep -q "verify exit 0" <<<"$(stg shipwright .detail)"'
 ck "  the local branch exists with one commit; origin has no new branch; gh was never called" '[ "$BR7" = "ticket/$T7-cycle-me-to-a-branch" ] && [ "$(git -C "$T/work" rev-list --count main..$BR7)" = 1 ] && [ "$(refs_now)" = "$refs_before" ] && nogh'
-ck "  the stages that need a pull request are skipped with the plain reason, never failed" 'R="needs a GitHub pull request: connect a repo with qtdeck repo tp and run them there"; for sid in assayer r1:surveyor r1:marshal r1:lookout r1:pilot r1:inspector caulker; do [ "$(stg $sid .state)" = skipped ] && [ "$(stg $sid .detail)" = "$R" ] && [ "$(stg $sid .verdict)" = SKIPPED ] || { echo "bad $sid"; false; break; }; done'
+ck "  the stages that need a pull request are skipped with the plain reason, never failed" 'R="needs a GitHub pull request: connect a repo with qtdeck repo tp and run them there"; for sid in assayer r1:marshal r1:lookout r1:pilot caulker; do [ "$(stg $sid .state)" = skipped ] && [ "$(stg $sid .detail)" = "$R" ] && [ "$(stg $sid .verdict)" = SKIPPED ] || { echo "bad $sid"; false; break; }; done'
 ck "  the final message names the branch and the review command; the record has them too" 'grep -q "local branch $BR7" <<<"$OUT" && grep -q "diff .*\.\.\.$BR7" <<<"$OUT" && [ "$(jq -r .branch "$REC")" = "$BR7" ] && jq -r .review "$REC" | grep -q "diff .*\.\.\.$BR7" && grep -q "Nothing was pushed and no pull request exists" <<<"$OUT"'
 ck "  the cost of each stage is read back from the spend ledger under this cycle's key" 'jq -e "[.stages[] | select(.state == \"done\") | .cost] | all(. > 0.04 and . < 0.6)" "$REC" >/dev/null && [ "$(jq -s "map(select(.fix == \"cycle:$ID\") | .cost) | add" "$T/state/spend.jsonl")" = "$(jq -r .cost "$REC")" ]'
 ck "  the ticket is in review with the cycle id and the branch; the lock is released; the run ledger has the cycle row" '[ "$(store ".tickets | map(select(.id == $T7)) | .[0].status")" = review ] && [ "$(store ".tickets | map(select(.id == $T7)) | .[0].cycle")" = "$ID" ] && [ ! -d "$T/state/cycle-tp-t$T7.lock" ] && [ "$(jq -r "map(select(.duty == \"cycle\")) | last | .verdict" "$T/state/runs.json")" = AWAITING-REVIEW ]'

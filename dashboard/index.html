@@ -2257,7 +2257,8 @@ function paintCycleFacts(){
   box.innerHTML = `<dl class="cycle-facts"><dt>Expected cost</dt><dd>${cost}</dd>${ceil ? `<dt>Ceiling</dt><dd>${ceil}</dd><dt>Budget left today</dt><dd>${daily}</dd>` : ""}</dl>
     <p class="sub">What it will do</p>
     ${cycleDlg.ticket ? `<ol class="cycle-list"><li>Rewrites the ticket into requirements a stranger could build from.</li><li>A panel of agents plans the change.</li><li>Builds it on a new local branch in your project folder.</li>
-      <li>Stops for you. There is no pull request, so the test writer and the reviewers do not run.</li></ol>
+      <li>Two reviewers read the branch and run your verify command. What they find is listed, not fixed.</li>
+      <li>Stops for you.</li></ol>
     ${callout("awaiting", "It writes a local branch, and it spends money.", "It never pushes, opens a pull request or merges. You review the branch yourself.")}` : `<ol class="cycle-list"><li>Rewrites the issue into requirements a stranger could build from.</li><li>A panel of agents plans the change.</li><li>Builds it on a new branch and opens a pull request.</li>
       <li>A separate agent writes tests from the requirements alone, without seeing the change.</li><li>Five reviewers read the pull request; fixes only what they found, in at most three rounds.</li><li>Stops for you.</li></ol>
     ${callout("awaiting", "It writes a branch and a pull request, and it spends money.", "It never merges, approves or pushes to the main branch. You read the pull request and merge it yourself.")}`}`;

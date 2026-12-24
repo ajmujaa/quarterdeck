@@ -81,6 +81,12 @@ RESULT: RULED 1'
   st_reply 'STANCES_JSON' 'STANCES_JSON: [{"id":"shipwright-1","stance":"agree","note":"n"}]
 RESULT: STANCES 1'
   st_reply 'Build this one ticket' "${1:-RESULT: FIXED the todo logic has the new function and a test}"
+  st_reply 'FINDINGS_JSON' "${REVIEW:-FINDINGS_JSON: []
+ADR: searched none
+VERDICT: CLEAN}"
+  st_reply 'TEST_JSON' 'TEST_JSON: {"exists":true,"name":"n","given":"g","when":"w","then":"t","where":"x"}
+ADR: searched none
+RESULT: PROVEN a test in the diff fails without the change'
   st_reply default 'ITEMS_JSON: [{"area":"logic","severity":"major","title":"Add the function the ticket asks for","claim":"it is missing","where":"src/todos.js","why":"the ticket asks for it","action":"add it"}]
 RESULT: ITEMS 1'
 }
@@ -198,16 +204,22 @@ part3_cycle_cli() {
   setreg '.["sample-react"].duties += ["purser", "panel"]'
   cyc sample-react --ticket 1
   ck "without --apply it only reports: the purser and the dev panel are previewed, nothing is written, no branch exists, no gh call" '[ "$RC" = 0 ] && [ "$(jq -r .status "$REC")" = report-only ] && grep -q "Add --apply" <<<"$OUT" && [ -z "$(git -C "$P" branch --list "ticket/*")" ] && [ "$(store sample-react ".tickets[0].status")" = open ] && nogh'
+  # a bug planted in the build: the surveyor finds it on the local branch
+  REVIEW='FINDINGS_JSON: [{"file":"src/todos.js","line":3,"severity":"major","title":"clearCompleted drops the wrong items","body":"PLANTED"}]
+ADR: searched none
+VERDICT: FINDINGS 1' crew_replies
   : > "$T/claude-calls"
   cyc sample-react --ticket 1 --apply
   BR=$(store sample-react ".tickets[0].branch")
-  ck "cycle --ticket 1 --apply runs the purser, the dev panel and the shipwright in that order, then stops for a person: awaiting-review" '[ "$RC" = 0 ] && [ "$(jq -r .status "$REC")" = awaiting-review ] && [ "$(jq -r "[.stages[] | select(.state == \"done\") | .id] | join(\" \")" "$REC")" = "purser panel shipwright" ] && [ "$(stg human .state)" = waiting ]'
+  ck "cycle --ticket 1 --apply runs the purser, the dev panel, the shipwright and the two reviewers that need no pull request, then stops for a person: awaiting-review" '[ "$RC" = 0 ] && [ "$(jq -r .status "$REC")" = awaiting-review ] && [ "$(jq -r "[.stages[] | select(.state == \"done\") | .id] | join(\" \")" "$REC")" = "purser panel shipwright r1:surveyor r1:inspector" ] && [ "$(stg human .state)" = waiting ]'
   ck "  the stand-in model answered every stage; the real claude binary never ran" '[ ! -e "$T/claude-was-run" ] && [ "$(calls_n)" -ge 4 ]'
   cp "$T/claude-calls" "$T/cycle-prompts"                                          # part 7 reads the shipwright's prompt from here
   ck "  the local branch ticket/1-<slug> exists in the temp checkout with exactly one commit on top of main" '[ "$BR" = ticket/1-clear-the-completed-todos ] && [ "$(git -C "$P" rev-list --count main..$BR)" = 1 ] && [ "$(git -C "$P" log -1 --format=%s $BR)" = "build: Clear the completed todos" ]'
   ck "  the branch holds the change the stand-in builder made: clearCompleted in src/todos.js and a test for it" 'git -C "$P" show $BR:src/todos.js | grep -q "export function clearCompleted" && git -C "$P" show $BR:src/todos.test.mjs | grep -q "clearCompleted drops the done items"'
   ck "  git diff main...<branch> touches only src/todos.js and src/todos.test.mjs: not package.json, not the lockfile" '[ "$(files_in "$P" $BR)" = "src/todos.js src/todos.test.mjs " ] && ! git -C "$P" diff --name-only main...$BR | grep -qE "package(-lock)?\.json"'
   ck "  the project checkout is left alone: still on main, clean, with no worktree left behind" '[ "$(git -C "$P" rev-parse --abbrev-ref HEAD)" = main ] && [ -z "$(git -C "$P" status --porcelain)" ] && [ -z "$(find "$T/workspace" -maxdepth 1 -type d -name "wt-*")" ] && [ "$(git -C "$P" worktree list | wc -l | tr -d " ")" = 1 ]'
+  ck "  the finding reaches the owner: in the record, in the last message and in --status, with its file and line" '[ "$(jq -c "[.findings[] | [.file, .line, .title]]" "$REC")" = "[[\"src/todos.js\",3,\"clearCompleted drops the wrong items\"]]" ] && grep -q "1 finding" <<<"$OUT" && $QD cycle --status "$ID" | grep -qF "[major] src/todos.js:3  clearCompleted drops the wrong items"'
+  ck "  both reviewers were given the diff of the local branch, and the inspector the ticket, and the inspector ran the verify command there" '[ "$(jq -r "select(.prompt | contains(\"FINDINGS_JSON\") or contains(\"TEST_JSON\")) | select(.prompt | contains(\"+export function clearCompleted\")) | 1" "$T/claude-calls" | wc -l | tr -d " ")" = 2 ] && jq -r "select(.prompt | contains(\"TEST_JSON\")) | .prompt" "$T/claude-calls" | grep -q "clearCompleted of a list with one done item" && [ "$(stg r1:inspector .verdict)" = PROVEN ]'
   ck "  no remote exists and nothing was pushed (no remote at all, no remote-tracking ref)" '[ -z "$(git -C "$P" remote)" ] && [ -z "$(git -C "$P" for-each-ref refs/remotes)" ]'
   ck "  the gh stand-in log has no issue, pr or repo call (it is empty)" '[ "$(ghn "^gh (issue|pr|repo)")" = 0 ] && nogh'
   ck "  the verify command ran before and after the build, and its result is in the shipwright detail: checks: verify exit 0" 'grep -q "baselining local checks" <<<"$OUT" && grep -q "re-running local checks" <<<"$OUT" && grep -qF "checks: verify exit 0" <<<"$(stg shipwright .detail)" && [ "$(stg shipwright .verdict)" = BRANCH ]'
@@ -216,7 +228,7 @@ part3_cycle_cli() {
   ck "  the built branch really passes the project's own offline check: node --test on its files passes all 6 tests, the new one among them" '[ "$(cd "$T/exported" && node --test 2>&1 | grep -cE "^(#|ℹ) (pass 6|fail 0)$")" = 2 ]'
   ck "  the ticket is in review with its branch and the cycle id; the cycle lock is released" '[ "$(store sample-react ".tickets[0].status")" = review ] && [ "$(store sample-react ".tickets[0].cycle")" = "$ID" ] && [ ! -d "$T/state/cycle-sample-react-t1.lock" ]'
   ck "  the cycle record: ticket 1, no issue, no pull request, apply true, the branch and the review command" '[ "$(jq -r .ticket "$REC")" = 1 ] && [ "$(jq -r .issue "$REC")" = null ] && [ "$(jq -r .pr "$REC")" = null ] && [ "$(jq -r .apply "$REC")" = true ] && [ "$(jq -r .branch "$REC")" = "$BR" ] && jq -r .review "$REC" | grep -q "diff .*\.\.\.$BR"'
-  ck "  the stages that need a pull request are skipped with the plain reason, never failed" 'R="needs a GitHub pull request: connect a repo with qtdeck repo sample-react and run them there"; for sid in assayer r1:surveyor r1:marshal r1:lookout r1:pilot r1:inspector caulker; do [ "$(stg $sid .state)" = skipped ] && [ "$(stg $sid .detail)" = "$R" ] && [ "$(stg $sid .verdict)" = SKIPPED ] || { echo "bad $sid"; false; break; }; done'
+  ck "  the stages that need a pull request are skipped with the plain reason, never failed" 'R="needs a GitHub pull request: connect a repo with qtdeck repo sample-react and run them there"; for sid in assayer r1:marshal r1:lookout r1:pilot caulker; do [ "$(stg $sid .state)" = skipped ] && [ "$(stg $sid .detail)" = "$R" ] && [ "$(stg $sid .verdict)" = SKIPPED ] || { echo "bad $sid"; false; break; }; done'
   ck "  the last message names the branch, the review command, and says nothing was pushed and no pull request exists" 'grep -q "local branch $BR" <<<"$OUT" && grep -q "diff .*\.\.\.$BR" <<<"$OUT" && grep -q "Nothing was pushed and no pull request exists" <<<"$OUT"'
   local cid=$ID
   cyc --status "$cid"
@@ -244,7 +256,7 @@ part3_cycle_cli() {
   ck "--resume goes on at the failed stage: the purser and the panel are not asked again (they were asked $early times), the shipwright builds once" '[ "$RC" = 0 ] && [ "$ID" = "$fid" ] && [ "$early" -ge 2 ] && [ "$again" = 0 ] && [ "$builds" = 1 ] && [ "$(jq -r .status "$REC")" = awaiting-review ] && [ "$(jq -r .resumed "$REC")" = 1 ]'
   ck "  a check that exits 127 is explained: the command was not found, the crew never installs, and what to change" 'grep -q "build exit 127" <<<"$OUT" && grep -q "exit 127 means that command was not found" <<<"$OUT" && grep -q "never installs" <<<"$OUT" && grep -qF "needs no install" <<<"$OUT"'
   ck "  the shipwright of a project with a repo but no origin remote says the checkout has no origin remote and names the repo, and does not say to connect a repo" 'grep -q "no .origin. remote" <<<"$OUT" && grep -q "o/sample-react" <<<"$OUT" && ! grep -q "connect a repo with" <<<"$OUT"'
-  ck "  the skipped pull request stages say the same: the checkout has no origin remote, not connect a repo" 'for sid in assayer r1:surveyor caulker; do [ "$(stg $sid .state)" = skipped ] && stg $sid .detail | grep -q "no .origin. remote" && ! stg $sid .detail | grep -q "connect a repo" || { echo "bad $sid"; false; break; }; done && ! grep -q "connect a repo (qtdeck repo" <<<"$OUT" && grep -q "add an .origin. remote that points at o/sample-react" <<<"$OUT"'
+  ck "  the skipped pull request stages say the same: the checkout has no origin remote, not connect a repo" 'for sid in assayer r1:pilot caulker; do [ "$(stg $sid .state)" = skipped ] && stg $sid .detail | grep -q "no .origin. remote" && ! stg $sid .detail | grep -q "connect a repo" || { echo "bad $sid"; false; break; }; done && ! grep -q "connect a repo (qtdeck repo" <<<"$OUT" && grep -q "add an .origin. remote that points at o/sample-react" <<<"$OUT"'
   ck "  ticket 2 now has its own branch with one commit that adds summary, and the checkout is still clean on main" '[ "$(git -C "$P" rev-list --count main..ticket/2-show-a-summary-line)" = 1 ] && git -C "$P" show ticket/2-show-a-summary-line:src/todos.js | grep -q "export function summary" && [ "$(git -C "$P" rev-parse --abbrev-ref HEAD)" = main ] && [ -z "$(git -C "$P" status --porcelain)" ]'
   ck "  all along, nothing was pushed and gh was never called" '[ -z "$(git -C "$P" remote)" ] && nogh'
 }
@@ -350,8 +362,8 @@ chk("the mission appears in the dashboard's mission list (the state's cycles) an
     and mine["issue"] is None and (mine.get("branch") or "").startswith("ticket/2-"), mine)
 st, m = get("/api/mission?id=cycle:" + cid)
 nodes = {n["id"]: n for n in m["pipeline"]}
-chk("/api/mission shows ticket #2, the crew's steps (brief, build) done, review and seal skipped and never blocked, and a person awaited", st == 200 and "ticket #2" in m["title"] and m["state"] == "awaiting"
-    and nodes["brief"]["state"] == "done" and nodes["build"]["state"] == "done" and nodes["review"]["state"] == "skipped" and nodes["seal"]["state"] == "skipped" and nodes["human"]["state"] == "awaiting"
+chk("/api/mission shows ticket #2, the crew's steps (brief, build, review) done, seal skipped and never blocked, and a person awaited", st == 200 and "ticket #2" in m["title"] and m["state"] == "awaiting"
+    and nodes["brief"]["state"] == "done" and nodes["build"]["state"] == "done" and nodes["review"]["state"] == "done" and nodes["seal"]["state"] == "skipped" and nodes["human"]["state"] == "awaiting"
     and not any(n["state"] in ("blocked", "failed") for n in m["pipeline"]), m.get("pipeline"))
 skipped = [h for h in m["history"] if h["verdict"] == "SKIPPED"]
 chk("  the history has the purser, the dev panel and the shipwright, the verify result, and the pull-request stages as SKIPPED with the reason", len(skipped) >= 4

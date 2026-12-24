@@ -2476,6 +2476,24 @@ _card_src = _src[_src.index("def card_view"):_src.index("def board_snapshot")]
 check("the card code has no write verb: no comment, edit, close, label or merge call", not _re2.search(r"\"(comment|edit|close|reopen|label|merge|create|delete|lock|transfer)\"|--add-|--remove-|--body", _card_src))
 
 
+# ---- Fleet: launchd jobs are read only (bin/fleetview.py kind "launchd") ----
+import plistlib as _pl, types as _ty, fleetview as _fv
+_ld = pathlib.Path(__import__("tempfile").mkdtemp()); (_ld / "x.log").write_text("a\nb\n")
+(_ld / "com.t.every.plist").write_bytes(_pl.dumps({"Label": "com.t.every", "StartInterval": 900, "StandardOutPath": str(_ld / "x.log")}))
+(_ld / "com.t.weekly.plist").write_bytes(_pl.dumps({"Label": "com.t.weekly", "StartCalendarInterval": {"Weekday": 1, "Hour": 9, "Minute": 30}}))
+def _lrun(argv, **kw):
+    lab = argv[-1].rsplit("/", 1)[1]
+    return _ty.SimpleNamespace(returncode=1 if lab == "com.t.weekly" else 0, stdout="\tlast exit code = 78\n" if lab == "com.t.every" else "")
+_lsrc, _lerr = _fv._source({"id": "d", "kind": "launchd", "jobs": [{"label": "com.t.every"}, {"label": "com.t.weekly"}, {"label": "com.t.gone"}]})
+assert not _lerr, _lerr
+_lj = {j["id"]: j for j in _fv.launchd_status(_lsrc, _lrun, _ld)["jobs"]}
+assert _lj["com.t.every"]["state"] == "failed" and _lj["com.t.every"]["schedule"] == "every 15 min" and _lj["com.t.every"]["log"] == ["a", "b"], _lj
+assert _lj["com.t.weekly"]["state"] == "paused" and _lj["com.t.weekly"]["schedule"] == "Mondays 09:30", _lj
+assert [_fv.schedule_text(p) for p in ({"StartCalendarInterval": {"Minute": 30}}, {"StartInterval": 20}, {"StartCalendarInterval": {"Hour": 7}})] == ["every hour at :30", "every 20 s", "daily 07:00"]
+assert _lj["com.t.gone"]["state"] == "unknown" and all(j["actions"] == [] for j in _lj.values())
+assert _fv._source({"id": "d", "kind": "launchd", "jobs": [{"label": "../x; rm"}]})[1], "a label with a slash or space must be refused"
+assert _fv.action_argv({"sources": [_lsrc]}, "d", "com.t.every", "pause") == "unknown source or job", "launchd jobs take no action"
+
 # ---- Fleet: local agent folders (bin/fleetview.py). It can start and stop things, so the safety rules are tested, not assumed ----
 import fleetview as _fv, tempfile as _tf, json as _fj, os as _fo
 _ft = pathlib.Path(_tf.mkdtemp())
@@ -3190,6 +3208,13 @@ with _tf.TemporaryDirectory() as _fd:
         _fr = {r["agent"]: r for r in _fs["runs"]}
         check("fleet: live flow lists each named sub-agent as running or done, and counts the unnamed stops without showing them as running",
               _fr["fork"]["running"] and not _fr["auditor"]["running"] and _fr["auditor"]["ended_ago"] == 10 and _fs["unnamed_stops"] == 1 and _fs["running_agents"] == ["fork"], _fs)
+        _E = lambda t, ev, a="", i="": {"t": t, "event": ev, "session": "f3xxxxxxxx", "worktree": "w", "branch": "b", "agent": a, "aid": i}
+        _fi = _fv.build_sessions([_E(1000.0, "prompt"), _E(1001.0, "agent_start", "general-purpose", "a1"), _E(1002.0, "agent_start", "general-purpose", "a2"),
+                                  _E(1003.0, "agent_start", "general-purpose", "a3"), _E(1010.0, "agent_stop", "", "a2"), _E(1012.0, "agent_stop", "", "zz")], now=1020.0)[0]
+        _fk = {r["started_ago"]: r for r in _fi["runs"]}
+        check("fleet: live flow: agents of the same name are told apart by id, a nameless stop closes its own start, and an unknown id is only counted",
+              [r["running"] for r in _fi["runs"]] == [True, False, True] and _fk[18]["took"] == 8 and _fi["running_agents"] == ["general-purpose"]
+              and _fi["unnamed_stops"] == 1, _fi)
         _fe = _fv.build_sessions([{"t": 1000.0, "event": "agent_start", "session": "f2xxxxxxxx", "worktree": "w", "branch": "b", "agent": "fork"},
                                   {"t": 1005.0, "event": "stop", "session": "f2xxxxxxxx", "worktree": "w", "branch": "b", "agent": ""}], now=1010.0)[0]
         check("fleet: live flow: a finished turn closes every run still open, so nothing animates after it", not _fe["runs"][0]["running"] and _fe["running_agents"] == [], _fe)

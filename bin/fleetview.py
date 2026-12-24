@@ -8,6 +8,8 @@ this repository):
                   `<cli> test <job>`). Quarterdeck calls that command; it does not reimplement the scheduler.
   repo-agents     a repository that holds its own agents as markdown (agents/*.md), its own workflow commands
                   (commands/*.md) and, while agents work, worktrees. Read only.
+  launchd         background jobs macOS runs from ~/Library/LaunchAgents, listed by label. Read only: schedule, whether it is loaded,
+                  its last exit code and the last lines of its log. It never loads, unloads or starts one.
   reported        no folder at all: any script, job or agent that appends one line per event to state/fleet-events/<id>.jsonl
                   (`qtdeck fleet report`, bin/fleetreport.py). The owner registers the id first (`qtdeck fleet source add`).
 
@@ -23,6 +25,7 @@ location.
 import json
 import os
 import re
+import plistlib
 import subprocess
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -35,7 +38,9 @@ CONFIG = _home.resolve() / "config" / "fleet.local.json"
 SAFE_ID = re.compile(r"^[a-z0-9][a-z0-9_-]{0,30}$")
 SYNC_ACTIONS = ("pause", "resume")
 ASYNC_ACTIONS = ("test",)
-KINDS = ("command-fleet", "repo-agents", "reported")
+KINDS = ("command-fleet", "repo-agents", "reported", "launchd")
+LABEL = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,100}")
+AGENTS_DIR = Path.home() / "Library" / "LaunchAgents"
 LOG_LINES, LOG_WIDTH, MAX_AGENTS, MAX_TREES, MAX_HEAD_LOOKUPS = 3, 200, 60, 80, 25
 
 
@@ -58,6 +63,14 @@ def _source(raw):
     if kind == "reported":      # nothing on disk to look at: only the events the source reports about itself
         return {"id": sid, "kind": kind, "title": str(raw.get("title") or sid)[:80], "about": str(raw.get("about") or "")[:300], "root": None, "project": "",
                 "implicit": False, "crew": []}, None
+    if kind == "launchd":       # jobs are looked up by label in the owner's LaunchAgents folder; no folder of its own
+        jobs = []
+        for j in raw.get("jobs") or []:
+            if not isinstance(j, dict) or not LABEL.fullmatch(str(j.get("label", ""))):
+                return None, f"{sid}: every job needs a launchd label of letters, digits, . - or _"
+            jobs.append({"id": j["label"], "label": j["label"], "name": str(j.get("name") or j["label"])[:40], "what": str(j.get("what") or "")[:200]})
+        return {"id": sid, "kind": kind, "title": str(raw.get("title") or sid)[:80], "about": str(raw.get("about") or "")[:300], "root": None, "project": "",
+                "implicit": False, "crew": [], "jobs": jobs}, None
     root = Path(str(raw.get("path", ""))).expanduser()
     if not root.is_dir():
         return None, f"{sid}: its folder does not exist"
@@ -446,6 +459,64 @@ def command_status(src, runner=subprocess.run):
     return {"id": src["id"], "kind": src["kind"], "project": src["project"], "title": src["title"], "about": src["about"], "jobs": jobs, "error": err}
 
 
+DAYS = ("Sundays", "Mondays", "Tuesdays", "Wednesdays", "Thursdays", "Fridays", "Saturdays")
+
+
+def schedule_text(plist):
+    """A short phrase for when a job runs, from its plist."""
+    n = plist.get("StartInterval")
+    if isinstance(n, int) and n > 0:
+        return f"every {n} s" if n < 60 else f"every {n // 60} min" if n < 3600 else f"every {n / 3600:g} h"
+    cal = plist.get("StartCalendarInterval")
+    cal = cal[0] if isinstance(cal, list) and cal else cal
+    if isinstance(cal, dict):
+        if "Hour" not in cal and isinstance(cal.get("Minute"), int) and not {"Weekday", "Day", "Month"} & set(cal):
+            return f"every hour at :{cal['Minute']:02d}"          # launchd reads a missing key as "any"
+        at = f"{cal.get('Hour', 0):02d}:{cal.get('Minute', 0):02d}" if isinstance(cal.get("Hour", 0), int) and isinstance(cal.get("Minute", 0), int) else ""
+        wd, day = cal.get("Weekday"), cal.get("Day")
+        when = DAYS[wd % 7] if isinstance(wd, int) else f"day {day} of the month" if isinstance(day, int) else "daily"
+        return f"{when} {at}".strip()
+    return "kept running" if plist.get("KeepAlive") else "at login" if plist.get("RunAtLoad") else ""
+
+
+def launchd_job(job, runner=subprocess.run, agents_dir=None):
+    try:
+        with open(Path(agents_dir or AGENTS_DIR) / (job["label"] + ".plist"), "rb") as f:
+            plist = plistlib.load(f)
+    except (OSError, ValueError, plistlib.InvalidFileException):
+        plist = None
+    out = {"id": job["id"], "name": job["name"], "what": job["what"], "state": "unknown", "raw": "no plist found", "pill": "no plist", "next": "",
+           "schedule": schedule_text(plist) if plist else "", "last_activity_ago": None, "log": [], "actions": []}
+    if plist:
+        paths = [plist.get("StandardOutPath"), plist.get("StandardErrorPath")]
+        path = next((p for p in paths if isinstance(p, str) and os.path.isfile(p)), None)
+        out["log"], out["last_activity_ago"] = tail(path) if path else ([], None)
+        try:
+            r = runner(["launchctl", "print", f"gui/{os.getuid()}/{job['label']}"], capture_output=True, text=True, timeout=10, env=_env())
+        except (OSError, subprocess.SubprocessError):
+            r = None
+        if r is None:
+            out.update(raw="could not ask launchd", pill="unknown")
+        elif r.returncode != 0:
+            out.update(state="paused", raw="not loaded", pill="not loaded")
+        else:
+            m = re.search(r"last exit code = (\d+)", r.stdout)
+            code = int(m.group(1)) if m else 0
+            if re.search(r"^\s*pid = \d+", r.stdout, re.M):
+                out.update(state="on", raw="running now", pill="running now")
+            elif code:
+                out.update(state="failed", raw=f"last exit {code}", pill=f"failed, exit {code}")
+            else:
+                out.update(state="on", raw="loaded", pill="loaded")
+    return out
+
+
+def launchd_status(src, runner=subprocess.run, agents_dir=None):
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        jobs = list(pool.map(lambda j: launchd_job(j, runner, agents_dir), src["jobs"]))
+    return {"id": src["id"], "kind": src["kind"], "project": "", "title": src["title"], "about": src["about"], "jobs": jobs, "error": ""}
+
+
 def reported_status(src):
     ev = read_events(src["id"])
     return {"id": src["id"], "kind": src["kind"], "project": "", "title": src["title"], "about": src["about"], "implicit": False,
@@ -491,7 +562,8 @@ def read_events(source_id, directory=None, limit=6000):
             continue
         if isinstance(e, dict) and e.get("event") in EVENT_KINDS and isinstance(e.get("t"), (int, float)) and re.fullmatch(r"[\w-]{1,80}", str(e.get("session", ""))):
             out.append({"t": float(e["t"]), "event": e["event"], "session": e["session"], "worktree": str(e.get("worktree", ""))[:60],
-                        "branch": str(e.get("branch", ""))[:80], "agent": str(e.get("agent", ""))[:40]})
+                        "branch": str(e.get("branch", ""))[:80], "agent": str(e.get("agent", ""))[:40],
+                        "aid": str(e.get("aid", "")) if re.fullmatch(r"[A-Za-z0-9_-]{1,40}", str(e.get("aid", ""))) else ""})
     return out
 
 
@@ -530,7 +602,13 @@ def build_sessions(events, now=None):
             s["state"] = "working" if s["state"] != "ended" else "ended"
             s["open"][e["agent"]] = s["open"].get(e["agent"], 0) + 1
             s["used"][e["agent"]] = s["used"].get(e["agent"], 0) + 1
-            s["runs"].append({"agent": e["agent"], "t0": e["t"], "t1": None})
+            s["runs"].append({"agent": e["agent"], "aid": e.get("aid", ""), "t0": e["t"], "t1": None})
+        elif k == "agent_stop" and e.get("aid") and any(r["aid"] == e["aid"] and r["t1"] is None for r in s["runs"]):
+            r = next(r for r in s["runs"] if r["aid"] == e["aid"] and r["t1"] is None)       # an id pairs this stop with its own start, named or not
+            r["t1"] = e["t"]
+            s["open"][r["agent"]] = s["open"].get(r["agent"], 1) - 1
+            if s["open"][r["agent"]] <= 0:
+                del s["open"][r["agent"]]
         elif k == "agent_stop" and e["agent"] and s["open"].get(e["agent"]):
             s["open"][e["agent"]] -= 1
             if not s["open"][e["agent"]]:
@@ -549,7 +627,7 @@ def build_sessions(events, now=None):
             s["state"] = "quiet"
         out.append({"id": s["id"], "state": s["state"], "worktree": s["worktree"], "branch": s["branch"], "home": s["home"], "home_branch": s["home_branch"], "turns": s["turns"],
                     "running_agents": sorted(s["open"]), "unnamed_stops": s["unnamed"],
-                    "runs": [{"agent": r["agent"], "running": r["t1"] is None, "started_ago": int(now - r["t0"]), "ended_ago": None if r["t1"] is None else int(now - r["t1"])} for r in s["runs"][-12:]][::-1], "agents_used": dict(sorted(s["used"].items(), key=lambda kv: -kv[1])),
+                    "runs": [{"agent": r["agent"], "running": r["t1"] is None, "started_ago": int(now - r["t0"]), "ended_ago": None if r["t1"] is None else int(now - r["t1"]), "took": None if r["t1"] is None else int(r["t1"] - r["t0"])} for r in s["runs"][-12:]][::-1], "agents_used": dict(sorted(s["used"].items(), key=lambda kv: -kv[1])),
                     "started_ago": int(now - s["first"]), "last_ago": int(age), "state_ago": int(now - s["state_t"])})
     rank = {"working": 0, "idle": 1, "quiet": 2, "ended": 3}
     return sorted(out, key=lambda x: (rank[x["state"]], x["last_ago"]))
@@ -566,7 +644,8 @@ def projects(cfg=None):
 def snapshot(cfg=None, runner=subprocess.run):
     cfg = cfg or load_config()
     def one(s):
-        return command_status(s, runner) if s["kind"] == "command-fleet" else reported_status(s) if s["kind"] == "reported" else repo_status(s, runner)
+        return (command_status(s, runner) if s["kind"] == "command-fleet" else reported_status(s) if s["kind"] == "reported"
+                else launchd_status(s, runner) if s["kind"] == "launchd" else repo_status(s, runner))
     with ThreadPoolExecutor(max_workers=6) as pool:                 # each project is its own git and gh calls: read them side by side, keep the order
         out = list(pool.map(one, cfg["sources"]))
     out += agentsources.fleet_sources()                              # the sources added in a form: their last snapshots, no network here (bin/agentsources.py)

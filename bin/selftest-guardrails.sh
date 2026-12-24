@@ -255,7 +255,7 @@ if st_have_browser || node "$REAL/bin/guardrails-page.mjs" probe >/dev/null 2>&1
   if [ "$rc" != 0 ] && [ "$nf" = 0 ]; then printf '  FAIL  the page test crashed (exit %s): %s\n' "$rc" "$(printf '%s\n' "$out" | tail -3 | tr '\n' ' ')"; fails=$((fails + 1)); fi
   [ -z "${QD_KEEP_SHOTS:-}" ] || cp -R "$T/shots" "$QD_KEEP_SHOTS"
 else
-  st_skip "no browser can start here: the guardrails card checks (locked rules, add, move, edit, save, reload, remove, Calm, 390px) are not run"
+  st_skip_browser "the guardrails card checks (locked rules, add, move, edit, save, reload, remove, Calm, 390px) are not run"
 fi
 
 st_done

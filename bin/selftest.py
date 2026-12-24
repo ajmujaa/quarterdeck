@@ -4296,7 +4296,7 @@ check("a11y: every text token reads at 4.5:1 or better on every surface in both 
 # the browser half, when Playwright and a Chromium are installed (skipped, never passed, when they are not)
 if _nodeok.path():
     _a11y = _sp.run(["node", "--no-warnings", str(ROOT / "bin" / "a11y-check.mjs"), "--quick"], capture_output=True, text=True, timeout=300)
-    if _a11y.returncode == 3: print("  skip  a11y in a browser: " + (_a11y.stdout.strip()[:120] or "no Playwright"))
+    if _a11y.returncode == 3 and os.environ.get("QUARTERDECK_REQUIRE_BROWSER") != "1": print("  skip  a11y in a browser: " + (_a11y.stdout.strip()[:120] or "no Playwright"))
     else: check("a11y in a browser (bin/a11y-check.mjs --quick: names, ids, headings, landmarks, aria, contrast, skip link, dialog focus trap and return, Brain Esc)", _a11y.returncode == 0, (_a11y.stdout + _a11y.stderr)[-500:])
 else:
     print("  skip  a11y in a browser: node is not installed")

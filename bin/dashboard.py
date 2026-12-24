@@ -1210,7 +1210,7 @@ def _sync_fix_status():
             FIXES.mkdir(parents=True, exist_ok=True)
             write_json(f, rec)
             written += 1
-    return written + _sync_pr_records()
+    return written + _sync_pr_records() + _sync_cycle_pr_records()
 
 
 # ---- a pull request that merged, whatever started the fix -----------------------
@@ -1296,6 +1296,30 @@ def _sync_pr_records():
     for rec in list(fix_index(running_locks()).values()):
         if rec.get("status") in ("pr", "closed") and refresh_fix(rec, 20) is not rec:
             n += 1
+    return n
+
+
+def _sync_cycle_pr_records():
+    """The scheduled pass: every awaiting-review cycle record with a pull request URL."""
+    if demo_on():
+        return 0
+    if not CYCLES.is_dir():
+        return 0
+    n = 0
+    for f in CYCLES.glob("cyc-*.json"):
+        rec = read_json(f, None)
+        if not isinstance(rec, dict) or rec.get("status") != "awaiting-review" or not isinstance(rec.get("pr"), str):
+            continue
+        if rec.get("pr_state") in ("merged", "closed"):
+            continue
+        info = pr_state(rec["pr"], 20)
+        if not info or info["state"] not in ("merged", "closed"):
+            continue
+        cur = read_json(f, None)
+        if not isinstance(cur, dict) or cur.get("status") != "awaiting-review" or cur.get("pr_state") in ("merged", "closed"):
+            continue
+        write_json(f, {**cur, "pr_state": info["state"]})
+        n += 1
     return n
 
 

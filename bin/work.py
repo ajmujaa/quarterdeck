@@ -86,7 +86,11 @@ def dash():
 
 def settled(r):
     """A local branch that was merged or deleted is decided: there is nothing left to do for it."""
-    if r.get("status") != "awaiting-review" or not r.get("branch"):
+    if r.get("status") != "awaiting-review":
+        return False
+    if r.get("pr_state") in ("merged", "closed"):
+        return True
+    if not r.get("branch"):
         return False
     import safegit
     ent = dash().read_json(dash().PROJECTS_FILE, {}).get(r.get("project")) or {}

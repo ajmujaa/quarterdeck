@@ -3850,6 +3850,41 @@ check("cycle: the demo cycle opens as a mission, read through the same function 
 _idx_cy = (ROOT / "dashboard" / "index.html").read_text()
 check("cycle: the Mission list reads S.cycles and the page has no control that starts, resumes or stops a cycle",
       "S.cycles" in _idx_cy and "cycle:" in _idx_cy and not _re.search(r"post\(\"/api/[a-z]+\", *\{[^}]*cycle", _idx_cy) and "qtdeck cycle --resume" not in _idx_cy)
+# ---- settled: a cycle with a known pr_state is settled without a git check or network call ----
+_ws = importlib.util.spec_from_file_location("work", ROOT / "bin" / "work.py")
+_wm = importlib.util.module_from_spec(_ws); _ws.loader.exec_module(_wm)
+check("settled: a cycle whose pr_state is merged or closed is settled without a git check or network call",
+      _wm.settled({**_cy, "pr_state": "merged"}) is True and _wm.settled({**_cy, "pr_state": "closed"}) is True)
+check("settled: pr_state open or absent is not settled; without a branch it falls through to False",
+      _wm.settled({**_cy, "pr_state": "open"}) is False and _wm.settled({**_cy}) is False)
+check("settled: a record that is not awaiting-review is not settled even when pr_state is merged",
+      _wm.settled({**_cy, "status": "running", "pr_state": "merged"}) is False)
+# ---- _sync_cycle_pr_records: a merged PR is written as pr_state to the cycle record; already-synced records are skipped ----
+import stat as _stat
+_sc_td = _tf.mkdtemp()
+_sc_ghd = _tf.mkdtemp()
+_sc_gh = Path(_sc_ghd) / "fake_gh"
+_sc_gh.write_text('#!/usr/bin/env python3\nimport json,sys\nprint(json.dumps({"state":"MERGED","mergedAt":"2026-01-01T00:00:00Z","mergeCommit":{"oid":"abc1234def5678"}}))\n')
+_sc_gh.chmod(_sc_gh.stat().st_mode | _stat.S_IEXEC | _stat.S_IXGRP | _stat.S_IXOTH)
+_saved_sc = d.relocate_state(Path(_sc_td))
+_old_scgh = _os0.environ.get("QUARTERDECK_GH")
+_os0.environ["QUARTERDECK_GH"] = str(_sc_gh)
+try:
+    (Path(_sc_td) / "cycles").mkdir()
+    _scf = Path(_sc_td) / "cycles" / "cyc-a-7-1.json"
+    _scf.write_text(_json.dumps({**_cy, "status": "awaiting-review"}))
+    _scn = d._sync_cycle_pr_records()
+    _scr = _json.loads(_scf.read_text())
+    check("sync cycle pr: a merged PR writes pr_state: merged to the cycle record without changing status",
+          _scn == 1 and _scr.get("pr_state") == "merged" and _scr.get("status") == "awaiting-review")
+    check("sync cycle pr: a cycle whose pr_state is already set is not updated on the next pass",
+          d._sync_cycle_pr_records() == 0)
+finally:
+    d.restore_state(_saved_sc)
+    if _old_scgh is None:
+        _os0.environ.pop("QUARTERDECK_GH", None)
+    else:
+        _os0.environ["QUARTERDECK_GH"] = _old_scgh
 
 # ---- showcase case study: nothing private survives the sanitizing step ----
 _dirty = ("see /Users/bob/Projects/x/a.py, ~/notes/b.md and C:\\Users\\bob\\x.txt; https://git.corp.example.com/x/pull/3; token=ghp_abcdefghijklmnop1234; "

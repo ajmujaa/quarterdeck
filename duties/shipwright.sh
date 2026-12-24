@@ -109,7 +109,9 @@ fi
 
 # A branch that already holds a build of this ticket is the owner's to review or throw away; building again would reset it.
 if [ -n "$TICKET" ] && safe_git -C "$SOURCE_REPO_DIR" rev-parse --verify -q "refs/heads/$BRANCH" >/dev/null 2>&1; then
-  ahead=$(safe_git -C "$SOURCE_REPO_DIR" rev-list --count "$BASE..$BRANCH" 2>/dev/null || echo 0)
+  # against origin too: a run that failed leaves the branch where it started, on the freshest base, which the owner's own $BASE may not have yet
+  not=("$BASE"); safe_git -C "$SOURCE_REPO_DIR" rev-parse --verify -q "refs/remotes/origin/$BASE" >/dev/null 2>&1 && not+=("refs/remotes/origin/$BASE")
+  ahead=$(safe_git -C "$SOURCE_REPO_DIR" rev-list --count "$BRANCH" --not "${not[@]}" 2>/dev/null || echo 1)
   if [ "${ahead:-0}" != 0 ]; then
     record_run "$PROJECT" shipwright REFUSED "$REF: the branch $BRANCH already holds a build"
     die "refused: the branch $BRANCH already holds an earlier build of this ticket. Review it (git -C $SOURCE_REPO_DIR diff $BASE...$BRANCH) or throw it away (git -C $SOURCE_REPO_DIR branch -D $BRANCH), then run this again"
@@ -243,7 +245,10 @@ ${FOCUS:+$FOCUS
 $CHECK_LIST
   That is their state on an untouched tree, so any failure already there is not
   yours. The harness runs all of them again after you stop and refuses the
-  change if any gets worse — finding that out yourself now is cheaper.")
+  change if any gets worse — finding that out yourself now is cheaper.
+  Run each as it is written, from this folder.")
+- Nobody can answer you while you work. If a command is refused, do not ask for
+  approval: go on without it, say so in your summary, and end with the RESULT line.
 - If the $([ -n "$TICKET" ] && echo ticket || echo issue) is unclear, wrong, or needs a product decision, make no change
   and say so. That is a good outcome, not a failure.
 
@@ -255,7 +260,7 @@ RESULT: NEEDS_HUMAN <what you need decided>
 RESULT: NO_CHANGE <why nothing should change>"
 
 # A Terraform builder gets no shell (ticket #101): a model that cannot run terraform cannot be talked into a plan or an apply.
-TOOLS="Read,Edit,Write,Grep,Glob,Bash(npx tsc*),Bash(npm run*),Bash(node*)"
+TOOLS="Read,Edit,Write,Grep,Glob,Bash(npx tsc*),Bash(npm run*),Bash(node*)$(check_tools "$PROJECT")"
 [ -z "$TF_FOLDERS" ] || TOOLS="Read,Edit,Write,Grep,Glob"
 result=$(claude_run "$WT" "$prompt" "$TOOLS" \
   "WebFetch,WebSearch,Bash(git push*),Bash(git commit*),Bash(git checkout*),Bash(git reset*),Bash(gh *),Bash(rm -rf*),Bash(curl*),Bash(ssh*),Bash(npm publish*),Bash(npm install*)")
@@ -269,10 +274,15 @@ if [ $rc = 4 ]; then
   record_run "$PROJECT" shipwright NEEDS_HUMAN "$REF ran out of turns (cap ${QUARTERDECK_MAX_TURNS_SHIPWRIGHT:-${QUARTERDECK_MAX_TURNS:-}}); partial work kept in $WT, nothing committed"
   exit 0
 fi
-[ $rc = 0 ] && [ -n "$result" ] || { record_run "$PROJECT" shipwright ERROR "$REF run failed"; die "run failed"; }
+keep_work() { # a run that failed after it changed files: what it did is paid for, so it stays in the worktree for a person, uncommitted
+  [ -n "$(wt_changed "$WT" 2>/dev/null)" ] || return 0
+  trap release_lock EXIT; say "  what it had changed is kept, unchecked, in $WT (until this is built again)"
+}
+[ $rc = 0 ] && [ -n "$result" ] || { keep_work; record_run "$PROJECT" shipwright ERROR "$REF run failed"; die "run failed"; }
 
 verdict=$(grep -Eo '^RESULT: (FIXED|NEEDS_HUMAN|NO_CHANGE).*' <<<"$result" | tail -1)
 [ -n "$verdict" ] || {
+  keep_work
   log "$REF: contract did not parse: logs/runs/$QUARTERDECK_RUN_ID.json"
   record_run "$PROJECT" shipwright ERROR "$REF unparseable contract"
   die "contract did not parse — nothing pushed"

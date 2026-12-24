@@ -968,7 +968,7 @@ for p in sys.stdin.buffer.read().split(b"\0"):
   # inputs (the prompt on stdin) and prints one reply envelope (provider_call_claude says what is in it). It keeps the provider's raw reply
   # in QD_CALL_ENVELOPE, and returns the program's exit status.
   local QD_CALL_WORKDIR=$wdir QD_CALL_TOOLS=$names QD_CALL_ALLOW=$allow QD_CALL_DENY=$deny QD_CALL_MODEL=$model QD_CALL_EFFORT=$effort \
-        QD_CALL_BUDGET=$cbudget QD_CALL_BILLING=$bmode QD_CALL_TIMEOUT="${QUARTERDECK_RUN_TIMEOUT:-900}" QD_CALL_SOURCES="${QUARTERDECK_SETTING_SOURCES:-}" \
+        QD_CALL_BUDGET=$cbudget QD_CALL_BILLING=$bmode QD_CALL_TIMEOUT="${QUARTERDECK_RUN_TIMEOUT:-1800}" QD_CALL_SOURCES="${QUARTERDECK_SETTING_SOURCES:-}" \
         QD_CALL_SANDBOX=$sandbox QD_CALL_TURNS=$turns QD_CALL_STABLE=$stable QD_CALL_ENVELOPE="$QUARTERDECK_HOME/logs/runs/${QUARTERDECK_RUN_ID:-run}.json"
   rc=0
   trap : TERM               # a stop ends the program below; this shell stays until what it cost is booked
@@ -976,7 +976,7 @@ for p in sys.stdin.buffer.read().split(b"\0"):
   trap - TERM
   # Review r9 A4: a call billed to the key that was killed at the timeout, crashed, printed nothing or no cost may still have been billed. It is
   # booked at its budget (the most it could have spent), so the caps count it, and its hold is settled.
-  [ $rc != 142 ] || { log "ran out of time after ${QUARTERDECK_RUN_TIMEOUT:-900} seconds (QUARTERDECK_RUN_TIMEOUT)"; _qd_why "$duty" time; }
+  [ $rc != 142 ] || { log "ran out of time after ${QUARTERDECK_RUN_TIMEOUT:-1800} seconds (QUARTERDECK_RUN_TIMEOUT)"; _qd_why "$duty" time; }
   [ -n "$out" ] || { log "$QD_PROVIDER returned nothing (exit $rc, workdir=$wdir)"; _qd_book_unknown "$duty" "$effort" "$cbudget" "$bmode" "$rc"; _qd_settle "$hold"; return 1; }
   if ! jq -e 'type == "object"' >/dev/null 2>&1 <<<"$out"; then
     log "claude_run: the $QD_PROVIDER adapter printed something that is not a reply envelope (exit $rc, workdir=$wdir)"
@@ -1993,6 +1993,17 @@ stage_passed() {
 # commands run BEFORE it touched anything — a repo with pre-existing failures
 # would otherwise block every change on faults it already had.
 CHECK_ORDER="verify test build"
+
+# check_tools <project> — a shell rule for each check the project declares, so a builder that is told to run them can (decision record 0011). The
+# owner's own command only, with arguments after it; each part of an "a && b" by itself, as the CLI judges them. A part that cannot be written as a
+# rule, or that claude_run would refuse, is left out: the builder then goes without it and the harness runs it all the same.
+check_tools() {
+  local name part
+  for name in $CHECK_ORDER; do printf '%s\n' "$(project_get "$1" "$name")"; done | awk '{ n = split($0, p, / *&& */); for (i = 1; i <= n; i++) print p[i] }' | sort -u | while IFS= read -r part; do
+    case "$part" in ""|*[\,\(\)\*\|\;\&\<\>\$\`\\]*|cd\ *|git*|gh*|curl*|wget*|ssh*|scp*|sudo*|security*) continue ;; esac
+    printf ',Bash(%s),Bash(%s *)' "$part" "$part"
+  done
+}
 
 run_checks() { # run_checks <project> <workdir> -> one JSON object per check
   local proj=$1 wdir=$2 name cmd out rc errs

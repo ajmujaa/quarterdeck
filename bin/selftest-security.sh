@@ -129,6 +129,8 @@ PY
 )
 ck "F4 the deny list holds the data folder's private files (not only the program folder's), ~/.ssh ~/.aws ~/.gnupg ~/.config/gh ~/.npmrc ~/.netrc ~/.docker Keychains, .env* *.pem *.key *.p12, and git, gh, curl, ssh${rules_ok:+ — MISSING: $rules_ok}" '[ -z "$rules_ok" ]'
 
+jq -n '{q: {verify: "python3 t.py && npm test", test: "git push && make x | tee y && cd a && echo $HOME && gh pr merge && f(x)", build: "go build ./..."}}' > "$T/ct.json"
+ck "a builder is allowed the project's own checks, each part by itself, and never git, gh, cd, a pipe or a variable" '[ "$(export QUARTERDECK_HOME="$DH" PROJECTS_FILE="$T/ct.json"; source "$T/bin/lib.sh"; check_tools q)" = ",Bash(go build ./...),Bash(go build ./... *),Bash(npm test),Bash(npm test *),Bash(python3 t.py),Bash(python3 t.py *)" ]'
 cr "Read,Edit,Write,Grep,Glob,Bash(npm run*),Bash(node*)"; cb=$(last)
 parity=$(python3 - "$cb" "$WP" <<'PY'
 import json, sys

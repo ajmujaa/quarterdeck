@@ -6186,7 +6186,7 @@ def _build_state():
             "dry_run": env_flag("QUARTERDECK_DRY_RUN", "1") == "1",
             "model": env_flag("QUARTERDECK_MODEL") or "account default",
             "max_items": env_flag("QUARTERDECK_MAX_ITEMS", "5"),
-            "timeout": env_flag("QUARTERDECK_RUN_TIMEOUT", "900"),
+            "timeout": env_flag("QUARTERDECK_RUN_TIMEOUT", "1800"),
             "rounds": env_flag("QUARTERDECK_PANEL_ROUNDS", "2"),
             "running": len(locks),
         },

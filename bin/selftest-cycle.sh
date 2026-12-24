@@ -106,7 +106,7 @@ fresh; echo 1 > "$T/stubcfg/surveyor.sleep"; for d in marshal lookout pilot insp
 cfg surveyor "FINDINGS|1 on #1||1" "CLEAN|#1|"; cfg marshal "CLEAN|#1|"
 cyc tp --issue 7 --apply
 ck "stage order: purser, dev panel, shipwright, assayer, then the five reviewers" '[ "$RC" = 0 ] && [ "$(order | awk "{print \$1\" \"\$2\" \"\$3\" \"\$4}")" = "purser panel shipwright assayer" ]'
-ck "  the reviewers all ran on the pull request, the inspector against the issue" 'ran_all && grep -q "^start inspector --pr 1 --issue 7 --apply" "$T/stub-calls" && grep -q "^start shipwright --issue 7 --plan .*tp-plan-7.md --apply" "$T/stub-calls" && grep -q "^start assayer --issue 7 --pr 1 --apply" "$T/stub-calls"'
+ck "  the reviewers all ran on the pull request, the inspector against the issue" 'ran_all && grep -q "^start inspector --pr 1 --issue 7 --apply" "$T/stub-calls" && grep -q "^start shipwright --issue 7 --plan .*\.plan\.md --apply" "$T/stub-calls" && grep -q "^start assayer --issue 7 --pr 1 --apply" "$T/stub-calls"'
 ck "  the five reviewers ran side by side: all started before the first finished" '[ "$(grep -nE "^(start|end) (surveyor|marshal|lookout|pilot|inspector)" "$T/stub-calls" | head -5 | grep -c "^[0-9]*:start")" = 5 ]'
 ck "  and every result was collected, a finding included, under its own stage" '[ "$(stg "r1:surveyor" .verdict)" = FINDINGS ] && [ "$(stg "r1:marshal" .verdict)" = CLEAN ] && [ "$(stg "r1:lookout" .verdict)" = CLEAN ] && [ "$(stg "r1:pilot" .verdict)" = PASSED ] && [ "$(stg "r1:inspector" .verdict)" = PROVEN ]'
 ck "  the surveyor's finding is open, so the caulker ran (one sealed cycle) and the reviewers read the new head again" '[ "$(calls caulker)" = 1 ] && [ "$(calls surveyor)" = 2 ] && [ "$(calls inspector)" = 2 ]'
@@ -210,6 +210,31 @@ fresh; touch "$T/.x"; mkdir -p "$T/state/cycle-tp-7.lock"; sleep 30 & SLP=$!; ec
 cyc tp --issue 7 --apply; kill "$SLP" 2>/dev/null; wait "$SLP" 2>/dev/null
 ck "two cycles on the same issue cannot run at once" '[ "$RC" != 0 ] && grep -q "already running" <<<"$OUT" && [ ! -s "$T/stub-calls" ]'
 rm -rf "$T/state/cycle-tp-7.lock"
+
+# ---- quick and standard -----------------------------------------------------------------------------------------------------------------
+STALE="$T/workspace/tp-plan-7.md"
+fresh; echo "# an older plan" > "$STALE"
+cyc tp --issue 7 --size quick --apply
+ck "quick: the shipwright, the surveyor and the inspector, and no purser, panel or other reviewer" '[ "$RC" = 0 ] && [ "$(order | tr " " "\n" | sort | xargs)" = "inspector shipwright surveyor" ] && [ "$(jq -r .status "$REC")" = awaiting-review ] && [ "$(jq -r .size "$REC")" = quick ]'
+ck "  a plan file from another day is not used" '! grep -q -- "--plan" "$T/stub-calls"'
+ck "  each stage it leaves out is on the record, saying it is a quick cycle" '[ "$(jq "[.stages[] | select(.state == \"skipped\" and (.detail | test(\"quick\")))] | length" "$REC")" = 6 ]'
+fresh; cfg surveyor "FINDINGS|1||1"; cfg caulker "SEALED|sealed|"
+cyc tp --issue 7 --size quick --apply
+ck "  one fix round at most, then a person: no second caulker run, not even to hand over" '[ "$(calls caulker)" = 1 ] && [ "$(calls surveyor)" = 2 ] && [ "$(jq -r .status "$REC")" = needs-human ] && grep -q "still open after 1 " <<<"$(jq -r .final "$REC")"'
+fresh; cfg shipwright "ERROR|the model died|" "PR|#7 → pull/1|https://github.com/x/tp/pull/1"
+cyc tp --issue 7 --size quick --apply; cyc --resume "$ID"
+ck "  resumed, it is still quick" '[ "$(calls shipwright)" = 2 ] && [ "$(calls purser)" = 0 ] && [ "$(calls panel)" = 0 ] && [ "$(calls marshal)" = 0 ] && [ "$(jq -r .status "$REC")" = awaiting-review ]'
+fresh; cyc tp --issue 7 --size quick
+ck "  report only: it asks no model at all" '[ "$RC" = 0 ] && [ "$(order)" = "" ] && [ "$(jq -r .status "$REC")" = report-only ]'
+cyc tp --issue 7 --size huge; ck "a size that does not exist is refused" '[ "$RC" != 0 ] && grep -q "quick or standard" <<<"$OUT"'
+cyc --resume "$ID" --size quick; ck "  and a resumed cycle keeps the size it has" '[ "$RC" != 0 ] && grep -q "keeps its size" <<<"$OUT"'
+fresh; cfg shipwright "ERROR|the model died|" "PR|#7 → pull/1|https://github.com/x/tp/pull/1"
+cyc tp --issue 7 --apply; echo "# written by another cycle" > "$STALE"; cyc --resume "$ID"
+ck "standard: a resumed build gets the plan this cycle wrote, not what is in the plan file now" 'p=$(sed -n "s/^start shipwright .*--plan \([^ ]*\) .*/\1/p" "$T/stub-calls" | tail -1); [ "$(cat "$p")" = "# plan" ]'
+st_registry "$(jq -c "map(select(. != \"panel\"))" <<<"$ALL")" "$REG_EXTRA"; fresh; echo "# an older plan" > "$STALE"
+cyc tp --issue 7 --apply
+ck "with the panel off, the build gets no plan, and an old plan file is not used" '[ "$(calls shipwright)" = 1 ] && ! grep -q -- "--plan" "$T/stub-calls" && [ "$(jq -r .status "$REC")" = awaiting-review ]'
+st_registry "$ALL" "$REG_EXTRA"
 
 # ---- one commit for the plan and the build ----------------------------------------------------------------------------------------------
 fresh; rm -f "$T/base-seen"; PIN=$(git -C "$T/origin.git" rev-parse main)

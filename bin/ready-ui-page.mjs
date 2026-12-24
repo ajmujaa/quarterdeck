@@ -50,7 +50,7 @@ try {
   const card = await text(".rd-card");
   ok("the Ready card is at the top of the Missions page for a project whose verify command was never proven", shown && card.includes("Is it ready?") && card.includes(PROJECT + " is not ready yet"), card.slice(0, 300));
   const labels = await page.locator(".rd-card .rd-label").allInnerTexts();
-  ok("  it lists scan, verify, repo, docs, agents and cycles, in that order", labels.join(",") === "Scan,Verify command,GitHub repo,Docs,Agents,Cycles", labels.join(","));
+  ok("  it lists scan, verify, repo, docs, agents, cycles and decisions, in that order", labels.join(",") === "Scan,Verify command,GitHub repo,Docs,Agents,Cycles,Decisions", labels.join(","));
   const primary = await page.locator(".rd-card sl-button[variant=primary]").count();
   ok("  it has exactly one primary button, at the bottom, and its label is the one next action", primary === 1 && (await text("#rd-next")) === "Run it once to prove it" && (await text("#rd-next-line")).startsWith("Next: Run it once to prove it"), await text("#rd-next"));
   ok("  the repo item is calm: optional, not a blocker", (await text(".rd-card details:nth-of-type(3) summary")).includes("optional"));

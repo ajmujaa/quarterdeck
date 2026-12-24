@@ -180,6 +180,8 @@ try {
     const hn = await page.evaluate(() => ({cards: document.querySelectorAll(".next-card").length, primary: document.querySelectorAll(".next-card sl-button[variant=primary]").length, firstrun: !!document.querySelector(".fr-card")}));
     ok("Home shows at most one next action, with one primary button, and no first-run panel", hn.cards <= 1 && hn.primary === hn.cards && !hn.firstrun, JSON.stringify(hn));
     // the file-your-first-ticket and sessions-hook steps, with the checklist said to be ready (the real verify run needs an install from the registry, which this suite never does)
+    // The page asks for its state every three seconds and would replace the state these checks set: hold that until they are done.
+    await page.evaluate(async () => { while (polling) await new Promise(r => setTimeout(r, 20)); polling = true; });
     const quiet = await page.evaluate(async () => {
       HR.at = Date.now() + 3600e3; HR.data = {"sample-react": {project: "sample-react", ready: true, items: [], next: {kind: "ticket", text: "File your first ticket: qtdeck ticket new sample-react \"<what you want built>\"", command: ""}}};
       S.attention = []; S.inbox = []; S.runs = []; S.live = {...S.live, hook_installed: true};
@@ -223,6 +225,7 @@ try {
     });
     ok("the Ready card of a ready project with no tickets has one primary button, 'File your first ticket'", rc.first && rc.first.primary.join() === "File your first ticket" && rc.first.box === "", JSON.stringify(rc.first));
     ok("  with tickets filed and no sessions hook, it has one primary button, 'Copy the install command', and the command in a box", rc.next && rc.next.primary.join() === "Copy the install command" && /fleet-hook\.sh install/.test(rc.next.box) && /^Next: Start the dashboard sessions hook/.test(rc.next.line), JSON.stringify(rc.next));
+    await page.evaluate(() => { polling = false; });
     await shot("ready-card");
     await page.evaluate(() => { document.querySelector(".js-calm").click(); openAttach(); }); await sleep(700);
     ok("Calm mode keeps the attach panel working", await here("#at-path") && (await page.locator("#at-steps li").count()) === 5);

@@ -202,6 +202,20 @@ try {
   await rail("Projects"); await sleep(400);
   ok("  and the Projects rail button opens the place again with the select back", await visible("#proj-switch") && (await snap()).hash.startsWith("#/projects/"));
 
+  // ---- Settings renders whatever the limits are (the server sends them as text), and a page that fails says so ----
+  await page.evaluate(() => go("settings")); const drawn = await here("#set-lim-call", 15000);
+  ok("Settings loads with the limits as they are, and shows them in dollars", drawn && (MODE === "demo" ? /No limit is set/ : /The default, \$\d+\.\d\d\./).test(await page.locator("#set-lim-call").getAttribute("help-text") || "") && !(await visible("#view sl-skeleton")), await page.evaluate(() => JSON.stringify([setData && setData.limits, document.querySelectorAll("#view sl-skeleton").length, (document.querySelector("#set-lim-call") || {}).outerHTML])));
+  const limits = await page.evaluate(() => { const was = setData, out = {};
+    try { for (const [n, value, dflt] of [["changed", "12.5", "6"], ["empty", null, null], ["large", "150", "6"]]) { setData = {...was, limits: {spent_today: 0, limits: {call: {value, default: dflt}}}}; out[n] = viewSettings().replace(/<[^>]*>/g, " ") + (viewSettings().match(/help-text="[^"]*"/g) || []).join(" "); } }
+    catch (e) { out.threw = e.message; } finally { setData = was; } return out; });
+  ok("  and with a changed, an empty and a large one", !limits.threw && /The default is \$6\.00/.test(limits.changed) && /No limit is set/.test(limits.empty) && !!limits.large, limits.threw || JSON.stringify(limits).slice(0, 300));
+  await page.evaluate(() => { window.wasSettings = viewSettings; viewSettings = () => { throw new Error("<b>broken on purpose</b>"); }; try { render(); } catch (e) { /* what the poll would do */ } }); await sleep(200);
+  ok("a page that throws shows a card with the message, as text, and one Reload button: never placeholders", /<b>broken on purpose<\/b>/.test(await text("#view")) && (await page.locator("#view sl-button", {hasText: "Reload"}).count()) === 1 && !(await visible("#view sl-skeleton")), await text("#view"));
+  await page.evaluate(() => dockGo("overview")); await sleep(300);
+  ok("  and the other pages still open", (await snap()).view === "overview" && !/broken on purpose/.test(await text("#view")));
+  await page.evaluate(() => { viewSettings = window.wasSettings; });
+  problems.console = problems.console.filter(x => !/broken on purpose/.test(x));                          // logged on purpose
+
   // ---- Settings: a daily cap with cents is sent and saved, and a refused cap is explained in plain words ----
   if (MODE === "real") {
     const caps = []; page.on("request", r => { if (r.method() === "POST" && new URL(r.url()).pathname === "/api/settings" && (r.postData() || "").includes('"cap"')) caps.push(r.postData()); });

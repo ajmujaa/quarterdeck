@@ -20,6 +20,7 @@ import re
 import shlex
 import subprocess
 import sys
+import tempfile
 import textwrap
 import time
 import unicodedata
@@ -325,6 +326,36 @@ def live(project, sel_id=None):
 
 
 # ---- a sentence, a draft, your yes, a job ---------------------------------------------------------------------------------------------------
+def _edit_first_ticket_checks(project, dr):
+    """Open $VISUAL/$EDITOR/vi to edit ticket 1's acceptance checks. Returns "" on success (dr updated in-place) or an error string."""
+    import tickets as _tk
+    editor_cmd = shlex.split(os.environ.get("VISUAL") or os.environ.get("EDITOR") or "vi")
+    fd, tmppath = tempfile.mkstemp(suffix=".txt", prefix="qtdeck-checks-")
+    try:
+        with os.fdopen(fd, "w") as f:
+            f.write("\n".join(dr["tickets"][0]["acceptance"]) + "\n")
+        try:
+            subprocess.run(editor_cmd + [tmppath])
+        except (OSError, subprocess.SubprocessError) as e:
+            return f"Could not open editor: {one_line(e)}."
+        try:
+            raw = Path(tmppath).read_text().splitlines()
+        except OSError as e:
+            return f"Could not read the temp file: {one_line(e)}."
+    finally:
+        with contextlib.suppress(OSError):
+            os.unlink(tmppath)
+    lines = [ln for ln in raw if ln.strip()]
+    if not lines:
+        return "At least one check is required; the checks are unchanged."
+    try:
+        new_checks = _tk.draft_set_acceptance(project, dr["id"], 0, lines)
+    except _tk.TicketError as e:
+        return f"The checks are unchanged: {e}."
+    dr["tickets"][0]["acceptance"] = new_checks
+    return ""
+
+
 def start(project, words, screen):
     import tickets
     d = dash()
@@ -344,18 +375,24 @@ def start(project, words, screen):
     n, est = len(dr["tickets"]), d.cycle_estimate(project)
     full = {"purser", "panel"} <= set(duties)
     size = "quick" if n == 1 or not full else "standard"
-    for i, t in enumerate(dr["tickets"], 1):
-        print("\n".join(["", *wrap((f"{i}. " if n > 1 else "") + t["title"], 80, ""), *wrap(t["body"], 80), "  Done when", *[ln for a in t["acceptance"] for ln in wrap("- " + a, 80, "    ")]]))
+    note = ""
     while True:
+        for i, t in enumerate(dr["tickets"], 1):
+            print("\n".join(["", *wrap((f"{i}. " if n > 1 else "") + t["title"], 80, ""), *wrap(t["body"], 80), "  Done when", *[ln for a in t["acceptance"] for ln in wrap("- " + a, 80, "    ")]]))
+        if note:
+            print(note)
+            note = ""
         plan = "Quick: build and review." if size == "quick" else "Standard: requirements, a plan, build and review."
         cost = f"{project}'s jobs have cost ${est['min']:.2f} to ${est['max']:.2f}." if est["basis"] == "own" else "The first measured job cost about $7."
         limit = f"Stops at ${est['ceiling']:.2f}" + (f", and can stop from about ${est['stops_from']:.2f}" if est["stops_from"] < est["ceiling"] else "") + "."
         print("\n".join(["", *wrap(plan, 80), *wrap(f"{limit} {cost}", 80), *wrap("It builds on a new local branch. Nothing is pushed or merged.", 80), *(wrap(f"It starts with ticket 1. The other {n - 1} stay on the list.", 80) if n > 1 else []), ""]))
-        a = ask("Start? [y] yes" + (f"  [s] {'standard' if size == 'quick' else 'quick'} size" if full else "") + "  [n] keep the draft: ").lower()
+        a = ask("Start? [y] yes" + (f"  [s] {'standard' if size == 'quick' else 'quick'} size" if full else "") + "  [e] edit checks  [n] keep the draft: ").lower()
         if a == "s" and full:
             size = "standard" if size == "quick" else "quick"
         elif a in ("y", "yes"):
             break
+        elif a == "e":
+            note = _edit_first_ticket_checks(project, dr)
         else:
             print(f"Nothing was started. The draft is kept. To put it on the list:\n  qtdeck ticket file {project} {dr['id']} --local --apply")
             return 0

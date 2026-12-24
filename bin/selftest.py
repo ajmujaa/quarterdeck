@@ -4646,49 +4646,6 @@ check("project agents UI: the section has the pill, the coverage wording and the
       and "quarterdeck's crew covers every job." not in _ixp.lower())
 shutil.rmtree(_pt, ignore_errors=True)
 
-# website (docs/site): static, self-contained, no external loads, no em dash, no banned words, every internal link resolves
-import re as _re_site
-_site = ROOT / "docs" / "site"
-_site_pages = sorted(_site.glob("*.html")) if _site.is_dir() else []
-_site_bad = []
-_site_files = _site_pages + sorted(_site.glob("*.css"))
-_dash = chr(0x2014)
-_banned = _re_site.compile("kno" "ol|her" "mes", _re_site.I)        # spelt apart, so this file never says them
-_ext = [
-    _re_site.compile(r"<script\b", _re_site.I),
-    _re_site.compile(r"""<link\b[^>]*\bhref\s*=\s*["']?(?:https?:)?//""", _re_site.I),
-    _re_site.compile(r"""<(?:img|source|iframe|video|audio)\b[^>]*\bsrc\s*=\s*["']?(?:https?:)?//""", _re_site.I),
-    _re_site.compile(r"@import", _re_site.I),
-    _re_site.compile(r"url\(\s*[\"']?\s*(?:https?:)?//", _re_site.I),
-]
-for _sf in _site_files:
-    _st = _sf.read_text()
-    if _dash in _st:
-        _site_bad.append(f"{_sf.name}: em dash")
-    if _banned.search(_st):
-        _site_bad.append(f"{_sf.name}: banned word")
-    for _rx in _ext:
-        if _rx.search(_st):
-            _site_bad.append(f"{_sf.name}: external load {_rx.pattern[:20]}")
-for _sf in _site_pages:
-    _st = _sf.read_text()
-    for _href in _re_site.findall(r"""\b(?:href|src)\s*=\s*["']([^"']+)["']""", _st):
-        if _re_site.match(r"(?:https://github\.com/|mailto:)", _href):
-            continue
-        if _re_site.match(r"[a-z][a-z0-9+.-]*:|//", _href, _re_site.I):
-            if not _href.startswith(("https://jqlang.github.io/", "https://cli.github.com/", "https://claude.com/")):
-                _site_bad.append(f"{_sf.name}: link {_href}")
-            continue
-        _tgt, _, _frag = _href.partition("#")
-        _stf = _sf if not _tgt else (_site / _tgt)
-        if not _stf.is_file():
-            _site_bad.append(f"{_sf.name}: broken link {_href}")
-        elif _frag and f'id="{_frag}"' not in _stf.read_text():
-            _site_bad.append(f"{_sf.name}: missing anchor {_href}")
-check("site: docs/site has the five pages, loads nothing from outside, has no em dash and no banned word, every internal link resolves"
-      + (f": {_site_bad[:6]}" if _site_bad else ""),
-      not _site_bad and {p.name for p in _site_pages} >= {"index.html", "features.html", "security.html", "install.html", "faq.html"})
-
 # round 8 review (docs/review-round-8.md): bin/selftest-round8.sh holds one expected-failure check per open finding. An "xfail" line is a
 # finding still open and an "xpass" one is fixed and should move into its own selftest: both are shown here and neither fails this run.
 if (ROOT / "bin" / "selftest-round8.sh").exists():

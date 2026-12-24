@@ -58,7 +58,7 @@ qd addon new tail >/dev/null
 ck "addon new names a guide that exists in the public tree, and the generated file does too" \
   'g=$(sed -n "s/.*Guide: //p" "$T/new.out" | tail -1); [ -n "$g" ] && [ -f "$REAL/$g" ] && ! grep -q "docs/public" "$QH/addons/ext_tail.py"'
 # Relay: the sample in ADDONS.md, exactly as published (a private checkout keeps it in docs/public/, the published repo at the root)
-ADDOC="$REAL/docs/public/ADDONS.md"; [ -f "$ADDOC" ] || ADDOC="$REAL/ADDONS.md"; AGDOC="$REAL/docs/public/AGENTS.md"; [ -f "$AGDOC" ] || AGDOC="$REAL/AGENTS.md"
+ADDOC="$REAL/docs/public/ADDONS.md"; [ -f "$ADDOC" ] || ADDOC="$REAL/ADDONS.md"; AGDOC="$REAL/docs/public/SHOW-YOUR-AGENTS.md"; [ -f "$AGDOC" ] || AGDOC="$REAL/SHOW-YOUR-AGENTS.md"
 python3 - "$ADDOC" "$QH/addons/ext_relay.py" <<'PY'
 import re, sys
 s = open(sys.argv[1]).read()

@@ -119,6 +119,7 @@ Usage: qtdeck <command>
                               --stop <id> ends a running cycle and everything it started; --resume <id> goes on from there.
                               --size quick is for one small job (tickets too): build, surveyor, inspector and at most one fix round,
                               with no purser and no dev panel. --size standard is everything above, and the default.
+                              --size plan-first is standard, but it stops with the plan before anything is built.
   plan approve <project> <id> approve a sprint plan the planner wrote (run: qtdeck run <p> planner --apply)
   plan apply <project> <id> [--apply]
                               list, or with --apply make, the approved plan's card moves (Backlog to Ready)

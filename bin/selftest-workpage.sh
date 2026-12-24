@@ -48,6 +48,7 @@ def rec(n, status, **k):
          "cost": 2.5, "budget": {"ceiling": 15}, "stages": [], "final": "", "pr": None, **k}
     json.dump(r, open(f"{T}/state/cycles/{r['id']}.json", "w"))
 rec(91, "needs-human", question={"stage": "Shipwright", "text": "Which colour? <script>window.hacked=1</script>"})
+rec(93, "needs-human", question={"stage": "plan", "text": "The plan is ready and nothing is built yet. 1. One", "plan": [{"title": "Step <i>one</i>", "do": "Add the button"}]})
 rec(92, "stopped-ceiling", cost=15.2, final="stopped at the cycle ceiling: the next step did not fit.")
 P
 up() { # up <the setting>
@@ -129,6 +130,11 @@ chk("a branch that is not what the crew built is said to have moved, and is not 
 hub("branch", "-f", "ticket/2-x", r["head"])
 code, got = act(2, "discard")
 chk("one that is goes, with the command that brings it back", code == 200 and r["head"][:12] in got["undo"] and hub("branch", "--list", "ticket/2-x") == "" and "cyc-hub-t2-1" not in [x["id"] for x in w.rows()])
+n = tk.local_add("shop", [{"title": "Plan I do not like", "body": "b", "acceptance": ["c"]}])[0]["id"]; tk.update("shop", n, status="building")
+d.write_json(d.CYCLES / f"cyc-shop-t{n}-9.json", {**d.read_json(d.CYCLES / "cyc-shop-t93-1.json", {}), "id": f"cyc-shop-t{n}-9", "ticket": n})
+d.mission_action({"id": f"cycle:cyc-shop-t{n}-9", "action": "dismiss"})
+chk("a job that waits for an answer can be put away, and its ticket can be started again", f"cyc-shop-t{n}-9" not in [x["id"] for x in w.rows()] and tk.get("shop", n)["status"] == "open")
+tk.update("shop", n, status="done"); (d.CYCLES / f"cyc-shop-t{n}-9.json").unlink()
 hist = lambda: {x["id"]: x["outcome"] for x in w.history()}
 chk("  and is in the history as discarded, while what waits for you is not in it", hist() == {"cyc-hub-t2-1": "Discarded"})
 d.write_json(d.CYCLES / "cyc-hub-t3-1.json", {**d.read_json(d.CYCLES / "cyc-hub-t3-1.json", {}), "status": "stopped"}); d.mission_action({"id": "cycle:cyc-hub-t3-1", "action": "dismiss"}); hub("branch", "-f", "ticket/4-x", "main")

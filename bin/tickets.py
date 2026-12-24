@@ -516,7 +516,7 @@ def argv_file(project, did, apply=False, local=False):
 
 
 def argv_cycle(project, n, apply=True, size=None):
-    """qtdeck cycle <project> --ticket <n> [--apply] [--size quick|standard]."""
+    """qtdeck cycle <project> --ticket <n> [--apply] [--size quick|standard|plan-first]."""
     return [str(ROOT / "bin" / "qtdeck"), "cycle", _project(project), "--ticket", str(_int(n))] + (["--apply"] if apply else []) + (["--size", size] if size else [])
 
 

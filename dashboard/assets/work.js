@@ -59,16 +59,16 @@ function draftCard(d){
   return card(null, `<h2 class="wk-t" tabindex="-1">${esc(t.title)}</h2><p class="wk-body">${esc(t.body)}</p>
     ${slTextarea({id: "wk-checks-" + d.project + "-" + d.id, label: "Done when (one check per line, change them as you like)", rows: Math.min(8, t.acceptance.length + 1), value: checksOf(d), attrs: actOn("input", "wkChecks", k, T.value)})}
     ${more.length ? `<details class="wk-more"><summary>${more.length} more ${plural(more.length, "ticket")} after this one</summary><ol>${more.map(x => `<li>${esc(x.title)}</li>`).join("")}</ol></details>` : ""}
-    ${full ? slSelect({id: "wk-size-" + d.project + "-" + d.id, label: "Size", value: size, options: [["quick", "Quick: build and review"], ["standard", "Standard: requirements, a plan, build and review"]], change: actOn("change", "wkSize", k, T.sel)}) : ""}
+    ${full ? slSelect({id: "wk-size-" + d.project + "-" + d.id, label: "Size", value: size, options: [["quick", "Quick: build and review"], ["standard", "Standard: requirements, a plan, build and review"], ["plan-first", "Standard, and show me the plan before it builds"]], change: actOn("change", "wkSize", k, T.sel)}) : ""}
     <p class="sub">${esc(`Stops at ${money(e.ceiling)}.` + past)} It builds on a new local branch. Nothing is pushed or merged.</p>
     <div class="btns">${btn("Start work", {variant: "primary", click: act("wkStart", d.project, d.id), attrs: `id="wk-start-${esc(d.project)}-${esc(d.id)}"`})}${btn("Discard", {click: act("wkDiscard", d.project, d.id)})}</div>`,
     {kicker: d.project + " · ready to start", cls: "wk-draft", attrs: `id="wk-draft-${esc(d.project)}-${esc(d.id)}"`, label: "Draft: " + t.title});
 }
 // ---- one job ----
 function jobCard(j){
-  const running = j.group === "progress", asks = j.actions.includes("answer"), id = j.id, a = [];
+  const running = j.group === "progress", asks = j.actions.includes("answer"), plan = j.plan.length > 0, id = j.id, a = [];
   if(running) a.push(btn("Stop", {click: act("wkStop", id)}));
-  if(asks) a.push(btn("Send and continue", {variant: "primary", click: act("wkAnswer", id)}));
+  if(asks) a.push(btn(plan ? "Build it" : "Send and continue", {variant: "primary", click: act("wkAnswer", id)}));
   const decide = !running && !asks && (j.pr || j.branch);
   if(decide) a.push(btn("Review", {variant: j.actions.includes("continue") ? "default" : "primary", click: act("wkOpen", id)}));
   if(j.actions.includes("continue")) a.push(btn(j.status === "stopped-ceiling" ? "Raise limit and continue" : "Continue", {variant: "primary", click: act("wkContinue", id)}));
@@ -76,8 +76,8 @@ function jobCard(j){
   if(j.actions.includes("hide")) a.push(btn("Put away", {click: act("wkHide", id)}));
   return `<article class="wk-job ${running ? "on" : ""}" id="wk-${esc(id)}"><div class="wk-top">${pill(running ? "running" : ["failed", "needs-human"].includes(j.status) && !asks ? "blocked" : "awaiting", j.says)}
       <span class="sub">${esc(j.project)} · ${esc(money(j.cost) + (j.limit ? " of " + money(j.limit) : ""))}${running ? " · " + elapsedSpan(j.started) : ""}</span></div>
-    <h3 class="wk-t">${esc(j.title)}</h3><p class="wk-body">${esc(j.detail)}</p>
-    ${asks ? slTextarea({id: "wk-answer-" + id, label: "Your answer", rows: 2, value: W.answer[id] || "", attrs: `maxlength="2000" ${actOn("input", "wkSay", id, T.value)}`}) : ""}
+    <h3 class="wk-t">${esc(j.title)}</h3>${plan ? `<p class="wk-body">Nothing is built yet.</p><ol class="wk-list">${j.plan.map(x => `<li><b>${esc(x.title)}</b><br>${esc(x.do)}</li>`).join("")}</ol>` : `<p class="wk-body">${esc(j.detail)}</p>`}
+    ${asks ? slTextarea({id: "wk-answer-" + id, label: plan ? "Anything to do differently? (you can leave this empty)" : "Your answer", rows: 2, value: W.answer[id] || "", attrs: `maxlength="2000" ${actOn("input", "wkSay", id, T.value)}`}) : ""}
     ${j.status === "stopped-ceiling" ? slInput({id: "wk-limit-" + id, label: "New limit in dollars", type: "number", value: W.limit[id] ?? Math.ceil(Number(j.limit || j.cost) + 5), input: actOn("input", "wkLimit", id, T.value), attrs: 'inputmode="decimal" min="1"', cls: "wk-num"}) : ""}
     <div class="btns">${a.join("")}</div></article>`;
 }
@@ -196,7 +196,7 @@ const actions = {
     if(await post("/api/cycle/start", {project: p, ticket: n, size: "quick", confirm: true})){ toast("Work has started."); await after(); }
   },
   wkAnswer: id => once("wk:" + id, async () => {
-    const answer = (W.answer[id] || "").trim();
+    const answer = (W.answer[id] || "").trim() || (job(id).plan.length ? "Yes, build this plan." : "");
     if(!answer) return fieldError($("#wk-answer-" + CSS.escape(id)), "Write an answer first.");
     if(await post("/api/cycle/answer", {id, answer, confirm: true})){ delete W.answer[id]; toast("Answer sent. The work goes on."); await after(); }
   }),
@@ -211,7 +211,7 @@ const actions = {
     await once("wk:" + id, async () => { if(await post("/api/cycle/continue", {id, confirm: true, ...(raise ? {limit: String(limit)} : {})})){ toast("The job goes on."); await after(); } });
   },
   wkHide: async id => {
-    if(!await confirmDlg("It leaves this list. The branch, the ticket and the record stay, and you can bring it back from Missions.", {title: "Put this job away?", ok: "Put away"})) return;
+    if(!await confirmDlg("It leaves this list. A branch it built stays, and so does the ticket. You can bring the job back from Missions.", {title: "Put this job away?", ok: "Put away"})) return;
     if(await post("/api/mission/action", {id: "cycle:" + id, action: "dismiss"})) await after();
   },
 };

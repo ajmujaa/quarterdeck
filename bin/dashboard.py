@@ -2551,9 +2551,17 @@ def mission_action(b):
     if action in ("dismiss", "undo"):
         d = load_dismissed()
         if action == "dismiss":
-            if m.get("state") not in DISMISS_STATES:
+            c = (read_json(CYCLES / f"{mid[6:]}.json", None) or {}) if m.get("kind") == "cycle" else {}
+            asks = c.get("status") == "needs-human" and bool(c.get("question"))        # nothing runs while it waits for an answer, so it can be dropped
+            if m.get("state") not in DISMISS_STATES and not asks:
                 raise ValueError("only a finished or stopped mission can be dismissed")
             d[mid] = {"at": iso(now_utc())}
+            if isinstance(c.get("ticket"), int) and not c.get("branch"):      # nothing was built: the ticket can be started again
+                import tickets as _tk
+                try:
+                    _tk.update(project, c["ticket"], status="open")
+                except _tk.TicketError:
+                    pass                                    # the ticket is gone; the job is still put away
         else:
             if mid not in d:
                 raise ValueError("that mission is not dismissed")
@@ -4699,8 +4707,8 @@ def ticket_start_api(b):
     if b.get("confirm") is not True:
         return 400, {"error": "confirm is required: this spends money and writes a local branch"}
     project, checks, size = b.get("project"), b.get("checks"), b.get("size")
-    if size not in ("quick", "standard"):
-        return 400, {"error": "the size is quick or standard"}
+    if not isinstance(size, str) or size not in _work.SIZES:
+        return 400, {"error": "the size is quick, standard or plan-first"}
     if not isinstance(checks, list) or not all(isinstance(c, str) for c in checks):
         return 400, {"error": "checks is a list of sentences"}
     try:

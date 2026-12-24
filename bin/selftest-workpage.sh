@@ -20,7 +20,7 @@ git init -q --bare "$T/hub.git"; git -C "$T/hub" remote add origin "$T/hub.git";
 branch() { # branch <n> <a line of the change> -> a finished build on ticket/<n>-x, as the shipwright leaves it
   git -C "$T/hub" checkout -q -b "ticket/$1-x" main; printf '%s\n' "$2" >> "$T/hub/app.py"; git -C "$T/hub" commit -qam "build: job $1"; git -C "$T/hub" checkout -q main; }
 branch 1 'x = "<img src=x onerror=window.hacked=1>"'; branch 2 'y = 2'; branch 3 "k = 'ghp_$(printf 'a1B2c3D4e5F6%.0s' 1 2 3)'"
-git -C "$T/hub" checkout -q -b ticket/10-x main; printf 'z = 10\n' >> "$T/hub/app.py"; git -C "$T/hub" -c user.name=Quarterdeck -c user.email=quarterdeck@localhost commit -qam 'build: job 10'; git -C "$T/hub" checkout -q main
+git -C "$T/hub" checkout -q -b ticket/10-x main; printf 'z = 10\n' >> "$T/hub/app.py"; GIT_AUTHOR_EMAIL=quarterdeck@localhost git -C "$T/hub" commit -qam 'build: job 10'; git -C "$T/hub" checkout -q main
 cat > "$T/gh" <<'G'
 #!/bin/bash
 printf '%s\n' "$*" >> "$T/gh-calls"

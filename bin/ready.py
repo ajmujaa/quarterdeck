@@ -312,7 +312,7 @@ def _agents_item(name, entry, record):
         r = reasons.get(d)
         if isinstance(r, dict) and r.get("on") and r.get("why"):
             return _clip(r["why"], 200)
-        if d in ("purser", "panel") and entry.get("cycle") is True:
+        if d in ("purser", "panel", "caulker") and entry.get("cycle") is True:
             return "a cycle goes through it"
         return "turned on by you since the project was attached"
     on_rows = [{"duty": d, "why": why_on(d)} for d in on]
@@ -333,7 +333,7 @@ def _cycle_item(name, entry):
         why.append("it is not switched on")
     if missing:
         why.append("the " + " and ".join(missing) + " " + ("is" if len(missing) == 1 else "are") + " off")
-    return {"key": "cycle", "label": "Cycles", "state": "todo", "detail": "Optional: a whole ticket in one go needs cycles (" + " and ".join(why) + "). A cycle spends model money, so it is never on by default.",
+    return {"key": "cycle", "label": "Cycles", "state": "todo", "detail": "Optional: a whole ticket in one go needs cycles (" + " and ".join(why) + "). A cycle spends model money, so it is on only when you say so.",
             "action": f"qtdeck enable {name} cycle"}
 
 

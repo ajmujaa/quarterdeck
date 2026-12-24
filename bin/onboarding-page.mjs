@@ -165,6 +165,8 @@ try {
     // switch one suggested duty on, then attach
     const sugg = sc.duties.find(d => !d[1]);
     await page.evaluate(n => { document.querySelector(`#at-out [data-ad="${n}"]`).checked = true; }, sugg[0]);
+    const cy = await page.evaluate(() => { const s = document.querySelector("#at-tickets"); const r = {text: s && s.textContent.trim(), on: s && s.checked}; if (s) s.checked = true; return r; });
+    ok("  one question, off until answered: may tickets be built here, and where does it stop", /^Let Quarterdeck build tickets here\? It stops at about \$\d/.test(cy.text || "") && cy.on === false, JSON.stringify(cy));
     await page.evaluate(() => { const b = document.querySelector("#at-ready sl-button[variant=primary]"); b.click(); b.click(); });      // a double click
     ok("Attach registers the project and the panel moves to step 5, Ready, with the real checklist", await here("#at-next") && (await text("#dtitle")) === "Attached sample-react", await text("#dtitle"));
     await sleep(800);
@@ -173,6 +175,7 @@ try {
       next: document.querySelector("#at-next").innerText, primary: [...document.querySelectorAll("#dbody sl-button[variant=primary]")].map(b => b.textContent.trim()), projects: S.projects.map(p => p.name), duties: (S.projects[0] || {}).duties}));
     ok("  step 5 is current, the checklist rows are there, and there is exactly one next action and one primary button", af.cur.join() === "Ready" && af.rows >= 5 && /^Next: \S/.test(af.next) && af.primary.length === 1 && noDash(af.next), JSON.stringify(af));
     ok("  the project is registered, and the duty the person switched on is on", af.projects.join() === "sample-react" && (af.duties || []).includes(sugg[0]), JSON.stringify([af.projects, af.duties, sugg]));
+    ok("  the yes allowed cycles and put the crew a ticket needs on", await page.evaluate(() => { const p = S.projects[0]; return p.cycle === true && ["purser", "panel", "shipwright", "caulker"].every(d => p.duties.includes(d)); }), await page.evaluate(() => S.projects[0].duties));
     ok("  its profile now exists in the data folder", fs.existsSync(path.join(DATA, "state", "profiles", "sample-react.json")));
     await shot("attach-ready");
     // Home and the Ready card show one next action only

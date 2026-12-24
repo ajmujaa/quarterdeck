@@ -73,7 +73,7 @@ Usage: qtdeck <command>
   records <project>                      the records of decisions: what is wrong with them, and which may be out of date
                               the default branch each time. --check lists where the declared graph and the code disagree; --suggest lists the calls the declared graph is missing. Reviews are shown what depends on a change.
   guardrail <project> list|add|remove|move   the rules every agent is given for a project; three are locked (see: list)
-  enable <project> <duty>... | cycle      turn duties on; "cycle" also allows full cycles and turns on the purser and the panel
+  enable <project> <duty>... | cycle      turn duties on; "cycle" also allows full cycles and turns on the crew they need
   disable <project> <duty>... | cycle     turn duties off
   fleet source add <id> <label>
                               register a source that reports its own agents (once); then any script can show up in Fleet:
@@ -155,7 +155,7 @@ Flags for add:
 
 qtdeck new <name> [--in DIR] [--about "..."]
                         start something new: a folder with git and a README, nothing registered
-  qtdeck attach <dir> [--name N] [--verify "<command>"] [--build "<command>"] [--lint "<command>"] [--verbose] [--apply]
+  qtdeck attach <dir> [--name N] [--verify "<command>"] [--build "<command>"] [--lint "<command>"] [--verbose] [--apply] [--cycles]
                         scan a folder and propose the crew set-up; --apply registers it
 
   qtdeck connect list                                    every service and account, its state and last refresh

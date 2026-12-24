@@ -4298,8 +4298,13 @@ def attach_api(b):
         if b.get("apply"):
             if b.get("confirm") is not True:
                 return 400, {"error": "confirm is required: this adds the project to your registry"}
+            if b.get("tickets") is True and not prop["entry"].get("verify"):
+                return 400, {"error": "Building tickets needs a verify command. Give one under Change commands, or switch off building."}
             _attach.apply(prop, prof, PROJECTS_FILE, proposed, "owner, reviewed in the dashboard" if b.get("edits") is not None else "owner, with --apply", sv=sv)
             applied = True
+            if b.get("tickets") is True:                     # the one question of the panel, answered yes (docs/decisions/0007)
+                _attach.set_duties(prop["name"], cycle=True, reg=PROJECTS_FILE)
+                prop["entry"] = _attach.load_registry(PROJECTS_FILE)[prop["name"]]
             if b.get("agents_md") is True:                  # opt-in, and only inside the confirmed apply
                 try:
                     agents = _attach.write_agents_md(prop, path)
@@ -4326,7 +4331,7 @@ def attach_api(b):
         live_close("attach", "failed")
         return 500, {"error": _why(e)}
     live_close("attach", "done")
-    return 200, {"profile": prof, "survey": sv, "ready": ready, "proposal": prop, "applied": bool(b.get("apply")), "registered": already, "agents_md": agents, "duty_options": [{"name": x["name"], "role": x["role"]} for x in duty_list() if x["name"] in _attach.known_duties()], "guardrail_options": _attach.GUARDRAILS, "pack_status": {x["id"]: x["status"] for x in _packs_mod.load()}}
+    return 200, {"profile": prof, "survey": sv, "ready": ready, "proposal": prop, "applied": bool(b.get("apply")), "registered": already, "agents_md": agents, "cycle_question": _attach.cycle_question(), "duty_options": [{"name": x["name"], "role": x["role"]} for x in duty_list() if x["name"] in _attach.known_duties()], "guardrail_options": _attach.GUARDRAILS, "pack_status": {x["id"]: x["status"] for x in _packs_mod.load()}}
 
 
 # ---- tickets and the GitHub repo, on the page --------------------------------------------------------------------------------------------

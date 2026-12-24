@@ -2,7 +2,7 @@
 """attach: scan a project folder, propose how the crew should work on it, and register it only when you say so.
 
     bin/attach.py PATH [--name NAME] [--verify "CMD"] [--build "CMD"] [--lint "CMD"] [--verbose]   a short summary of the proposal; changes nothing
-    bin/attach.py PATH [--name NAME] [--verify "CMD"] [--build "CMD"] [--lint "CMD"] --apply       register it in your registry and keep the profile and a record of what was proposed
+    bin/attach.py PATH [--name NAME] [--verify "CMD"] [--build "CMD"] [--lint "CMD"] --apply [--cycles]   register it in your registry and keep the profile and a record of what was proposed
     bin/attach.py set-repo NAME OWNER/REPO                         set the GitHub repo of a registered project
 
 Attaching is onboarding: the scan is followed by a survey (bin/survey.py: layout, entry points, scripts, dependencies of note, documents present and
@@ -10,8 +10,10 @@ missing, size, git), the duties are chosen with reasons, and the ready checklist
 shows all of that and changes nothing. --apply registers, keeps the survey in state/projects/<name>/ and ends with the real checklist. For a project that
 is ALREADY registered, `attach DIR` surveys again and refreshes that profile (your data folder only) and says what changed since the last survey.
 
-    bin/attach.py enable PROJECT DUTY... | cycle        turn duties on (cycle also allows full cycles and turns on the purser and the panel)
+    bin/attach.py enable PROJECT DUTY... | cycle        turn duties on (cycle also allows full cycles and turns on the crew they need)
     bin/attach.py disable PROJECT DUTY... | cycle       turn duties off
+
+After registering, a person at a terminal is asked once whether Quarterdeck may build tickets here. --cycles is that yes, for a script.
 
 --verify sets the command that proves a change works when the scan found none (or found the wrong one); --build and --lint do the same for the build and
 lint commands, which are proposed next to it. --verbose shows the whole scan (every fact with its file), the reason each duty is on or off, and every
@@ -386,6 +388,12 @@ def set_repo(name, repo, reg=None):
 
 STANDING = {"guardrails", "guardrail", "rules", "never-merge", "never-push", "never-merging", "never-pushing"}
 CYCLE_DUTIES = ("purser", "panel")
+BUILD_DUTIES = ("shipwright", "caulker")          # these change code, so they need a verify command
+
+
+def cycle_question():
+    """The one question attach asks (docs/decisions/0007), with the limit that is in force."""
+    return f"Let Quarterdeck build tickets here? It stops at about ${_projroots.env_flag('QUARTERDECK_CYCLE_BUDGET', '15')} per ticket."
 
 
 def _log(line):
@@ -400,7 +408,7 @@ def _log(line):
 
 def set_duties(name, add=(), remove=(), cycle=None, reg=None):
     """Turn duties on or off for a registered project, through the same validation as the review (edit(), known_duties()), atomically, 0600. `cycle` True
-    allows full cycles ("cycle": true, and the purser and the panel on); False takes the permission away and leaves the duties as they are. The standing
+    allows full cycles ("cycle": true, and the purser and the panel on, with the shipwright and the caulker when there is a verify command); False takes the permission away and leaves the duties as they are. The standing
     rules (never merge, never push to the default branch) are not duties and cannot be touched. Returns {"duties": [...], "cycle": bool, "added", "removed", "notes"}.
     The log names the project and the duties, never a value."""
     reg = Path(reg or registry_path())
@@ -415,7 +423,7 @@ def set_duties(name, add=(), remove=(), cycle=None, reg=None):
     duties = list(entry.get("duties", []))
     notes = []
     if cycle is True:
-        for d in CYCLE_DUTIES:
+        for d in CYCLE_DUTIES + (BUILD_DUTIES if entry.get("verify") else ()):
             if d not in add and d not in duties:
                 add.append(d)
                 notes.append(f"{d} turned on, since a cycle goes through it")
@@ -573,6 +581,14 @@ def reattach(regname, path, prof, sv, edits, do):
     return regname
 
 
+def allow_cycles(name):
+    if not load_registry(registry_path())[name].get("verify"):
+        print(f"  cycles were not allowed: building needs a verify command. Set one with --verify, then: qtdeck enable {name} cycle")
+        return
+    set_duties(name, cycle=True)
+    print(f"  {name}: tickets can be built here.")
+
+
 def finish(name):
     """The real checklist of a registered project and the one next action."""
     print()
@@ -622,7 +638,7 @@ def main(argv):
         print(f"  {argv[1]}: GitHub repo set to {argv[2]}")
         print(f"  next: qtdeck run {argv[1]} surveyor --pr <number>")
         return 0
-    args, path, name, do, verify, verbose = list(argv), None, None, False, None, False
+    args, path, name, do, verify, verbose, cycles = list(argv), None, None, False, None, False, False
     extra = {}
     while args:
         a = args.pop(0)
@@ -636,6 +652,8 @@ def main(argv):
             verbose = True
         elif a == "--apply":
             do = True
+        elif a == "--cycles":
+            cycles = True
         elif a in ("-h", "--help"):
             print(__doc__)
             return 0
@@ -663,6 +681,8 @@ def main(argv):
         if regname:
             edits = ({"verify": verify} if verify is not None else {}) | extra
             reattach(regname, path, prof, sv, edits, do)
+            if cycles and do:
+                allow_cycles(regname)
             finish(regname)
             return 0
         if verbose:
@@ -683,6 +703,15 @@ def main(argv):
                 print(f"  see your options: qtdeck repo {prop['name']}")
                 print(f"  to connect a repo you already have: qtdeck repo {prop['name']} <owner/name>")
                 print(f"  or keep it on this computer: qtdeck ticket new {prop['name']} \"<what you want built>\"")
+            builds = bool(prop["entry"].get("verify"))
+            if builds and not cycles and sys.stdin.isatty() and sys.stdout.isatty():
+                print("\n  It works on a branch, stops for you to read the result, and never merges.")
+                try:
+                    cycles = input("  " + cycle_question() + " [y/N] ").strip().lower() in ("y", "yes")
+                except EOFError:
+                    pass
+            if cycles:
+                allow_cycles(prop["name"])
             finish(prop["name"])
         else:
             print("\n  nothing was changed.")

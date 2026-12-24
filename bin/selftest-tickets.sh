@@ -459,6 +459,7 @@ ck "  and its lock folder is gone (the exit that keeps the worktree must still r
 st_duty shipwright --ticket 1 --plan "$PLANF" --apply
 BR=ticket/1-add-a-reset-button
 ck "shipwright --ticket 1 --apply: one commit on the local branch ticket/1-<slug> in the project's own checkout" '[ "$RC" = 0 ] && [ "$(git -C "$T/work" rev-list --count main..$BR)" = 1 ] && git -C "$T/work" show $BR:app.py | grep -q TICKET-MARKER && [ "$(git -C "$T/work" log -1 --format=%s $BR)" = "build: Add a Reset button" ]'
+ck "  the builder may run the project's own check, as it is written, and nothing wider" 'a=$(jq -r "select(.prompt | contains(\"Build this one ticket\")) | .allow" "$T/claude-calls" | tail -1) && grep -qF "Bash(PYTHONPATH=. python3 -c \"import app\")" <<<"$a" && ! grep -qF "Bash(python3" <<<"$a"'
 ck "  the --apply run released its lock folder too" '! ls "$T"/state/*.lock >/dev/null 2>&1'
 ck "  nothing is pushed: the bare origin has the same refs, and no branch of this name" '[ "$(refs_now)" = "$ORIGIN_BEFORE" ] && [ -z "$(git -C "$T/origin.git" branch --list "ticket/*")" ]'
 ck "  the gh stand-in recorded no call at all (no issue, no pr, no api, no auth)" 'nogh'
@@ -574,6 +575,7 @@ crew_replies "I did something but I will not say what"
 cyc tp --ticket "$T9" --apply
 FAILID=$ID; calls_before=$(jq -r 'select(.prompt | contains("REQUIREMENTS_JSON")) | 1' "$T/claude-calls" | wc -l | tr -d ' ')   # crew_replies below empties the record of calls
 ck "a shipwright that leaves no contract fails the stage: the cycle is failed, the earlier stages are kept, the ticket is still building" '[ "$RC" != 0 ] && [ "$(jq -r .status "$REC")" = failed ] && [ "$(stg purser .state)" = done ] && [ "$(stg panel .state)" = done ] && [ "$(stg shipwright .state)" = failed ] && [ "$(store ".tickets | map(select(.id == $T9)) | .[0].status")" = building ] && grep -q "qtdeck cycle --resume $FAILID" <<<"$OUT"'
+ck "  what it had built is kept, and the message says where" 'w=$(sed -n "s/.*is kept, unchecked, in \([^ ]*\) .*/\1/p" <<<"$OUT" | head -1) && [ -d "$w" ] && grep -q TICKET-MARKER "$w/app.py"'
 crew_replies
 cyc --resume "$FAILID"
 calls_after=$(jq -r 'select(.prompt | contains("REQUIREMENTS_JSON") or contains("RULING_JSON") or contains("ITEMS_JSON")) | 1' "$T/claude-calls" | wc -l | tr -d ' ')

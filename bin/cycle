@@ -327,7 +327,7 @@ end_stage() { # end_stage <id> <duty> <exit-code> — read back the verdict and 
   [ "$duty" = caulker ] && [ "$v" = ERROR ] && state=done
   if [ -z "$v" ] || [ "$v" = ERROR ]; then       # why the model call ended, when the harness knows (lib.sh, _qd_why)
     case "$(awk -F'\t' -v d="$duty" '$1 == d { w = $2 } END { print w }' "$QUARTERDECK_CYCLE_WHY" 2>/dev/null)" in
-      time)  d="it ran out of time after ${QUARTERDECK_RUN_TIMEOUT:-900} seconds (QUARTERDECK_RUN_TIMEOUT)" ;;
+      time)  d="it ran out of time after ${QUARTERDECK_RUN_TIMEOUT:-1800} seconds (QUARTERDECK_RUN_TIMEOUT)" ;;
       call)  d="it reached the limit for one model call, \$${QUARTERDECK_CALL_BUDGET:-?} (Settings, Spend limits, or QUARTERDECK_CALL_BUDGET)" ;;
       cycle) d="it reached the limit of this cycle, \$$CEILING"; LIMIT_HIT="$duty"; state=failed ;;
     esac

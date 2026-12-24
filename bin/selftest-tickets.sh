@@ -617,6 +617,13 @@ cyc --resume "$ID"; ck "  with a higher limit it goes on from that step" '[ "$RC
 printf REQUIREMENTS_JSON > "$T/stall"; TT=$(addt "Take too long"); QUARTERDECK_RUN_TIMEOUT=2 cyc tp --ticket "$TT" --apply; rm -f "$T/stall"
 ck "a call that runs out of time: the record names the time and the setting, and counts what it may have cost" '[ "$(jq -r .status "$REC")" = failed ] && grep -q "ran out of time after 2 seconds (QUARTERDECK_RUN_TIMEOUT)" <<<"$(stg purser .detail)" && [ "$(jq -r ".cost > 0" "$REC")" = true ]'
 unset QUARTERDECK_CALL_BUDGET
+# the commands to copy work for any folder name, and pasting one runs nothing that hides in the name
+ODD="$T/a b \$(touch pwned)"; git clone -q "$T/origin.git" "$ODD"; cp "$T/config/projects.json" "$T/projects.keep"
+jq --arg p "$ODD" '.tp.path = $p' "$T/projects.keep" > "$T/config/projects.json"
+TO=$(addt "An odd folder name"); cyc tp --ticket "$TO" --apply; BO=$(store ".tickets | map(select(.id == $TO)) | .[0].branch")
+KEEP=$(cd "$T" && python3 -c 'import sys; sys.path.insert(0, "bin"); import tickets; print(tickets.review_command("tp", sys.argv[1]))' "$BO"); THROW=$(sed -n 's/.*Throw it away: \(git .*\)   For the other.*/\1/p' <<<"$OUT" | head -1)
+ck "in a folder with a space and a \$( ) in its name, the printed commands show the change and throw it away, and run nothing else" '[ "$RC" = 0 ] && (cd "$T" && eval "$(jq -r .review "$REC")" | grep -q "^+" && eval "$KEEP" | grep -q "^+" && eval "$THROW" >/dev/null) && ! git -C "$ODD" show-ref -q "refs/heads/$BO" && [ ! -e "$T/pwned" ]'
+cp "$T/projects.keep" "$T/config/projects.json"
 T10=$(addt "Nothing to change HOOK-NOTHING")
 cyc tp --ticket "$T10" --apply
 ck "a build that changes nothing ends the cycle with an error and puts the ticket back to open" '[ "$RC" != 0 ] && [ "$(store ".tickets | map(select(.id == $T10)) | .[0].status")" != review ]'

@@ -96,6 +96,16 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/home"
           echo "HOME=$RUNNER_TEMP/home" >> "$GITHUB_ENV"
+      # The page is tested in a real browser. The paths are spelled out because HOME was replaced above, and Playwright looks for its browser under HOME.
+      # The version is pinned: it decides which Chromium the tests run in. With QUARTERDECK_REQUIRE_BROWSER=1 a browser that does not start fails the run.
+      - name: Playwright and Chromium, for the tests of the page
+        if: steps.scope.outputs.skip != 'true'
+        env:
+          PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/pw-browsers
+        run: |
+          npm install --prefix "$RUNNER_TEMP/pw" --no-save --no-audit --no-fund playwright@1.65.0
+          "$RUNNER_TEMP/pw/node_modules/.bin/playwright" install ${{ runner.os == 'Linux' && '--with-deps' || '' }} chromium
+          { echo "PLAYWRIGHT_BROWSERS_PATH=$PLAYWRIGHT_BROWSERS_PATH"; echo "NODE_PATH=$RUNNER_TEMP/pw/node_modules"; echo "QUARTERDECK_REQUIRE_BROWSER=1"; } >> "$GITHUB_ENV"
       - name: Every test (what `qtdeck check` runs; the suite list is found by name, so none is left out)
         if: steps.scope.outputs.skip != 'true'
         run: python3 bin/check.py ${{ github.event_name == 'pull_request' && '--quick' || '' }}

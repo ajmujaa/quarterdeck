@@ -885,9 +885,10 @@ function renderProjSwitch(){
   const want = scopeValue();
   if(el.value !== want) el.value = want;
   // the options are upgraded after the markup lands: set the value again once the select has rendered them, so it never shows blank
+  // (asked afresh each time: a timer from an earlier drawing must not put back a scope the owner has since changed)
   Promise.all([customElements.whenDefined("sl-select"), customElements.whenDefined("sl-option")]).then(() => (el.updateComplete || Promise.resolve()).then(() => {
     const shown = () => { const d = el.shadowRoot && el.shadowRoot.querySelector('[part~="display-input"]'); return !d || !!d.value; };
-    const fix = () => { if(el.value !== want) el.value = want; else if(!shown()){ el.value = ""; el.value = want; } };
+    const fix = () => { const want = scopeValue(); if(el.value !== want) el.value = want; else if(!shown()){ el.value = ""; el.value = want; } };
     fix(); setTimeout(fix, 300); setTimeout(fix, 1200);
   }));
 }

@@ -423,7 +423,9 @@ if st_have_browser || node "$REAL/bin/onboarding-page.mjs" probe >/dev/null 2>&1
   ck "the project folder the page scanned and attached is untouched (no file made, changed or removed, git clean)" '[ "$(tree_sum "$H/projects/sample-react")" = "$BEFORE" ]'
   ck "  and so is the folder with a space in its name" '[ "$(tree_sum "$H/projects/my app")" = "$BEFORE2" ]'
   ck "  only the one attached project is registered, in the data folder, and a profile exists only for it" '[ "$(jq -r "keys | join(\",\")" "$D/config/projects.json")" = "sample-react" ] && [ "$(ls "$D/state/profiles" 2>/dev/null | grep -vc "^sample-react\.")" = 0 ] && [ -f "$D/state/profiles/sample-react.json" ]'
-  ck "  nothing was written under the fake HOME but the fixtures made here" '[ -z "$(find "$H" -newer "$T/shim-check.mjs" ! -path "$H/projects/*" ! -path "$H/.hidden-proj" -type f 2>/dev/null | head -1)" ]'
+  # fontconfig: the font cache a browser makes on Linux
+  STRAY=$(find "$H" -newer "$T/shim-check.mjs" ! -path "$H/.cache/fontconfig/*" ! -path "$H/projects/*" ! -path "$H/.hidden-proj" -type f 2>/dev/null | head -3 | tr '\n' ' ')
+  ck "  nothing was written under the fake HOME but the fixtures made here${STRAY:+ (found: $STRAY)}" '[ -z "$STRAY" ]'
   [ -z "${QD_KEEP_SHOTS:-}" ] || cp -R "$T/shots" "$QD_KEEP_SHOTS"
 else
   st_skip_browser "the page checks (the first-run panel and its Copy buttons, Look around in Demo, the guided attach panel, the next action, Calm, a phone width) are not run"

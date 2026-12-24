@@ -180,4 +180,8 @@ st_skip_if_nested_sandbox() {
 st_http_up() { local i u ok; for i in $(seq 1 50); do ok=1; for u in "$@"; do [ "$(curl -s -m 2 -o /dev/null -w '%{http_code}' "$u")" = 200 ] || ok=""; done; [ -n "$ok" ] && return 0; sleep 0.2; done; return 1; }
 # st_doc <name> — the path of a document written for strangers: docs/public/<name> here, <name> at the top of the public tree (bin/publish.py moves it)
 st_doc() { if [ -f "$REAL/docs/public/$1" ]; then printf '%s' "$REAL/docs/public/$1"; else printf '%s' "$REAL/$1"; fi; }
-st_skip_browser() { st_skip "skipped: no usable browser (playwright or Chromium cannot start here): $1"; }
+# QUARTERDECK_REQUIRE_BROWSER=1 (CI sets it): a machine that should have a browser and has none is a failure, not a skip.
+st_skip_browser() {
+  if [ "${QUARTERDECK_REQUIRE_BROWSER:-}" = 1 ]; then ck "a browser can start here (QUARTERDECK_REQUIRE_BROWSER=1), or this is not checked: $1" false; return; fi
+  st_skip "skipped: no usable browser (playwright or Chromium cannot start here): $1"
+}

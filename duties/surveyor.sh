@@ -36,17 +36,27 @@ while [ $# -gt 0 ]; do
 done
 [ "${QUARTERDECK_DRY_RUN:-1}" = 0 ] && APPLY=1
 
+SOURCE_REPO_DIR="$WORKDIR" WT="" REF=""
+drop_wt() { # the review's throwaway worktree, and the ref it was fetched into
+  [ "${BASH_SUBSHELL:-0}" = 0 ] && [ -n "$WT" ] || return 0
+  safe_git -C "$SOURCE_REPO_DIR" worktree remove --force "$WT" >/dev/null 2>&1 || true
+  safe_git -C "$SOURCE_REPO_DIR" update-ref -d "$REF" >/dev/null 2>&1 || true
+  WT=""
+}
+
 # Keyed by the PR when one is named (two fixes on the same project, on
 # different PRs, each get their own review); a sweep of every open PR has no
 # single target, so it keeps one project-wide "sweep" lock — the same as
 # today, just named. A sweep and a fix's own targeted review could in theory
 # both land on the same PR; that is rare enough, and posts only a second
-# comment rather than losing anything, that it is left alone here.
+# comment rather than losing anything (each reads in its own worktree), that
+# it is left alone here.
 if [ -n "$PR" ]; then
   acquire_lock "surveyor-$PROJECT-$PR"
 else
   acquire_lock "surveyor-$PROJECT-sweep"
 fi
+trap 'drop_wt; release_lock' EXIT
 
 # Pick the work: one named PR, or every open PR not yet reviewed at its head SHA.
 if [ -n "$PR" ]; then
@@ -119,7 +129,22 @@ ${ADR_SPEC}VERDICT: CLEAN
   or
 VERDICT: FINDINGS <count>"
 
-  result=$(claude_run "$WORKDIR" "$prompt"); rc=$?
+  # The reviewer reads the pull request's own head, never whatever branch the owner's checkout is on.
+  # A sweep and a named review hold different locks, so each has its own folder: neither may remove the one the other is reading.
+  WT="$QUARTERDECK_HOME/workspace/wt-survey-${PROJECT}-${PR:-sweep-$num}"
+  # Fetched into a ref of its own, not FETCH_HEAD: a cycle's reviewers fetch in this checkout at the same moment, and each fetch empties that file.
+  REF="refs/quarterdeck/${WT##*/}"
+  if ! guard 180 "${SAFE_GIT[@]}" -C "$SOURCE_REPO_DIR" fetch -q --no-tags --no-write-fetch-head origin "+pull/$num/head:$REF" 2>>"$LOG_FILE" \
+     || ! worktree_at "$SOURCE_REPO_DIR" "$WT" "$REF"; then
+    log "$PROJECT#$num: could not check out the pull request's head"; say "quarterdeck: #$num: could not check out its head, not reviewed"
+    record_run "$PROJECT" surveyor ERROR "could not check out the head of #$num"; drop_wt; continue
+  fi
+  if [ "$(safe_git -C "$WT" rev-parse HEAD)" != "$sha" ]; then
+    log "$PROJECT#$num: the head moved while the review was starting"; say "quarterdeck: #$num: its head moved, not reviewed; run it again"
+    record_run "$PROJECT" surveyor ERROR "the head of #$num moved; run it again"; drop_wt; continue
+  fi
+  result=$(claude_run "$WT" "$prompt"); rc=$?
+  drop_wt
   if [ $rc = 2 ]; then say "quarterdeck: usage limit reached — stopping, nothing written"; exit 0; fi
   [ $rc = 0 ] && [ -n "$result" ] || { log "$PROJECT#$num: run failed"; record_run "$PROJECT" surveyor ERROR "run failed on #$num"; continue; }
 

@@ -54,6 +54,9 @@ st_noreplies; st_reply default 'RESULT: NO_CHANGE nothing'
 QUARTERDECK_CALL_BUDGET="5; x" st_duty shipwright --issue 7
 ck "  and so does a per-call budget that is not dollars (QUARTERDECK_CALL_BUDGET), which never reaches the CLI" '[ ! -s "$T/claude-calls" ] && [ "$RC" != 0 ] && grep -rq "QUARTERDECK_CALL_BUDGET is" "$T/logs"'
 
+ck "no default names a model version, so none can go stale: a family (sonnet, haiku), which the CLI resolves" \
+   '! grep -rnE "claude-(opus|sonnet|haiku|fable)-[0-9]" "$REAL/config" "$REAL/crew" "$REAL/duties" "$REAL/bin/lib.sh" "$REAL/bin/cycle" "$REAL/bin/chatctx.py" "$REAL/bin/demo.py" | grep -v "for example"'
+
 # ---- 2. the prompt switches -----------------------------------------------------------------------------------------------------
 printf '# plan\n\n## 1. Multiply\n\n**Where.** `src/cart.js:1`\n\n## 2. Receipt\n\n**Where.** `src/receipt.js`\n' > "$T/plan.md"
 st_noreplies; st_reply default 'RESULT: NO_CHANGE nothing'
@@ -144,7 +147,7 @@ r2calls() { jq -r 'select(.prompt | contains("STANCES_JSON")) | 1' "$T/claude-ca
 st_noreplies; st_reply 'CONTESTED_JSON' $'CONTESTED_JSON: []\nRESULT: CONTESTED 0'; seats3
 st_duty panel --panel dev --issue 7 --rounds auto
 ck "--rounds auto, no seat contradicts another: no second round, straight to the ruling" '[ "$(r2calls)" = 0 ] && grep -q "round 2 skipped" <<<"$OUT" && [ "$(calls)" = 5 ]'
-ck "  the agreement check is one call on the small model, Read only, the seat items as UNTRUSTED data" 'jq -e "select(.prompt | contains(\"CONTESTED_JSON\")) | .model == \"claude-haiku-4-5\" and .tools == \"Read\" and (.prompt | contains(\"BEGIN UNTRUSTED seat findings\"))" "$T/claude-calls" >/dev/null'
+ck "  the agreement check is one call on the small model, Read only, the seat items as UNTRUSTED data" 'jq -e "select(.prompt | contains(\"CONTESTED_JSON\")) | .model == \"haiku\" and .tools == \"Read\" and (.prompt | contains(\"BEGIN UNTRUSTED seat findings\"))" "$T/claude-calls" >/dev/null'
 ck "  and the panel is ruled as usual" '[ "$(jq -r .status "$(ls -t "$T"/state/panels/*.json | head -1)")" = done ]'
 st_noreplies; st_reply 'CONTESTED_JSON' $'CONTESTED_JSON: ["shipwright-1","naval-architect-1"]\nRESULT: CONTESTED 2'; seats3
 st_duty panel --panel dev --issue 7 --rounds auto

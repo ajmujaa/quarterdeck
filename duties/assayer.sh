@@ -42,7 +42,7 @@ MAX_FILES="${QUARTERDECK_MAX_ITEMS:-6}"                  # new test files in one
 MAX_LINES="${QUARTERDECK_ASSAYER_MAX_LINES:-600}"
 RUN_SECS="${QUARTERDECK_CHECK_TIMEOUT:-900}"
 # Test generation is mechanical work (the fleet policy puts it on Haiku). A caller that chose a model keeps its choice.
-export QUARTERDECK_MODEL_PERSONA="${QUARTERDECK_MODEL_ASSAYER:-claude-haiku-4-5}"
+export QUARTERDECK_MODEL_PERSONA="${QUARTERDECK_MODEL_ASSAYER:-haiku}"
 
 APPLY=0 ISSUE="" PR=""
 while [ $# -gt 0 ]; do

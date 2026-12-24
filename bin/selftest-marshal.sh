@@ -45,7 +45,7 @@ first=$(head -1 "$T/claude-calls")
 ck "every seat is read only: edit and publish tools are denied and not allowed" \
    'jq -e ".deny | contains(\"Write\") and contains(\"Edit\") and contains(\"Bash(git push\") and contains(\"Bash(gh pr comment\")" <<<"$first" >/dev/null && [ "$(jq -r ".allow" "$T/claude-calls" | grep -Ec "Edit|Write|git push|gh pr (comment|create|merge)")" = 0 ]'
 ck "  the lead seat (gunner) names no model of its own, so it runs on the account default; the others run on Sonnet" \
-   '[ "$(jq -r "select(.prompt | contains(\"You are the gunner\")) | .model" "$T/claude-calls")" = "" ] && [ "$(jq -r "select(.prompt | contains(\"You are the customs\")) | .model" "$T/claude-calls")" = claude-sonnet-5 ]'
+   '[ "$(jq -r "select(.prompt | contains(\"You are the gunner\")) | .model" "$T/claude-calls")" = "" ] && [ "$(jq -r "select(.prompt | contains(\"You are the customs\")) | .model" "$T/claude-calls")" = sonnet ]'
 ck "  the project guardrails and the files changed reach every seat" '[ "$(grep -c "Never touch money code" "$T/claude-calls")" = 3 ] && [ "$(grep -c "src/ui/Button.tsx" "$T/claude-calls")" = 3 ]'
 ck "  and each is told it never needs a real secret" '[ "$(grep -c "never need a real secret" "$T/claude-calls")" = 3 ]'
 ck "report only: three clean seats say CLEAN, record DRY-RUN, write and post nothing" 'grep -q "CLEAN" <<<"$OUT" && [ "$(last_verdict)" = DRY-RUN ] && no_gh_writes && [ -z "$(ls "$T"/state/findings 2>/dev/null)" ]'

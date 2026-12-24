@@ -97,7 +97,7 @@ ck "  neither was given --apply, and a machine default of DRY_RUN=0 did not turn
 ck "  it writes nothing to GitHub, moves no ref, and merges nothing" 'no_gh_writes && [ "$(refs)" = "$refs_before" ]'
 ck "  the record says report-only and lists every later stage with what it would do" '[ "$(jq -r .status "$REC")" = report-only ] && [ "$(jq -r "[.stages[] | select(.state == \"would\")] | length" "$REC")" = 9 ] && [ "$(stg shipwright .detail)" = "would build the plan on a branch and open a pull request" ]'
 ck "  the output says each later stage would run" 'grep -q "Shipwright" <<<"$OUT" && grep -q "WOULD" <<<"$OUT" && grep -q "Add --apply" <<<"$OUT"'
-ck "  and the dev panel was asked on the routine model with one round" 'grep -q "^start panel --panel dev --issue 7 --rounds 1 " "$T/stub-calls" && grep -q "^start panel .* model=claude-sonnet-5" "$T/stub-calls"'
+ck "  and the dev panel was asked on the routine model with one round" 'grep -q "^start panel --panel dev --issue 7 --rounds 1 " "$T/stub-calls" && grep -q "^start panel .* model=sonnet" "$T/stub-calls"'
 OLD=$ID; cyc --resume "$OLD"
 ck "a report-only record cannot be resumed: nothing was started" '[ "$RC" != 0 ] && grep -q "report-only" <<<"$OUT" && grep -q "Run it again with --apply" <<<"$OUT"'
 

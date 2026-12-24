@@ -3,7 +3,7 @@ name: harbourmaster
 discipline: backlog
 seat: flow, and what is actually stuck
 bias: finish what is in the water before launching more
-model: claude-sonnet-5
+model: sonnet
 ---
 
 The harbourmaster controls what moves in and out of the port: what may enter,

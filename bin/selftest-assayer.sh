@@ -31,7 +31,7 @@ fresh; st_reply default "$W"; hook "$GOODTEST"
 before=$(refs); st_duty assayer --issue 7 --pr 3
 ck "the prompt has the acceptance checks, and only them when the purser's block is there" 'grep -q "add(1, 2) equals 3" "$T/claude-calls" && ! grep -q "Unrelated chatter" "$T/claude-calls"'
 ck "the model never sees the builder's work: the head's code is not in anything it was given" '! grep -q "HEADONLY-MARKER" "$T/claude-calls" && ! grep -qE "pull/3|feat-fix" "$T/claude-calls"'
-ck "the model may write files but publish nothing, and is Haiku by default (test generation is mechanical)" 'jq -e ".allow | contains(\"Write\")" "$T/claude-calls" >/dev/null && jq -e ".deny | contains(\"Bash(git push\") and contains(\"Bash(gh \")" "$T/claude-calls" >/dev/null && [ "$(jq -r .model "$T/claude-calls" | head -1)" = claude-haiku-4-5 ]'
+ck "the model may write files but publish nothing, and is Haiku by default (test generation is mechanical)" 'jq -e ".allow | contains(\"Write\")" "$T/claude-calls" >/dev/null && jq -e ".deny | contains(\"Bash(git push\") and contains(\"Bash(gh \")" "$T/claude-calls" >/dev/null && [ "$(jq -r .model "$T/claude-calls" | head -1)" = haiku ]'
 ck "report only: the test fails on the base and passes on the head, so it would be VERIFIED; nothing is committed, pushed or posted" 'grep -q "fails on main, as it should" <<<"$OUT" && grep -q "passes on the head of #3" <<<"$OUT" && [ "$(last_verdict)" = DRY-RUN ] && grep -q "would be VERIFIED" <<<"$(last_detail)" && [ "$(refs)" = "$before" ] && no_gh_writes'
 fresh; st_reply default "$W"; hook "$GOODTEST"; before=$(refs)
 st_duty assayer --issue 7 --pr 3 --apply

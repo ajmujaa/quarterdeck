@@ -980,7 +980,7 @@ class World:
             "duties": [{"name": n, "summary": f"{n}: {s}", "role": s} for n, s in DUTIES],
             "runs": runs[-200:][::-1],
             "system": {"dry_run": True, "model": "demo", "max_items": "5", "timeout": "900", "rounds": "2", "running": len(running)},
-            "helm_chat": {"claude": "off", "model": "claude-haiku-4-5", "turn": 0.05, "daily": 1.0, "spent": 0.0},      # the deep brain is never on in demo mode
+            "helm_chat": {"claude": "off", "model": "haiku", "turn": 0.05, "daily": 1.0, "spent": 0.0},      # the deep brain is never on in demo mode
             "logs": self.log_names(), "captures": self.captures_view(),
             "agenda_status": {"events": 4, "reminders": 4, "at": self.ago(minutes=4)},
             "integrations": {n: {"ok": not (n == "facebook" and t >= FEED_BREAKS), "at": self.ago(minutes=m), "seconds": 2,

@@ -3,7 +3,7 @@ name: wakewatcher
 discipline: qa
 seat: what an earlier fix could have broken
 bias: every change leaves a wake, and something drifts in it
-model: claude-sonnet-5
+model: sonnet
 ---
 
 The wake watcher looks astern. You are the seat that asks what this change could

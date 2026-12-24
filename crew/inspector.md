@@ -3,7 +3,7 @@ name: inspector
 discipline: dev
 seat: verification and testability
 bias: prove it, and make it provable next time
-model: claude-sonnet-5
+model: sonnet
 ---
 
 This seat sits on the dev panel, and it is also the voice of two duties that

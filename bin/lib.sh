@@ -2064,7 +2064,7 @@ $(printf '%s\n' "$items" | untrusted "panel ruling items")
 
 End your reply with exactly one line and nothing after it:
 LABELS_JSON: <one-line JSON array of {\"n\":<item number>,\"kind\":\"...\",\"tier\":\"...\"}>"
-  out=$(QUARTERDECK_MODEL_OVERRIDE="${QUARTERDECK_MODEL_LABEL:-claude-haiku-4-5}" \
+  out=$(QUARTERDECK_MODEL_OVERRIDE="${QUARTERDECK_MODEL_LABEL:-haiku}" \
         QUARTERDECK_RUN_ID="label-$(basename "$tx" .json)" QUARTERDECK_PROJECT="$project" \
         claude_run "$QUARTERDECK_DIR" "$prompt" "Read") || return 1
   labels=$(grep -o 'LABELS_JSON: .*' <<<"$out" | tail -1 | sed 's/^LABELS_JSON: //')

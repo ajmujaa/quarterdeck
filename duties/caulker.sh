@@ -215,7 +215,7 @@ RESULT: NEEDS_HUMAN <what a person must decide>
 RESULT: NO_CHANGE <why nothing should change>"
 
 # A seal is routine work: Sonnet unless the caller chose (a fix routing by tier sets QUARTERDECK_MODEL_OVERRIDE, which wins).
-export QUARTERDECK_MODEL_PERSONA="${QUARTERDECK_MODEL_CAULKER:-claude-sonnet-5}"
+export QUARTERDECK_MODEL_PERSONA="${QUARTERDECK_MODEL_CAULKER:-sonnet}"
 result=$(claude_run "$WT" "$prompt" \
   "Read,Edit,Write,Grep,Glob,Bash(npx tsc*),Bash(npm run*),Bash(node*)" \
   "WebFetch,WebSearch,Bash(git push*),Bash(git commit*),Bash(git checkout*),Bash(git reset*),Bash(gh *),Bash(rm -rf*),Bash(curl*),Bash(ssh*),Bash(npm publish*),Bash(npm install*)")

@@ -33,6 +33,7 @@ LABELS = {
     "selftest-packs.sh": "stack notes from listed packs only", "selftest-untrusted.sh": "third-party text reaches prompts only as data",
     "selftest-guardrails.sh": "guardrails are editable, three stay locked, and the crew receives exactly the list shown",
     "selftest-basebranch.sh": "planning reads the default branch, the code a build starts from",
+    "selftest-setup-cycles.sh": "attach asks once whether tickets may be built, and one yes is enough",
     "selftest-surveyor.sh": "the surveyor: reads the pull request's own head, or nothing",
     "selftest-pilot.sh": "the pilot: the harness drives the browser", "selftest-lookout.sh": "the lookout: only pictures the harness took",
     "selftest-marshal.sh": "the marshal: forbidden paths block before any model", "selftest-caulker.sh": "the caulker: only what was found, three cycles",

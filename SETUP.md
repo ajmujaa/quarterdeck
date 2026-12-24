@@ -198,7 +198,7 @@ qtdeck ticket new my-app "..." --apply                                # files th
 qtdeck cycle my-app --issue 12                                        # one issue through the whole crew, then stops for you
 ```
 
-A cycle needs to be allowed first: `qtdeck enable my-app cycle`. It spends model money, so it is never on by default. A cycle ends at a branch or pull request for you to read. It never merges.
+`qtdeck attach` asked whether Quarterdeck may build tickets in this project. If you said no, allow it now: `qtdeck enable my-app cycle`. It spends model money, so it is on only when you say so. A cycle ends at a branch or pull request for you to read. It never merges.
 
 ## Every day
 

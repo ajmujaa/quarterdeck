@@ -2197,7 +2197,7 @@ async function rdTurnOn(duty){
   toast(`Turned on the ${duty}.`); await tick(); loadReady(true); loadTickets(true);
 }
 async function rdCycle(){
-  if(!await confirmDlg(`Allow full cycles for ${sel}? A cycle takes a ticket through the purser, the dev panel and the shipwright and spends model money. It also turns on the purser and the dev panel. It is only ever started by you.`, {title: "Allow cycles?", ok: "Allow cycles"})) return;
+  if(!await confirmDlg(`Allow full cycles for ${sel}? A cycle takes a ticket through the purser, the dev panel and the shipwright and spends model money. It also turns on the crew a cycle needs. It is only ever started by you.`, {title: "Allow cycles?", ok: "Allow cycles"})) return;
   const j = await post("/api/project/duties", {project: sel, cycle: true, confirm: true});
   if(!j) return;
   toast("Cycles are allowed for " + sel + "."); await tick(); loadReady(true); loadTickets(true);
@@ -4033,6 +4033,8 @@ async function attachLook(){
       <div class="sec-h">On, with the reason</div>${dutyGroup(dOn) || `<p class="hint">None is on for this project.</p>`}
       ${dSug.length ? `<div class="sec-h">These also fit this stack, switched off</div><p class="hint">Nothing here is on unless you switch it on.</p>${dutyGroup(dSug)}` : ""}
       ${dRest.length ? `<details class="at-more"><summary>Other duties, off</summary>${dutyGroup(dRest)}</details>` : ""}
+      ${slSwitch(esc(j.cycle_question), {id: "at-tickets"})}
+      <p class="hint">It works on a branch, stops for you to read the result, and never merges.${e.verify ? "" : " It needs a verify command, which you can give below."}</p>
       <details class="at-more"><summary>Change commands, rules or the name (optional)</summary>
       ${slInput({id: "at-verify", label: "Command that proves a change works", value: e.verify, help: e.verify ? cap(j.proposal.reasons.verify) + ". One plain command. The Shipwright needs one." : "None was found. The Shipwright stays off until you give one."})}
       ${slInput({id: "at-build", label: "Build command", value: e.build || "", help: cmdHelp("build", "None was found. Leave it empty if there is none.")})}
@@ -4181,7 +4183,7 @@ async function nwWatch(id){
 async function attachAdd(){ return once("attach", attachAddNow); }
 async function attachAddNow(){
   const path = $("#at-path").value.trim(), name = $("#at-name").value.trim();
-  const j = await post("/api/attach", {path, name, apply: true, confirm: true, edits: attachEdits(), agents_md: !!$("#at-agents").checked});
+  const j = await post("/api/attach", {path, name, apply: true, confirm: true, edits: attachEdits(), agents_md: !!$("#at-agents").checked, tickets: !!$("#at-tickets").checked});
   if(!j) return;
   if(nwBrief.id) await post("/api/brief/action", {id: nwBrief.id, action: "link", project: j.proposal.name, confirm: true});   // the brief now belongs to the project it was written for
   toast(`Added ${j.proposal.name}.` + ({written: " AGENTS.md was added to the project.", exists: " An AGENTS.md was already there, so it was left alone.", failed: " AGENTS.md could not be written."}[j.agents_md] || ""));

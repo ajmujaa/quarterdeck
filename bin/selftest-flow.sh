@@ -156,7 +156,7 @@ part1_attach() {
   ck "  the record of the scan is in the data folder (state/profiles), owner-only, and names the stack" '[ -s "$T/state/profiles/sample-react.json" ] && [ "$(mode "$T/state/profiles/sample-react.json")" = 0o600 ] && grep -q "Vitest" "$T/state/profiles/sample-react.json"'
   ck "  the registry file is 0600, and the project folder itself was not written to" '[ "$(mode "$T/config/projects.json")" = 0o600 ] && [ -z "$(git -C "$P" status --porcelain)" ]'
   ck "  the message says local tickets still work, points at the repo options, and also names the way to stay on this computer" 'grep -q "local tickets still work" <<<"$OUT" && grep -q "qtdeck repo sample-react" <<<"$OUT" && grep -qF "or keep it on this computer: qtdeck ticket new sample-react" <<<"$OUT"'
-  # a cycle spends money, so it is never on by default: the owner opts in by editing the registry (there is no command and no page for this yet)
+  # switched on by hand here, so that part 3 can show the refusal while the purser and the panel are still off (part 4 goes through attach's own question)
   setreg '.["sample-react"].cycle = true'
   ck "the owner opts the project in to cycles by editing the registry (cycle: true), and the file stays 0600" '[ "$(reg ".\"sample-react\".cycle")" = true ] && [ "$(mode "$T/config/projects.json")" = 0o600 ]'
 }
@@ -253,8 +253,8 @@ part3_cycle_cli() {
 part4_dashboard() {
   echo "part 4: the same through the dashboard API, and its Missions page"
   mkproj sample-web
-  $QD attach "$TP/sample-web" --name sample-web --verify "node --test" --apply >/dev/null 2>&1
-  setreg '.["sample-web"].cycle = true | .["sample-web"].duties += ["purser", "panel"]'
+  $QD attach "$TP/sample-web" --name sample-web --verify "node --test" --apply --cycles >/dev/null 2>&1
+  ck "attach with one yes is all the setup a ticket needs: this project's registry entry is never edited below" '[ "$(reg ".\"sample-web\".cycle")" = true ]'
   local W=$TP/sample-web PORT
   planner_replies; : > "$T/claude-calls"; rm -f "$T/gh-calls"
   PORT=$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1]); s.close()')

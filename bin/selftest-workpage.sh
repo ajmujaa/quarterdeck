@@ -20,6 +20,7 @@ git init -q --bare "$T/hub.git"; git -C "$T/hub" remote add origin "$T/hub.git";
 branch() { # branch <n> <a line of the change> -> a finished build on ticket/<n>-x, as the shipwright leaves it
   git -C "$T/hub" checkout -q -b "ticket/$1-x" main; printf '%s\n' "$2" >> "$T/hub/app.py"; git -C "$T/hub" commit -qam "build: job $1"; git -C "$T/hub" checkout -q main; }
 branch 1 'x = "<img src=x onerror=window.hacked=1>"'; branch 2 'y = 2'; branch 3 "k = 'ghp_$(printf 'a1B2c3D4e5F6%.0s' 1 2 3)'"
+git -C "$T/hub" checkout -q -b ticket/10-x main; printf 'z = 10\n' >> "$T/hub/app.py"; GIT_AUTHOR_EMAIL=quarterdeck@localhost git -C "$T/hub" commit -qam 'build: job 10'; git -C "$T/hub" checkout -q main
 cat > "$T/gh" <<'G'
 #!/bin/bash
 printf '%s\n' "$*" >> "$T/gh-calls"
@@ -43,6 +44,10 @@ for n in (1, 2, 3):
                "budget": {"ceiling": 15}, "stages": [], "final": "", "pr": None, "branch": f"ticket/{n}-x", "head": head, "review": f"git -C {T}/hub diff origin/main...ticket/{n}-x",
                "checks": [{"name": "verify", "cmd": "npm test", "before": 1, "after": 0}, {"name": "lint", "cmd": "npm run lint", "before": 0, "after": 127}],
                "findings": [{"severity": "minor", "file": "app.py", "line": 3, "title": "A <i>name</i>", "body": "why"}]}, open(f"{T}/state/cycles/cyc-hub-t{n}-1.json", "w"))
+head10 = subprocess.run(["git", "-C", T + "/hub", "rev-parse", "ticket/10-x"], capture_output=True, text=True).stdout.strip()
+json.dump({"kind": "cycle", "id": "cyc-hub-t10-1", "project": "hub", "ticket": 10, "title": "Hub job 10", "apply": True, "status": "awaiting-review", "started": "2026-01-05T08:00:00Z", "cost": 1.5,
+           "budget": {"ceiling": 15}, "stages": [], "final": "", "pr": None, "branch": "ticket/10-x", "head": head10, "review": f"git -C {T}/hub diff origin/main...ticket/10-x",
+           "checks": [], "findings": []}, open(f"{T}/state/cycles/cyc-hub-t10-1.json", "w"))
 def rec(n, status, **k):
     r = {"kind": "cycle", "id": f"cyc-shop-t{n}-1", "project": "shop", "issue": None, "ticket": n, "title": f"Job number {n}", "apply": True, "status": status, "started": "2026-01-05T08:00:00Z",
          "cost": 2.5, "budget": {"ceiling": 15}, "stages": [], "final": "", "pr": None, **k}
@@ -121,6 +126,10 @@ act = lambda n, action, head=None, confirm=True: d.job_action_api({"id": f"cyc-h
 code, got = act(3, "pr", hub("rev-parse", "ticket/3-x"))
 chk("a change that holds a credential does not leave", code == 409 and "credential" in got["error"] and remote() == ["main"])
 chk("a pull request needs a yes and the commit that was shown", act(1, "pr", j["head"], False)[0] == 400 and act(1, "pr", hub("rev-parse", "main"))[0] == 409 and remote() == ["main"])
+code10, got10 = act(10, "pr", hub("rev-parse", "ticket/10-x"))
+ghc = os.environ["T"] + "/gh-calls"
+chk("a branch with a quarterdeck@localhost commit is refused before push",
+    code10 == 409 and all(w in got10["error"] for w in ("quarterdeck@localhost", "user.name", "user.email")) and "ticket/10-x" not in remote() and (not os.path.exists(ghc) or not any("pr create" in ln and "ticket/10-x" in ln for ln in open(ghc))))
 f = d.CYCLES / "cyc-hub-t2-1.json"; r = d.read_json(f, {})
 d.write_json(f, {**r, "branch": "main"})
 chk("  and the default branch is never pushed", act(2, "pr", hub("rev-parse", "main"))[0] == 409 and not os.path.exists(os.environ["T"] + "/gh-calls"))

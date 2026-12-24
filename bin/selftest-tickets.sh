@@ -577,7 +577,9 @@ FAILID=$ID; calls_before=$(jq -r 'select(.prompt | contains("REQUIREMENTS_JSON")
 ck "a shipwright that leaves no contract fails the stage: the cycle is failed, the earlier stages are kept, the ticket is still building" '[ "$RC" != 0 ] && [ "$(jq -r .status "$REC")" = failed ] && [ "$(stg purser .state)" = done ] && [ "$(stg panel .state)" = done ] && [ "$(stg shipwright .state)" = failed ] && [ "$(store ".tickets | map(select(.id == $T9)) | .[0].status")" = building ] && grep -q "qtdeck cycle --resume $FAILID" <<<"$OUT"'
 ck "  what it had built is kept, and the message says where" 'w=$(sed -n "s/.*is kept, unchecked, in \([^ ]*\) .*/\1/p" <<<"$OUT" | head -1) && [ -d "$w" ] && grep -q TICKET-MARKER "$w/app.py"'
 crew_replies
+M=$(git -C "$T/work" rev-parse main); git -C "$T/work" update-ref refs/heads/main "$M~1"          # the owner has not pulled: the empty branch the failed run left is ahead of main, and is no build
 cyc --resume "$FAILID"
+git -C "$T/work" update-ref refs/heads/main "$M"
 calls_after=$(jq -r 'select(.prompt | contains("REQUIREMENTS_JSON") or contains("RULING_JSON") or contains("ITEMS_JSON")) | 1' "$T/claude-calls" | wc -l | tr -d ' ')
 builds_after=$(jq -r 'select(.prompt | contains("Build this one ticket")) | 1' "$T/claude-calls" | wc -l | tr -d ' ')
 ck "--resume goes on at the failed stage: the purser and the panel are not repeated, the cycle ends awaiting-review on a branch" '[ "$RC" = 0 ] && [ "$ID" = "$FAILID" ] && [ "$calls_before" = 1 ] && [ "$calls_after" = 0 ] && [ "$builds_after" = 1 ] && [ "$(jq -r .status "$REC")" = awaiting-review ] && [ "$(jq -r .resumed "$REC")" = 1 ] && [ "$(git -C "$T/work" rev-list --count main..ticket/$T9-resume-after-a-stop)" = 1 ] && [ "$(store ".tickets | map(select(.id == $T9)) | .[0].status")" = review ]'

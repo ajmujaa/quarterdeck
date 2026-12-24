@@ -109,7 +109,9 @@ fi
 
 # A branch that already holds a build of this ticket is the owner's to review or throw away; building again would reset it.
 if [ -n "$TICKET" ] && safe_git -C "$SOURCE_REPO_DIR" rev-parse --verify -q "refs/heads/$BRANCH" >/dev/null 2>&1; then
-  ahead=$(safe_git -C "$SOURCE_REPO_DIR" rev-list --count "$BASE..$BRANCH" 2>/dev/null || echo 0)
+  # against origin too: a run that failed leaves the branch where it started, on the freshest base, which the owner's own $BASE may not have yet
+  not=("$BASE"); safe_git -C "$SOURCE_REPO_DIR" rev-parse --verify -q "refs/remotes/origin/$BASE" >/dev/null 2>&1 && not+=("refs/remotes/origin/$BASE")
+  ahead=$(safe_git -C "$SOURCE_REPO_DIR" rev-list --count "$BRANCH" --not "${not[@]}" 2>/dev/null || echo 1)
   if [ "${ahead:-0}" != 0 ]; then
     record_run "$PROJECT" shipwright REFUSED "$REF: the branch $BRANCH already holds a build"
     die "refused: the branch $BRANCH already holds an earlier build of this ticket. Review it (git -C $SOURCE_REPO_DIR diff $BASE...$BRANCH) or throw it away (git -C $SOURCE_REPO_DIR branch -D $BRANCH), then run this again"

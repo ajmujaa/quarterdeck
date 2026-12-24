@@ -1999,7 +1999,7 @@ CHECK_ORDER="verify test build"
 # rule, or that claude_run would refuse, is left out: the builder then goes without it and the harness runs it all the same.
 check_tools() {
   local name part
-  for name in $CHECK_ORDER; do project_get "$1" "$name"; done | awk '{ n = split($0, p, / *&& */); for (i = 1; i <= n; i++) print p[i] }' | sort -u | while IFS= read -r part; do
+  for name in $CHECK_ORDER; do printf '%s\n' "$(project_get "$1" "$name")"; done | awk '{ n = split($0, p, / *&& */); for (i = 1; i <= n; i++) print p[i] }' | sort -u | while IFS= read -r part; do
     case "$part" in ""|*[\,\(\)\*\|\;\&\<\>\$\`\\]*|cd\ *|git*|gh*|curl*|wget*|ssh*|scp*|sudo*|security*) continue ;; esac
     printf ',Bash(%s),Bash(%s *)' "$part" "$part"
   done

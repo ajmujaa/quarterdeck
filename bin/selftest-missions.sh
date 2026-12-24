@@ -280,6 +280,16 @@ for label, path, body in (
         ("a list as the fix queue project", "/api/fixqueue", {"project": [], "action": "pause"})):
     st, j = post(path, body)
     chk(label + " is a 400 with a message", st == 400 and isinstance(j.get("error"), str) and "Traceback" not in j["error"] and "object has no attribute" not in j["error"])
+# a run started from a script shares its process group with that script: Stop ends the run and what it started, not the script
+import subprocess, time
+open(T + "/bin/zz-run.sh", "w").write('mkdir -p "$1/state/zz-run.lock"; echo $$ > "$1/state/zz-run.lock/pid"; sleep 300 & echo $! > "$1/zz-child"; wait\n')
+script = subprocess.Popen(["bash", "-c", 'bash "$0/bin/zz-run.sh" "$0"; echo went on > "$0/zz-after"; sleep 300', T], start_new_session=True)
+end = time.time() + 10
+while time.time() < end and not os.path.exists(T + "/zz-child"): time.sleep(0.1)
+time.sleep(0.3); child = int(open(T + "/zz-child").read()); st, j = post("/api/stop", {"lock": "zz-run"}); time.sleep(0.5)
+gone = subprocess.run(["ps", "-p", str(child), "-o", "stat="], capture_output=True, text=True).stdout.strip()[:1] in ("", "Z")
+chk("Stop ends a run and what it started, drops its lock, and leaves the script that started it running", st == 200 and gone and script.poll() is None and os.path.exists(T + "/zz-after") and not os.path.exists(T + "/state/zz-run.lock"))
+os.killpg(script.pid, 9); script.wait()
 PY
 pyck "$T/t3b.py"
 # ---- 3d. small refusals: a note that is too long, a folder that is a file, an id that does not exist, a credential that is not one line of text -----

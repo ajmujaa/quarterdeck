@@ -202,6 +202,12 @@ chk("  and it did not become the draft: the draft is what the model answered", l
 '
 ck "  and no command in it ran" '[ -d "$HOME" ] && [ -d "$T/work" ] && ! grep -qE "^gh (issue (create|edit)|pr )" "$T/gh-calls" 2>/dev/null'
 
+reset_tp; LONG="Show the counter $(printf 'and the reset button %.0s' 1 2 3 4 5 6)"
+st_reply default "TICKETS_JSON: {\"tickets\":[{\"title\":\"$LONG\",\"body\":\"b\",\"acceptance\":[\"It opens\"]}]}
+RESULT: DRAFTED 1 tickets"
+st_duty planner --request "build me a page"
+ck "a planner title over 120 characters is cut at a word, and the draft is kept" '[ "$RC" = 0 ] && t=$(jq -r ".drafts[0].tickets[0].title" "$T/state/tickets/tp.json") && [ ${#t} -le 120 ] && [ ${#t} -gt 90 ] && [ "${LONG#"$t "}" != "$LONG" ]'
+ck "  a reply whose tickets are not objects is still refused, not a crash" '! OUT=$(echo "{\"tickets\":[\"x\"]}" | python3 "$REAL/bin/tickets.py" validate 2>&1) && ! grep -q Traceback <<<"$OUT"'
 reset_tp; st_reply default "I would build a page with a counter, and a reset button."
 st_duty planner --request "build me a page"
 ck "a reply with no contract is an ERROR run that writes nothing" '[ "$RC" != 0 ] && [ "$(last_verdict)" = ERROR ] && [ ! -e "$T/state/tickets/tp.json" ]'

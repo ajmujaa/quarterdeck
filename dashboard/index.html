@@ -177,10 +177,12 @@ setBasePath("/assets/vendor/shoelace");
 //   search    fn(q, few, more)                 extra search results;   topics: words for the search box's hint
 //   intents   {intent: fn(command)}            Helm intents the add-on handles;   help: phrases added to Helm's help
 window.QD_EXT = Object.assign({places: [], views: [], sub: {}, strip: [], lanes: [], open: {}, brain: [], rowActions: [], search: [], topics: [], intents: {}, help: [], actions: {}}, window.QD_EXT);
+window.QD_BUILTIN = __QUARTERDECK_BUILTIN__;      // the built-in add-ons: [{id, label, what, on}] (bin/addons.py). One that is off gets no script and no menu entry
 </script>
 __QUARTERDECK_EXT__
 <script nonce="__QUARTERDECK_NONCE__">
 const EXT = window.QD_EXT;
+const ON = Object.fromEntries(window.QD_BUILTIN.map(b => [b.id, b.on])), addonJs = (id, src) => ON[id] ? import(src) : new Promise(() => {});
 let TOKEN = "";                                  // this tab's API token: given once by /api/pair, kept in this tab's sessionStorage (per port, never a cookie)
 const $ = s => document.querySelector(s);
 const plural = (n, one, many = one + "s") => n === 1 ? one : many;
@@ -492,7 +494,7 @@ VIEWS.push(...EXT.views);
 VIEWS.forEach(v => { if(EXT.sub[v.id]) v.sub = EXT.sub[v.id]; });
 // The Brain is a place of its own, not a page of a project: it takes the whole window, and leaving it returns to where you were.
 let brainReturn = null, brainHelmOpen = false, brainMode = "map";      // brainMode: the Brain workspace has two modes, the map and My rhythm; one toolbar serves both
-const brainImm = () => view === "brain" && !atPlace;
+const brainImm = () => view === "brain" && !atPlace && ON.brain;
 function rememberBrainReturn(v){ if(v === "brain" && !brainImm() && !brainReturn){ brainReturn = {view, place: atPlace}; brainReturn.hash = routeApplied; } }
 function leaveBrain(){
   const r = brainReturn; brainReturn = null;
@@ -906,11 +908,12 @@ function railBtn(label, ic, on, click, extra = "", badge = 0){
     ${slIcon(ic)}<span>${esc(label)}</span>${badge ? `<span class="dotn" aria-hidden="true">${badge}</span>` : ""}</button>`;
 }
 function renderMore(){
-  const cur = groupOf(view), items = NAV_GROUPS.map(g => [g.label, g.ic, !atPlace && cur && cur.id === g.id, ["dockGo", lastTab(g)]])
+  const cur = groupOf(view), items = NAV_GROUPS.filter(inMenu).map(g => [g.label, g.ic, !atPlace && cur && cur.id === g.id, ["dockGo", lastTab(g)]])
     .concat(EXT.places.map(pl => [pl.label, pl.ic, atPlace === pl.id, ["selectPlace", pl.id]]));
   setHtml($("#more-links"), items.map(([l, ic, on, call]) => `<button class="${on ? "on" : ""}" ${on ? 'aria-current="page"' : ""} ${act("seq", ["closeMobileMenu"], call)}>${slIcon(ic)}${esc(l)}</button>`).join(""));
 }
-const inRail = g => !EXT.rail || EXT.rail.includes(g.id);           // the simple pages keep a short rail; every other place is under More tools
+const inMenu = g => g.id !== "brain" || ON.brain;
+const inRail = g => inMenu(g) && (!EXT.rail || EXT.rail.includes(g.id));          // the simple pages keep a short rail; every other place is under More tools
 function renderNav(){
   renderProjSwitch();
   const fo = focusNow(), cur = groupOf(view), need = obsAttention(false).length;       // the badge counts everything that needs you, whichever project the page shows
@@ -4269,7 +4272,7 @@ function paletteResults(q){
   if(!q) return [];
   const out = [];
   const push = (scope, label, action) => out.push({scope, label, action});
-  if(q.length >= 3 && hitq(q, "brain", "3d map", "memory map")) push("place", "Brain", act("seq", ["closePalette"], ["dockGo", "brain"]));
+  if(ON.brain && q.length >= 3 && hitq(q, "brain", "3d map", "memory map")) push("place", "Brain", act("seq", ["closePalette"], ["dockGo", "brain"]));
   if(q.length >= 3 && hitq(q, "projects", "all projects", "overview")) push("place", "Projects, every project together", act("seq", ["closePalette"], ["openProjects"]));
   for(const p of S.projects) if(hitq(q, p.name)) push("project", p.name, act("seq", ["selectProject", p.name], ["closePalette"]));
   for(const m of S.missions || []) if(hitq(q, m.objective, m.project))
@@ -4322,7 +4325,7 @@ import("/assets/assistant.js").then(m => { asst = m; if(S) render(); }).catch(()
 let live = null;          // the live box (assets/livebox.js): what a long action prints while it runs
 import("/assets/livebox.js").then(m => { live = m; if(S) render(); }).catch(() => {});
 let feeds = null;
-import("/assets/feeds.js").then(m => { feeds = m; if(S) render(); }).catch(() => {});
+addonJs("brain", "/assets/feeds.js").then(m => { feeds = m; if(S) render(); }).catch(() => {});
 let prevSeen = null, nextCur = null;
 try{ prevSeen = localStorage.getItem("quarterdeck.lastSeen"); }catch(e){}
 function markSeen(){
@@ -4446,7 +4449,7 @@ let sgStore = {log: [], dismissed: {}, snoozed: {}};
 try{ const j = JSON.parse(localStorage.getItem("quarterdeck.suggest") || "null"); if(j && Array.isArray(j.log)) sgStore = {log: j.log.slice(0, 20), dismissed: j.dismissed || {}, snoozed: j.snoozed || {}}; }catch(e){}
 const sgSpeakOn = () => { try{ return localStorage.getItem("quarterdeck.sgSpeak") === "1"; }catch(e){ return false; } };
 function sgSpeakToggle(on){ try{ localStorage.setItem("quarterdeck.sgSpeak", on ? "1" : "0"); }catch(e){} }
-import("/assets/suggest.js").then(m => { sg = m; if(S) paintSuggest(); }).catch(() => {});
+addonJs("helm", "/assets/suggest.js").then(m => { sg = m; if(S) paintSuggest(); }).catch(() => {});
 let sgReal = null;   // while Demo is on its made-up suggestions live in memory only, and the real ones come back when it ends
 const sgSave = () => { if(sgReal) return; try{ localStorage.setItem("quarterdeck.suggest", JSON.stringify(sgStore)); }catch(e){} };
 function sgDemoSwitch(){
@@ -4586,7 +4589,7 @@ let helmMod = null, mic = null, micMode = "", talkLog = [], followUntil = 0, bus
 // Helm waits a little longer at a pause and the wake word is not needed for 20 seconds after it last spoke.
 let trn = null, convMode = false, speakEndedAt = null, pendingSeg = null, convoEnded = false, bargeIn = true;
 try{ bargeIn = localStorage.getItem("quarterdeck.bargein") !== "0"; }catch(e){}
-import("/assets/turns.js").then(m => { trn = m; }).catch(() => {});
+addonJs("helm", "/assets/turns.js").then(m => { trn = m; }).catch(() => {});
 const inConversation = () => convMode && Date.now() < followUntil;
 const micTiming = () => trn ? trn.listenParams({speaking: sp.playing || sp.q.length > 0, conversation: inConversation(),
   sinceSpeechEndMs: speakEndedAt === null ? null : Date.now() - speakEndedAt, bargeIn}) : {deaf: sp.playing, threshold: 0.02, onsetMs: 120, endMs: 900, peekMs: 0};
@@ -4759,7 +4762,7 @@ async function speakAloud(text, force){
 // The orb: the microphone's loudness while listening, the voice's while speaking, drawn as rings that grow and shrink (assets/dock.js decides what is
 // shown). Calm mode and reduced motion keep it as a still picture of the same state, as they do every other motion.
 let dk = null, orbWord = "", orbVis = "", orbLv = "";
-import("/assets/dock.js").then(m => { dk = m; dockLayout(); }).catch(() => {});
+addonJs("helm", "/assets/dock.js").then(m => { dk = m; dockLayout(); }).catch(() => {});
 function helmFrame(){
   requestAnimationFrame(helmFrame);
   const el = $("#helm");
@@ -4772,7 +4775,8 @@ function helmFrame(){
   const lv = v.scale.toFixed(2);
   if(orbLv !== lv){ orbLv = lv; el.style.setProperty("--lv", lv); }
 }
-requestAnimationFrame(helmFrame);
+if(ON.helm) requestAnimationFrame(helmFrame);
+else $("#helm").hidden = true;
 // The dock's place: docked at the right, a rail with only the orb (remembered in this browser), or a bottom sheet on a phone.
 let dockMode = "dock", sheetOpen = false, calmHelmOpen = false;
 function dockLayout(){
@@ -4803,7 +4807,7 @@ function dockStartOver(){ runSay("start over", false); }
 // twenty seconds to load on the next request). That holds roughly 2.5 GB of memory; switching Hands-free off releases it.
 setInterval(() => { if(handsFree && mic) fetch("/api/understand", {method: "POST", headers: {"X-Quarterdeck-Token": TOKEN, "Content-Type": "application/json"},
   body: JSON.stringify({text: "keep warm", views: []})}).catch(() => {}); }, 8 * 60000);
-try{ if(localStorage.getItem("quarterdeck.hands")){ $("#helm-hands").checked = true; setHandsFree(true); } }catch(e){}
+try{ if(ON.helm && localStorage.getItem("quarterdeck.hands")){ $("#helm-hands").checked = true; setHandsFree(true); } }catch(e){}
 function talkSubmit(e){
   e.preventDefault();
   const i = $("#talk-in"), t = i.value; i.value = "";
@@ -4846,7 +4850,7 @@ async function understandRemote(t, views, was){
 }
 /* ---- Conversation: a command first, conversation otherwise. The memory lives here and is sent with every request. ---- */
 let cv = null, mem = null, memSkip = false;
-import("/assets/convo.js").then(m => { cv = m; mem = m.emptyMemory(); }).catch(() => {});
+addonJs("helm", "/assets/convo.js").then(m => { cv = m; mem = m.emptyMemory(); }).catch(() => {});
 const memPush = (role, text, src) => { if(cv){ mem = cv.push(mem, role, text, Date.now(), src); } };
 async function doCommand(t, opts = {}){
   if(!asst) return "Still loading. Try again in a second.";
@@ -4915,7 +4919,7 @@ async function doCommand(t, opts = {}){
 }
 /* ---- Where my attention goes: estimated from timestamps and counts the server aggregates (never content). ---- */
 let atm = null, AT = {days: {}, on: true, updated: null, loaded: false}, IN = {current: null, status: {}, today: ""}, atAt = 0, focusOpen = false, focusDraft = null;
-import("/assets/attention.js").then(m => { atm = m; paintFocus(); }).catch(() => {});
+addonJs("brain", "/assets/attention.js").then(m => { atm = m; paintFocus(); }).catch(() => {});
 // The Brain toolbar: leave, the Map | Rhythm switch, then the map's size and tools or Rhythm's project. It is rebuilt only when its markup changes,
 // and never under the keyboard unless a click on one of its own buttons asked for it (`force`), which then puts focus back on the same control.
 function paintFocus(force){
@@ -4930,6 +4934,7 @@ function paintFocus(force){
 const atToday = () => IN.today || new Date().toLocaleDateString("en-CA");
 let atDemo = null;
 async function loadAttention(force){
+  if(!ON.brain) return;
   const demoNow = !!(S && S.demo && S.demo.on);
   if(demoNow !== atDemo){ atDemo = demoNow; force = true; AT = {days: {}, on: true, updated: null, loaded: false}; IN = {current: null, status: {}, today: ""}; }      // Demo on or off swaps the whole world
   if(!force && Date.now() - atAt < 60000) return;
@@ -5261,7 +5266,7 @@ function paintCalmBar(){
 const overlayOpen = () => [...document.querySelectorAll("sl-dialog, sl-drawer")].some(d => d.open) || [...document.querySelectorAll("sl-select")].some(d => d.open);
 document.addEventListener("keydown", e => {
   const dkey = dk ? dk.dockKey(e) : ((e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === "j" ? "talk" : null);
-  if(dkey === "talk"){ e.preventDefault(); helmOrb(); return; }
+  if(ON.helm && dkey === "talk"){ e.preventDefault(); helmOrb(); return; }
   if(dkey === "collapse"){ e.preventDefault(); dockToggle(); return; }
   if(e.key === "Escape" && (micMode === "push" || helmState === "speaking" || $("#talk-confirm").childElementCount || (dockMode === "sheet" && sheetOpen))){
     if(micMode === "push") stopMic();
@@ -5431,7 +5436,7 @@ function brainGraph(){
 // ---- the lists behind the Brain's counts (assets/brainlists.js decides what is in them) ----
 let lists = null, brainSeen = [];
 try{ brainSeen = JSON.parse(localStorage.getItem("quarterdeck.brainSeen") || "[]"); if(!Array.isArray(brainSeen)) brainSeen = []; }catch(e){ brainSeen = []; }
-import("/assets/brainlists.js").then(m => { lists = m; if(S && view === "brain" && brainMod) brainMod.setGraph(brainGraph()); }).catch(() => {});
+addonJs("brain", "/assets/brainlists.js").then(m => { lists = m; if(S && view === "brain" && brainMod) brainMod.setGraph(brainGraph()); }).catch(() => {});
 const BRAIN_REGIONS = {code: {name: "Code"}, ops: {name: "Operations"}, agents: {name: "Agents"}, world: {name: "The world"}, thinking: {name: "Thinking"}, system: {name: "System"}};
 function brainRowActions(row, node){
   const out = [], ref = row.ref || {};
@@ -5482,6 +5487,7 @@ function brainAct(a){
   if(a.go) go(a.go);
 }
 function viewBrain(){
+  if(!ON.brain) return emptyState({title: "The Brain is off", body: "It is an add-on. Switching it on loses nothing it had before.", label: "Open Settings", click: act("dockGo", "settings")});
   if(brainErr) return emptyState({kicker: "Brain", title: "The 3D view could not start.", body: brainErr, label: "Try again", click: act("brainErrClear")});
   return `<div id="brain-slot" class="brain-slot"></div>`;
 }
@@ -5493,7 +5499,7 @@ async function rhythmAnswer(c){      // answered here from the owner's own task 
   }catch(e){ return "I could not read My rhythm just now."; }
 }
 let rhythmMod = null;      // "My rhythm": a concept preview that exists only in Demo mode (assets/rhythm-ui.js)
-import("/assets/rhythm-ui.js").then(m => { rhythmMod = m; rhythmSync(); }).catch(() => {});
+addonJs("brain", "/assets/rhythm-ui.js").then(m => { rhythmMod = m; rhythmSync(); }).catch(() => {});
 function rhythmSync(){ if(rhythmMod && view === "brain") rhythmMod.sync(S && S.demo && S.demo.on ? "demo" : "real", $("#brain-slot"), brainMode === "rhythm", rhythmProject()); }
 async function brainAttach(){
   if(brainErr || !$("#brain-slot")) return;
@@ -5569,7 +5575,7 @@ function render(){
   syncSel();                                              // the project the page shows: the chosen one on a page with a scope, none elsewhere
   const v = VIEWS.find(x => x.id === view);
   const home = v.id === "overview" && !atPlace;
-  const imm = v.id === "brain" && !atPlace;
+  const imm = brainImm();
   document.body.classList.toggle("brain-mode", imm);      // the Brain is a place of its own: the map fills the page and one slim toolbar replaces the top bar and page header
   $("#brain-bar").hidden = !imm; $("#brain-h1").hidden = !imm;      // the page header is gone in the Brain: its h1 stays for screen readers
   if(imm !== brainWas){ brainWas = imm; if(!imm){ brainHelmOpen = false; brainMode = "map"; } dockLayout(); }
@@ -5614,7 +5620,7 @@ function render(){
   if(v.id === "fleet") loadFleet();
   if(v.id === "connections") loadConnections();
   if(v.id === "settings") loadSettings();
-  if(v.id === "brain"){ brainAttach(); paintFocus(); }
+  if(imm){ brainAttach(); paintFocus(); }
   paintSuggest(); paintCalmBar();
 }
 // "writing off" read like an accounting write-off, and it overstated itself:

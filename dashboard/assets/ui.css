@@ -1075,7 +1075,8 @@ body{min-height:100dvh}
 .wk-file .wk-body{margin:var(--s2) 0 0}
 .wk-diff{margin-top:var(--s3)}
 \n
-.wk-end{margin-top:var(--s4)}
+.btns.wk-end{margin-top:var(--s4)!important}
 .wk-limits .conn-cred{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr));gap:var(--s4) var(--s5);max-width:none}
 .wk-limits .set-row{display:block;border:0;padding:0}
 .wk-limits .btns{grid-column:1/-1}
+#helm[hidden]{display:none}body:has(#helm[hidden]){--hd-w:0px}

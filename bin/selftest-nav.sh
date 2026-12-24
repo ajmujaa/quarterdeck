@@ -22,6 +22,7 @@ trap '[ -z "$DASH" ] || kill "$DASH" 2>/dev/null; [ -n "${QD_KEEP:-}" ] || rm -r
 
 # ---- the seeded data folder ----
 mkdir -p "$T/alpha-app" "$T/beta-api"
+printf '{"brain": true, "helm": true, "social": true}' > "$T/config/addons.json"        # the built-in add-ons on, as in a data folder from before
 cat > "$T/config/projects.json" <<JSON
 {"alpha-app": {"repo": "x/alpha-app", "path": "$T/alpha-app", "summary": "a made-up app", "default_branch": "main", "duties": ["panel"], "guardrails": [], "verify": "true", "cycle": true},
  "beta-api": {"repo": "x/beta-api", "path": "$T/beta-api", "summary": "a made-up api", "default_branch": "main", "duties": ["panel"], "guardrails": [], "verify": "true"}}

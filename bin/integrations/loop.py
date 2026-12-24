@@ -40,11 +40,15 @@ def run_subprocess(name):
 
 
 def run_due(cfg, last_run, now, runner=run_subprocess):
+    off = OFF()
     for name in due_sources(cfg, last_run, now):
+        if name.partition("@")[0] in off:
+            continue
         last_run[name] = now
         runner(name)
 
 
+OFF = lambda: ()                # dashboard.py: the services of an add-on that is off
 SKIP = lambda: False            # dashboard.py points this at demo_on: demo mode never calls a real service
 
 

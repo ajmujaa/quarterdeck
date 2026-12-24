@@ -13,6 +13,10 @@ protected_write_paths). This module reads file modes and names only; `list` neve
 
     python3 bin/addons.py new <name>      scaffold addons/ext_<name>.py and addons/test_<name>.py, never over an existing file
     python3 bin/addons.py list            loaded and skipped add-ons, with the reason
+    python3 bin/addons.py on|off <name>   switch a built-in one (BUILTIN below)
+
+The built-in ones are parts of the dashboard itself, kept in config/addons.json as {"brain": true, ...}. They are off in a new data folder
+and on in one where a dashboard ran before that file existed. Off: their loops do not start, their page scripts are not sent. No data is deleted.
 """
 import json
 import os
@@ -26,6 +30,38 @@ import home as _home
 
 NAME = re.compile(r"[a-z0-9][a-z0-9_]{0,31}")        # becomes ext_<name>.py and the module name, so no dash
 STATUS_FILE = "addons-status.json"
+BUILTIN = {
+    "brain": ("Brain", "One map of your projects, agents and notes, with My rhythm. While it is on, the times and titles of your commits, pull requests, notes and meetings are kept on this computer."),
+    "helm": ("Helm", "The voice assistant at the right of the page. Speech is handled on this computer."),
+    "social": ("Social feeds", "Numbers from LinkedIn, Facebook, Instagram, Threads and X, once you connect them."),
+}
+
+
+def switches(home):
+    """{name: on?} for the built-in add-ons, from config/addons.json; without one, on only where a dashboard already ran (it leaves state/dashboard.pid)."""
+    try:
+        raw = json.loads((Path(home) / "config" / "addons.json").read_text())
+    except (OSError, ValueError):
+        raw = None
+    if not isinstance(raw, dict):
+        raw = dict.fromkeys(BUILTIN, (Path(home) / "state" / "dashboard.pid").exists())
+    return {k: raw.get(k) is True for k in BUILTIN}
+
+
+def switch(home, name=None, on=False):
+    """Write the switches, with one of them changed when it is named. Raises ValueError for a name that is not built in, OSError when it cannot be saved."""
+    now = switches(home)
+    if name is not None:
+        if name not in BUILTIN:
+            raise ValueError("the built-in add-ons are " + ", ".join(BUILTIN))
+        now[name] = on is True
+    p = Path(home) / "config" / "addons.json"
+    p.parent.mkdir(parents=True, exist_ok=True)
+    tmp = p.with_name(f"{p.name}.{os.getpid()}.tmp")
+    tmp.write_text(json.dumps(now, indent=2) + "\n")
+    os.chmod(tmp, 0o600)
+    os.replace(tmp, p)
+    return now
 
 
 def off(env=None):
@@ -249,16 +285,26 @@ def main(argv=None):
         print(f"\n  next: edit {made[0].name}, run `python3 {made[1]}` to test it, then restart the dashboard (qtdeck dashboard).")
         print("  Add-ons from this folder can be turned off with QUARTERDECK_ADDONS=off. Guide: ADDONS.md")
         return 0
+    if a[:1] in (["on"], ["off"]) and len(a) == 2:
+        try:
+            switch(home, a[1], a[0] == "on")
+        except (ValueError, OSError) as e:
+            print(f"qtdeck addon: {e}", file=sys.stderr)
+            return 1
+        print(f"  {BUILTIN[a[1]][0]} is {a[0]}. Restart the dashboard to see it: qtdeck dashboard stop, then qtdeck dashboard")
+        return 0
     if a == ["list"]:
+        for k, v in switches(home).items():
+            print(f"  {k:<24} {'on' if v else 'off':<8} built in: {BUILTIN[k][0]}")
         if off():
             print("  add-ons from the data folder are turned off (QUARTERDECK_ADDONS=off)")
         rows = listing(home)
         if not rows:
-            print(f"  no add-ons in {folder(home)}")
+            print(f"  no add-ons of your own in {folder(home)}")
         for n, st, why in rows:
             print(f"  {n:<24} {st:<8} {why}")
         return 0
-    print("usage: qtdeck addon new <name> | qtdeck addon list", file=sys.stderr)
+    print("usage: qtdeck addon new <name> | qtdeck addon list | qtdeck addon on|off <name>", file=sys.stderr)
     return 2
 
 

@@ -51,6 +51,8 @@ catch (e) { console.log(JSON.stringify({skipped: true, why: "no browser: " + Str
 // ---- a throwaway dashboard ----
 const home = fs.mkdtempSync(path.join(os.tmpdir(), "qd-a11y-"));
 const port = await new Promise(r => { const s = net.createServer(); s.listen(0, "127.0.0.1", () => { const p = s.address().port; s.close(() => r(p)); }); });
+fs.mkdirSync(path.join(home, "config"));
+fs.writeFileSync(path.join(home, "config", "addons.json"), JSON.stringify({brain: true, helm: true, social: true}));      // everything on, so everything is checked
 if (SEED) {
   const pdir = path.join(home, "fakeproj"), ad = path.join(pdir, ".claude", "agents"); fs.mkdirSync(ad, {recursive: true}); fs.mkdirSync(path.join(home, "config"), {recursive: true});
   fs.writeFileSync(path.join(home, ".quarterdeck-home"), "");

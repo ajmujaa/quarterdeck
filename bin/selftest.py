@@ -296,7 +296,7 @@ check("the Log view opened from a Ledger row has Back to Ledger, a breadcrumb, E
 _bl = (ROOT / "dashboard" / "assets" / "brainlists.js").read_text(); _bj = (ROOT / "dashboard" / "assets" / "brain.js").read_text()
 check("the Brain's counts are buttons (stats, area labels, legend), disabled at 0, with a list in the side panel and Mark all seen; no camera move, no em dashes",
       all(w in _bj for w in ('el("button", "st"', "s.disabled = !c[k]", 'el("button", "brain-count"', "c.disabled = !count", "openList(", "export function showList", "Back to the list"))
-      and 'import("/assets/brainlists.js")' in _idx_html and "Mark all seen" in _idx_html and "quarterdeck.brainSeen" in _idx_html and "onList: openBrainList" in _idx_html
+      and '"/assets/brainlists.js")' in _idx_html and "Mark all seen" in _idx_html and "quarterdeck.brainSeen" in _idx_html and "onList: openBrainList" in _idx_html
       and "stopRun(ref.agent" in _idx_html
       and "controls.target" not in _bj[_bj.index("function openList"):_bj.index("function showPanel")]
       and "—" not in _bl and "document." not in _bl and "fetch(" not in _bl)
@@ -316,7 +316,7 @@ check("the suggestion bar is quiet and kept in this browser: Snooze, Dismiss, Wh
       and not any(w in _ui[_ui.index("#helm .suggest{flex:none"):_ui.index("#helm-caption{")] for w in ("animation", "transition", "gradient", "box-shadow")))
 _cvj = (ROOT / "dashboard" / "assets" / "convo.js").read_text()
 check("the page routes a command first and conversation otherwise, keeps its own memory, and sends it with the request; convo.js has no DOM, network or em dashes",
-      all(w in _idx_html for w in ('import("/assets/convo.js")', "cv.route(c, t) === \"conversation\"", "memPush(\"user\", text, src)", "case \"deep\": return setDeep(c)", "opts.noChat", "mem = cv.expire(mem, Date.now())"))
+      all(w in _idx_html for w in ('"/assets/convo.js")', "cv.route(c, t) === \"conversation\"", "memPush(\"user\", text, src)", "case \"deep\": return setDeep(c)", "opts.noChat", "mem = cv.expire(mem, Date.now())"))
       and "—" not in _cvj and "document." not in _cvj and "fetch(" not in _cvj and "localStorage" not in _cvj and "Date.now()" in _cvj)
 _conv = _idx_html[_idx_html.index("async function converse("):_idx_html.index("function setDeep(c)")]
 check("the page streams a reply into the log as text only (never HTML), speaks each sentence as it arrives, acknowledges a slow answer once, and runs an ACTION line through the normal pipeline with no chat of its own",
@@ -345,7 +345,7 @@ check("a model's ACTION phrase is only run through doCommand with noChat and ass
       "if(opts.noChat && !asst.actionAccepted(c)) return null;" in _idx_html and "doCommand(action, {noChat: true, spoken})" in _idx_html and "export function actionAccepted" in (ROOT / "dashboard" / "assets" / "assistant.js").read_text())
 _feeds_js = (ROOT / "dashboard" / "assets" / "feeds.js").read_text()
 check("the Brain loads the feed panels, and their code has no em dashes, DOM or network",
-      'import("/assets/feeds.js")' in (ROOT / "dashboard" / "index.html").read_text() and "feedPanel(c, Date.now())" in (ROOT / "dashboard" / "index.html").read_text()
+      '"/assets/feeds.js")' in (ROOT / "dashboard" / "index.html").read_text() and "feedPanel(c, Date.now())" in (ROOT / "dashboard" / "index.html").read_text()
       and "—" not in _feeds_js and not any(w in _feeds_js for w in ("document.", "fetch(", "XMLHttpRequest")))
 
 import importlib.util as _ilu, http.server as _hs, threading as _th, os
@@ -756,12 +756,13 @@ check("the adapter never carries text: the output holds only times, kinds, proje
 _svr = (d.ATTENTION, d.HAND_RUNS, d.STATE)
 _rd = Path(_tf.mkdtemp()); d.ATTENTION = _rd / "attention.json"; d.HAND_RUNS = _rd / "hand-runs.jsonl"
 d.ATTENTION.write_text(_json.dumps({"updated": "x", "hours": {"REAL-PROJECT-MARK": {d._today(): {"09": {"commits": 2}}}}}))
-_rv = d.rhythm_view()
+_rv_new = d.rhythm_view(); d.addon_on = lambda name: True; _rv = d.rhythm_view()      # off in this new data folder until the Brain is switched on
 _sv_env2 = d.env_flag; d.env_flag = lambda k, dflt="": "off" if k == "QUARTERDECK_ATTENTION" else _sv_env2(k, dflt)
 _rv_off = d.rhythm_view(); d.env_flag = _sv_env2
 d.demo_set(True)
 try: _rv_demo = d.rhythm_view()
 finally: d.demo_set(False)
+check("with the Brain add-on off, My rhythm says it is off and reads nothing", _rv_new["on"] is False and _rv_new["events"] == [])
 check("the real route answers from the owner's own counts, says honestly when collection is off, and in Demo mode answers only the invented preview and never touches the real file",
       _rv["concept"] is False and _rv["events"] and _rv["events"][0]["project"] == "REAL-PROJECT-MARK" and _rv_off["on"] is False and _rv_off["events"] == []
       and _rv_demo["concept"] is True and "REAL-PROJECT-MARK" not in _json.dumps(_rv_demo) and _rv_demo["badge"] == "Concept preview: invented data, nothing is collected")

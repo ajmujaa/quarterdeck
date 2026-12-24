@@ -4,6 +4,18 @@ An add-on is one Python file with one function. Quarterdeck imports it when the 
 
 Use an add-on when the two simpler ways are not enough: [level 1](AGENTS.md#level-1-report-with-one-line) (one line per event) and [level 2](AGENTS.md#level-2-an-agent-source-you-add-in-a-form) (a form) only show agents. An add-on can raise an alert, put events on the timeline, and offer a button you press and confirm.
 
+## The built-in ones
+
+Three parts of the dashboard are add-ons you can switch on and off, in Settings under Add-ons or with `qtdeck addon on|off <name>` (restart the dashboard after the command):
+
+| Name | What it is |
+|---|---|
+| `brain` | The Brain map and My rhythm, and the collector that estimates where your time goes |
+| `helm` | The voice assistant |
+| `social` | The LinkedIn, Facebook, Instagram, Threads and X feeds |
+
+They are off in a new data folder and stay on where a dashboard ran before they became add-ons. Off means its background loop does not start and its page scripts are not loaded. Switching one off deletes nothing. The choice is in `config/addons.json`.
+
 ## Where it lives
 
 ```

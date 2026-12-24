@@ -22,6 +22,7 @@ import atexit
 import hashlib
 import itertools
 import importlib.util
+import contextlib
 import json
 import shlex
 import os
@@ -365,6 +366,9 @@ def load_extensions():
     """Import every bin/ext_*.py next to this file, then every <data folder>/addons/ext_*.py that passes bin/addons.py's checks (a real 0700 folder
     and plain files that are yours and not writable by others; QUARTERDECK_ADDONS=off loads none of them), and let each install itself. One that fails
     to load, or is skipped, is logged with the reason and never fatal. The outcome is kept in state/addons-status.json for `qtdeck addon list`."""
+    if not (HOME / "config" / "addons.json").exists():
+        with contextlib.suppress(OSError):
+            _addons.switch(HOME)                # decided once, before this first start leaves its own traces
     loaded, rows = [], []
     todo = [(f, "built-in") for f in sorted(Path(__file__).resolve().parent.glob("ext_*.py"))]
     ok, skipped = _addons.candidates(HOME)
@@ -419,6 +423,32 @@ def addons_list(mods=None):
                     "place": place if isinstance(place, str) and ADDON_ID.match(place) else "",
                     "where": "local" if getattr(m, "ADDON_WHERE", "") == "local" else "built-in"})
     return out
+
+
+def addon_on(name):
+    return _addons.switches(HOME)[name]
+
+
+_ADDON_LOOPS = {}
+
+
+def start_addon_loops():
+    """The loops of the built-in add-ons that are on. Called at start and when one is switched on; each loop starts once."""
+    for name, loop in (("brain", attention_loop), ("helm", helm_reaper)):
+        if name not in _ADDON_LOOPS and addon_on(name):
+            _ADDON_LOOPS[name] = threading.Thread(target=loop, daemon=True)
+            _ADDON_LOOPS[name].start()
+
+
+def addons_api(b):
+    if not isinstance(b.get("on"), bool) or b.get("id") not in _addons.BUILTIN:
+        return 400, {"error": "say which built-in add-on, and on or off"}
+    try:
+        now = _addons.switch(HOME, b["id"], b["on"])
+    except OSError as e:
+        return 500, {"error": integrations_common.why_not_saved(e)}
+    start_addon_loops()
+    return 200, {"on": now}
 
 
 def valid_id(x):
@@ -5801,6 +5831,9 @@ KNOWN_CONNECTORS = (("gmail", "Gmail"), ("calendar", "Calendar"), ("reminders", 
 AGENDA_APP = Path.home() / "Applications" / "QuarterdeckAgenda.app"
 
 
+SOCIAL = ("linkedin", "meta", "threads", "x")      # the services of the Social feeds add-on
+
+
 def agenda_loop():
     CONNECTORS.mkdir(parents=True, exist_ok=True)
     os.chmod(CONNECTORS, 0o700)
@@ -5823,7 +5856,7 @@ ATTENTION_EVERY = 1800
 
 
 def attention_on():
-    return env_flag("QUARTERDECK_ATTENTION", "on").strip().lower() != "off"
+    return addon_on("brain") and env_flag("QUARTERDECK_ATTENTION", "on").strip().lower() != "off"
 
 
 def attention_inputs():
@@ -6479,6 +6512,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(500, "dashboard/index.html is missing", "text/plain")
             simple = env_flag("QUARTERDECK_UI") != "classic"                   # the short menu and its pages (assets/work.js, history.js); "classic" is the dashboard as it was
             html = html.replace("__QUARTERDECK_EXT__", "".join(f'<script src="{u}"></script>\n' for u in (["/assets/work.js", "/assets/history.js"] if simple else []) + EXT["scripts"]))
+            on = _addons.switches(HOME)
+            html = html.replace("__QUARTERDECK_BUILTIN__", json.dumps([{"id": k, "label": l, "what": w, "on": on[k]} for k, (l, w) in _addons.BUILTIN.items()]))
             nonce = secrets.token_urlsafe(16)                                  # this response's scripts, and no one else's, may run
             return self._send(200, html.replace("__QUARTERDECK_NONCE__", nonce), "text/html; charset=utf-8", nonce=nonce)
 
@@ -6592,7 +6627,7 @@ class Handler(BaseHTTPRequestHandler):
         if u.path == "/api/rhythm":
             return self._send(200, json.dumps(rhythm_view()))
         if u.path == "/api/connections":
-            return self._send(200, json.dumps({"services": integrations_manifest.status(), "store": integrations_manifest.store_info(), "agent_sources": agentsources.settings_view()}))
+            return self._send(200, json.dumps({"services": [s for s in integrations_manifest.status() if s["id"] not in SOCIAL or addon_on("social")], "store": integrations_manifest.store_info(), "agent_sources": agentsources.settings_view()}))
         if u.path == "/api/settings":
             return self._send(200, json.dumps(settings_view()))
         if u.path == "/api/fleet/projects":
@@ -6883,6 +6918,8 @@ class Handler(BaseHTTPRequestHandler):
         voice = u.path in ("/api/transcribe", "/api/understand", "/api/speak", "/api/chat")
         if demo_on() and voice and os.environ.get("QUARTERDECK_DEMO_VOICE", "on") == "off":
             return self._send(503, json.dumps({"error": "voice is switched off in demo mode"}))
+        if voice and not addon_on("helm"):
+            return self._send(403, json.dumps({"error": "Helm is off. Switch it on in Settings, under Add-ons."}))
         names = sorted(demo.PROJECTS) if demo_on() else None
 
         if u.path == "/api/transcribe":
@@ -6929,7 +6966,7 @@ class Handler(BaseHTTPRequestHandler):
 
         for path_, fn_ in (("/api/ticket/draft", ticket_draft_api), ("/api/ticket/file", ticket_file_api), ("/api/ticket/discard", ticket_discard_api), ("/api/ticket/start", ticket_start_api), ("/api/job/action", job_action_api), ("/api/repo", repo_api),
                          ("/api/ready/prove", ready_prove_api), ("/api/ready/prove-stop", ready_prove_stop_api), ("/api/docs/draft", docs_draft_api), ("/api/docs/apply", docs_apply_api), ("/api/decisions/suggest", decisions_suggest_api), ("/api/decisions/pick", decisions_pick_api), ("/api/project/duties", project_duties_api), ("/api/project/verify", project_verify_api),
-                         ("/api/project/guardrails", project_guardrails_api)):
+                         ("/api/project/guardrails", project_guardrails_api), ("/api/addons", addons_api)):
             if u.path == path_:
                 code, body = fn_(b)
                 return self._send(code, json.dumps(body))
@@ -7292,15 +7329,15 @@ def main():
         sys.exit(1)
     threading.Thread(target=scheduler_loop, daemon=True).start()
     threading.Thread(target=agenda_loop, daemon=True).start()
-    threading.Thread(target=attention_loop, daemon=True).start()
     try:
         import integrations.loop as _il
+        _il.OFF = lambda: () if addon_on("social") else SOCIAL
         _il.SKIP = demo_on                                  # demo mode never calls a real service
         from integrations.loop import integration_loop      # direct feeds, bin/integrations/
         threading.Thread(target=integration_loop, daemon=True).start()
     except Exception:
         pass
-    threading.Thread(target=helm_reaper, daemon=True).start()
+    start_addon_loops()
     for start in EXT["start"]:
         start()
     # Threaded so a slow GitHub call (board/PR reads) can't freeze every other

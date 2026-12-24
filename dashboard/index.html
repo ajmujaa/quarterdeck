@@ -110,6 +110,12 @@ setBasePath("/assets/vendor/shoelace");
   <sl-button slot="footer" id="cycle-no" data-on-click="cycleCancel">Cancel</sl-button>
   <sl-button slot="footer" id="cycle-yes" variant="primary" data-on-click="startCycle" disabled>Start the cycle</sl-button></sl-dialog>
 
+<sl-dialog id="answer-dlg" label="Answer the question"><p id="answer-q"></p>
+  <sl-textarea id="answer-text" label="Your answer" rows="4" resize="auto" maxlength="2000"></sl-textarea>
+  <p class="hint">Your words go to every agent on this job. The work goes on, within the same limit.</p>
+  <sl-button slot="footer" data-on-click="answerCancel">Cancel</sl-button>
+  <sl-button slot="footer" id="answer-yes" variant="primary" data-on-click="answerSend">Send and continue</sl-button></sl-dialog>
+
 <sl-dialog id="run-dlg" label="Run an agent"><div id="run-body"></div>
   <sl-button slot="footer" id="run-no" data-on-click="runCancel">Cancel</sl-button>
   <sl-button slot="footer" id="run-yes" variant="primary" data-on-click="runGo">Run</sl-button></sl-dialog>
@@ -1762,9 +1768,9 @@ function recentMissions(limit = 8, withDismissed = false){
   const fx = Object.values(S.fixes || {}).filter(mine).map(r => ({id: fixMissionId(r), title: r.title, project: r.project, state: fixStateOf(r), when: r.finished || r.started || ""}));
   const pn = S.panels.filter(mine).filter(p => !p.superseded_by).map(p => ({id: "panel:" + p.id, title: p.headline || p.subject || p.discipline + " panel", project: p.project,
     state: p.status === "running" ? "running" : p.status === "done" ? "done" : "blocked", when: p.finished || p.started || ""}));
-  // a cycle (qtdeck cycle) is one mission too; the page reads its record. The only thing it can do is start one (Start a full cycle), never resume or stop it
+  // a cycle (qtdeck cycle) is one mission too; the page reads its record. It can start one (Start a full cycle) and answer one that asks something, never stop it
   const cy = (S.cycles || []).filter(mine).map(c => ({id: "cycle:" + c.id, title: `Cycle · ${Number.isInteger(c.ticket) ? "ticket #" + c.ticket : "#" + c.issue} ${c.title || ""}`.trim(), project: c.project,
-    state: c.status === "running" ? "running" : c.status === "awaiting-review" ? "awaiting" : c.status === "nothing" ? "nothing" : ["needs-human", "failed", "stopped-cap", "stopped-ceiling"].includes(c.status) ? "blocked" : "done",
+    state: c.status === "running" ? "running" : c.status === "awaiting-review" || c.question ? "awaiting" : c.status === "nothing" ? "nothing" : ["needs-human", "failed", "stopped-cap", "stopped-ceiling"].includes(c.status) ? "blocked" : "done",
     when: c.finished || c.started || ""}));
   // a design brief or a sprint plan waiting for you is a mission too; a brief for a new idea has no project yet, so it shows with every project together and under none in particular
   const bf = (S.briefs || []).filter(b => sel ? b.project === sel : true).map(b => ({id: "brief:" + b.id, title: "Brief · " + b.title, project: b.project,
@@ -2290,6 +2296,7 @@ function diffHtml(text){
 function missionActions(m){
   const b = m.blocker, ev = m.evidence, it = m.items[0];
   const parts = [];
+  if(m.question) parts.push(btn("Answer", {variant: "primary", click: act("answerOpen", m.id)}));
   if(m.state === "awaiting" && ev && ev.pr) parts.push(btn("Open the pull request", {variant: "primary", href: ev.pr}));
   if(m.state === "awaiting" && m.decision && m.kind === "panel") parts.push(btn("Read the panel", {variant: "primary", click: act("openPanel", m.id.split(":")[1])}));
   if(b){
@@ -2354,6 +2361,22 @@ async function retryMission(id){
   if(!await confirmDlg("Quarterdeck will start the same work again. It uses the same budget and limits as before, and it will not start if one is already running. Start it?", {title: "Try again?", ok: "Yes, start it"})) return;
   const j = await missionPost(id, "retry", {confirm: true});
   if(j) toast("Started again. It appears here when it has something to say.");
+}
+let answerId = "";
+function answerOpen(id){
+  const q = ((missionCache[id] || {}).data || {}).question; if(!q) return;
+  answerId = id; $("#answer-q").textContent = q.text; $("#answer-text").value = "";
+  $("#answer-dlg").show(); $("#answer-dlg").addEventListener("sl-after-show", () => $("#answer-text").focus(), {once: true});
+}
+function answerCancel(){ $("#answer-dlg").hide(); }
+async function answerSend(){
+  const yes = $("#answer-yes"), answer = $("#answer-text").value.trim();
+  if(yes.loading) return;
+  if(!answer){ toast("Write an answer first."); $("#answer-text").focus(); return; }
+  yes.loading = true;
+  const j = await post("/api/cycle/answer", {id: answerId.slice(6), answer, confirm: true});
+  yes.loading = false; if(!j) return;                         // the toast said why, and the text is still there
+  $("#answer-dlg").hide(); delete missionCache[answerId]; await tick(); render(); toast("Answer sent. The work goes on.");
 }
 const TONE = {running: "running", blocked: "blocked", awaiting: "awaiting", done: "done", nothing: "nothing", idle: ""};
 // A cycle on a local ticket: the crew's steps as the record holds them (a stage that did not apply is "Skipped" with its reason, never a failure), the local
@@ -5711,7 +5734,7 @@ const ACTIONS = {
   openWhatChanged, palGo, pickCase, planAct, planMove, projSwitch, proposeMissionPlan, publishShowcase, queueAction, replayStep, restartDemo, rhythmScope,
   rowClick, rowKey, runHarbourmaster, runNext, saveFocus, saveMissionDraft, saveMissionEdit, saveShowcaseDraft, saveShowcaseEdit, schedAction,
   selectAddon, selectPlace, selectProject, setBilling, setBrainMode, setLimitsSave, setFleetView, setHandsFree, setKeyRemove, setKeySave, setLens, setSizeBy, setTheme, sgSpeakToggle, showGuardrails, showLog, showPrivacy,
-  setHideHandled, dismissedToggle, oldToggle, dismissMission, markMerged, closeIssueFor, retryMission,
+  setHideHandled, dismissedToggle, oldToggle, dismissMission, markMerged, closeIssueFor, retryMission, answerOpen, answerCancel, answerSend,
   startCycle, startMissionPanel, stopRun, talkSubmit, thinkToggle, tlClick, tlHover, tlSet, toggleCalm, toggleDemo, toggleLedger,
   toggleMissionForm, toggleMobileMenu, toggleOld, toggleReplay, toggleSched, toggleSel, toggleShowcaseForm, unpublishShowcase, unqueue, workOn,
   grEdit, grNew, grAdd, grRemove, grMove, grSave, openProject, openProjects, addonNeeds, homeDay, finToggle, trajToggle, tkRequest, tkDraft, tkFile, tkDiscard, tkRepoName, tkRepoSave, tkRepoCreate, tkMission,

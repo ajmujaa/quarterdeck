@@ -148,7 +148,7 @@ chk("an unregistered project is a 400, and so is a missing or odd name", get("/a
 chk("unpaired, the read is 401", req("GET", "/api/tickets?project=tp")[0] == 401)
 WRITES = [("/api/ticket/draft", {"project": "tp", "request": "x", "confirm": True}), ("/api/ticket/file", {"project": "tp", "draft": "d1", "confirm": True}),
           ("/api/ticket/discard", {"project": "tp", "draft": "d1", "confirm": True}), ("/api/repo", {"project": "norepo", "action": "set", "repo": "a/b", "confirm": True}),
-          ("/api/cycle/start", {"project": "tp", "issue": 5, "confirm": True})]
+          ("/api/cycle/start", {"project": "tp", "issue": 5, "confirm": True}), ("/api/cycle/answer", {"id": "cyc-x", "answer": "x", "confirm": True})]
 chk("unpaired, every write is 401", all(req("POST", p, b)[0] == 401 for p, b in WRITES))
 chk("a cookie without this tab's token is 403", all(post(p, b, **{"X-Quarterdeck-Token": None})[0] == 403 for p, b in WRITES))
 chk("a wrong token is 403", all(post(p, b, **{"X-Quarterdeck-Token": "nope"})[0] == 403 for p, b in WRITES))
@@ -158,6 +158,7 @@ bad = []
 for p, b in WRITES:
     body = dict(b); body.pop("confirm")
     st, j = post(p, body)
+    if p == "/api/cycle/answer": continue          # it needs a cycle that asks: checked in part 6
     if st != 400 or "confirm" not in json.dumps(j): bad.append((p, st, j))
 chk("without confirm: true, draft, file, discard, repo set and cycle start are each a 400 that says confirm", not bad)
 st, j = post("/api/repo", {"project": "norepo", "action": "create"})
@@ -338,11 +339,12 @@ exec(open(__import__("os").environ["T"] + "/qc.py").read())
 sys.path.insert(0, T + "/bin")
 import tickets as K
 PLAN = 'REQUIREMENTS_JSON'
-script({"match": "REQUIREMENTS_JSON", "text": 'REQUIREMENTS_JSON: {"summary":"Let the counter be reset","requirements":[{"what":"Reset sets the counter to zero","accept":"Call counter_reset(5) and check the result equals 0"}],"out_of_scope":["styling"]}\nRESULT: READY 1 requirement(s)', "cost_usd": 0.05},
+REPLIES = ({"match": "REQUIREMENTS_JSON", "text": 'REQUIREMENTS_JSON: {"summary":"Let the counter be reset","requirements":[{"what":"Reset sets the counter to zero","accept":"Call counter_reset(5) and check the result equals 0"}],"out_of_scope":["styling"]}\nRESULT: READY 1 requirement(s)', "cost_usd": 0.05},
        {"match": "RULING_JSON", "text": 'HEADLINE: one change\nRULING_JSON: [{"kind":"change","tier":"routine","area":"app","severity":"major","title":"Make counter_reset return zero","claim":"it returns its argument","where":"app.py","why":"the ticket asks for zero","action":"return 0","support":["shipwright"],"overruled":[],"note":""}]\nRESULT: RULED 1', "cost_usd": 0.05},
        {"match": "STANCES_JSON", "text": 'STANCES_JSON: [{"id":"shipwright-1","stance":"agree","note":"n"}]\nRESULT: STANCES 1', "cost_usd": 0.05},
        {"match": "Build this one ticket", "text": "RESULT: FIXED the counter resets to zero", "cost_usd": 0.05},
        {"text": 'ITEMS_JSON: [{"area":"app","severity":"major","title":"Make counter_reset return zero","claim":"it returns its argument","where":"app.py","why":"the ticket asks for zero","action":"return 0"}]\nRESULT: ITEMS 1', "cost_usd": 0.05})
+script(*REPLIES)
 K.local_add("nocycle", [{"title": "Cycle me where I may not", "body": "b", "acceptance": ["c"]}])
 st, j = post("/api/cycle/start", {"project": "nocycle", "ticket": 1, "confirm": True})
 chk("a ticket cycle on a project without cycle: true is refused with the registry hint, and starts nothing", st == 400 and "qtdeck enable nocycle cycle" in j["error"] and not os.path.exists(T + "/state/cycles"))
@@ -381,6 +383,33 @@ r = tickets("norepo")
 t = [x for x in r["tickets"] if x["id"] == tid][0]
 chk("the ticket list shows it in review with its branch and the review command", t["status"] == "review" and t["branch"] == rec["branch"] and t["review"] == rec["review"] and t["cycle"] == cid)
 chk("  and it cannot be started again from the page's data (the server refuses a ticket in review)", "review" in post("/api/cycle/start", {"project": "norepo", "ticket": tid, "confirm": True})[1].get("error", ""))
+# a cycle that asks something: the owner answers from the page and the same cycle goes on
+def asks(title):
+    n = K.local_add("norepo", [{"title": title, "body": "b", "acceptance": ["c"]}])[0]["id"]
+    script({"match": "REQUIREMENTS_JSON", "text": "RESULT: NEEDS_HUMAN should <b>Reset</b> ask first?", "cost_usd": 0.05})
+    c = post("/api/cycle/start", {"project": "norepo", "ticket": n, "confirm": True})[1]["id"]
+    return c, until(c)
+def until(c):
+    end = time.time() + 180
+    while time.time() < end:
+        r = json.load(open(T + "/state/cycles/%s.json" % c))
+        if r["status"] != "running": return r
+        time.sleep(0.5)
+    return r
+qid, rec = asks("Ask me something")
+m = get("/api/mission?id=cycle:" + qid)[1]
+chk("a cycle that asks something waits for the owner with the question, and is not shown as blocked", rec["status"] == "needs-human" and m["state"] == "awaiting" and m["question"] == {"stage": "purser", "text": "should <b>Reset</b> ask first?"} and m["blocker"] is None
+    and m["detail"]["body"] == "should <b>Reset</b> ask first?" and m["pipeline"][0]["state"] == "awaiting"
+    and [c["question"] for c in get("/api/state")[1]["cycles"] if c["id"] == qid] == [True])
+good = {"id": qid, "answer": "No, reset at once", "confirm": True}
+chk("  an answer that is empty, too long or not confirmed, and an unknown cycle, are each a 400; a cycle that asks nothing is a 409; none changes the record",
+    [post("/api/cycle/answer", {**good, **x})[0] for x in ({"answer": " "}, {"answer": "x" * 2001}, {"answer": 5}, {"confirm": None}, {"id": "cyc-nosuch"}, {"id": "../x"}, {"id": cid})] == [400] * 6 + [409] and until(qid) == rec)
+script(*REPLIES)
+st, j = post("/api/cycle/answer", good); rec = until(qid)
+chk("  answered: the same cycle goes on to a branch for review, with the question and the answer kept", st == 200 and j["answered"] is True and rec["status"] == "awaiting-review" and rec["answers"][0]["answer"] == "No, reset at once" and "question" not in rec)
+chk("  the log says it was answered, never what", "answered from the dashboard" in open(T + "/logs/cycle-norepo.log").read() and "reset at once" not in open(T + "/logs/cycle-norepo.log").read())
+asks("Ask me in the browser")          # left waiting: the browser part answers it
+script(*REPLIES)
 # an issue cycle is as it was
 st, j = post("/api/cycle/start", {"project": "tp", "issue": 5, "confirm": True})
 chk("an issue cycle still starts as before (the opt-in and confirm rules are the same)", st == 200 and j["started"] == "cycle tp --issue 5")

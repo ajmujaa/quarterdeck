@@ -154,9 +154,21 @@ cyc tp --issue 7 --apply
 ck "a marshal BLOCK is an open finding the caulker cannot fix: the cycle hands it to a person" '[ "$(jq -r .status "$REC")" = needs-human ]'
 
 # ---- stages that stop the cycle ---------------------------------------------------------------------------------------------------
-fresh; cfg purser "NEEDS_HUMAN|decide the pricing first|"
+fresh; cfg purser "NEEDS_HUMAN|#7: decide the pricing first|"
 cyc tp --issue 7 --apply
 ck "the purser needs a person: nothing after it ran, the cycle says why" '[ "$(order)" = "purser " ] && [ "$(jq -r .status "$REC")" = needs-human ] && grep -q "pricing" <<<"$(jq -r .final "$REC")"'
+ck "  the question is in the record, and the last message says how to answer it" '[ "$(jq -r "[.question.stage, .question.text] | join(\": \")" "$REC")" = "purser: decide the pricing first" ] && grep -q "qtdeck cycle --answer $ID" <<<"$OUT"'
+QID=$ID; cyc --resume "$QID"; ck "  a plain --resume does not skip the question" '[ "$RC" != 0 ] && grep -q "decide the pricing first" <<<"$OUT" && [ "$(calls purser)" = 1 ]'
+cyc --answer "$QID" "  "; ck "  an empty answer is refused" '[ "$RC" != 0 ] && [ "$(calls purser)" = 1 ]'
+cyc --answer "$QID" "$(printf 'x%.0s' $(seq 2001))"; ck "  and so is one over 2000 characters, not cut short without a word" '[ "$RC" != 0 ] && grep -q 2000 <<<"$OUT" && [ "$(calls purser)" = 1 ]'
+cfg purser "NEEDS_HUMAN|#7: decide the pricing first|" "READY|2 requirement(s)|"; cyc --answer "$QID" "Ten dollars a month"
+ck "  answered: the same cycle asks the purser again and goes on to the end" '[ "$RC" = 0 ] && [ "$ID" = "$QID" ] && [ "$(calls purser)" = 2 ] && [ "$(calls shipwright)" = 1 ] && [ "$(jq -r .status "$REC")" = awaiting-review ] && [ "$(jq -r .question "$REC")" = null ] && [ "$(jq -c ".answers | map([.stage, .question, .answer])" "$REC")" = "[[\"purser\",\"decide the pricing first\",\"Ten dollars a month\"]]" ]'
+cyc --answer "$QID" "again"; ck "  a cycle that asks nothing takes no answer" '[ "$RC" != 0 ] && grep -q "asks nothing" <<<"$OUT"'
+fresh; cfg shipwright "NEEDS_HUMAN keep the old endpoint?|#7|" "PR|#7 → pull/1|https://github.com/x/tp/pull/1"
+cyc tp --issue 7 --apply; cyc --answer "$ID" "Yes, keep it"
+ck "a question from the shipwright works the same way: the purser and the panel are not repeated" '[ "$(calls shipwright)" = 2 ] && [ "$(calls purser)" = 1 ] && [ "$(calls panel)" = 1 ] && [ "$(jq -r ".answers[0].question" "$REC")" = "keep the old endpoint?" ] && [ "$(jq -r .status "$REC")" = awaiting-review ]'
+fresh; cfg shipwright "NEEDS_HUMAN|#7 ran out of turns (cap 40)|"
+cyc tp --issue 7 --apply; ck "a stop the harness made itself is not a question to answer" '[ "$(jq -r .status "$REC")" = needs-human ] && [ "$(jq -r .question "$REC")" = null ]'
 fresh; cfg panel "RULED|dev: 0 of 3 on issue #7|"
 cyc tp --issue 7 --apply
 ck "a dev panel that ruled nothing to change stops the cycle as nothing-to-build" '[ "$(order)" = "purser panel " ] && [ "$(jq -r .status "$REC")" = nothing ]'

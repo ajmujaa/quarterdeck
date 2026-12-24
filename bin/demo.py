@@ -508,6 +508,13 @@ class World:
                 "final": "stopped at the cap: $119.82 of today's $120 is spent, so the next stage (shipwright) was not started. Nothing was lost. After the cap resets or is raised (QUARTERDECK_DAILY_BUDGET): qtdeck cycle --resume <id>",
                 "pr": None, "prnum": None, "stages": b, "cost": round(sum(x["cost"] for x in b), 4), "notes": []}}
 
+    def job_history(self):
+        """The History page: three invented jobs that are over."""
+        def job(n, project, title, outcome, cost, mins):
+            return {"id": f"cyc-{project}-t{n}-{int(self.t0) - mins * 60}", "project": project, "ticket": n, "title": title, "outcome": outcome, "cost": cost, "finished": self.ago(minutes=mins)}
+        return [job(9, "wayfarer-web", "Show the trip length under the title", "Merged", 1.84, 1600), job(8, "saltpan-blog", "Dark photos on the front page", "Discarded", 0.96, 3100),
+                job(7, "wayfarer-web", "Sort places by distance", "Nothing needed changing", 0.31, 4500)]
+
     def cycle_projects(self):
         return {"wayfarer-web"}
 

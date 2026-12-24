@@ -110,6 +110,13 @@ chk("a branch that is not what the crew built is said to have moved, and is not 
 hub("branch", "-f", "ticket/2-x", r["head"])
 code, got = act(2, "discard")
 chk("one that is goes, with the command that brings it back", code == 200 and r["head"][:12] in got["undo"] and hub("branch", "--list", "ticket/2-x") == "" and "cyc-hub-t2-1" not in [x["id"] for x in w.rows()])
+hist = lambda: {x["id"]: x["outcome"] for x in w.history()}
+chk("  and is in the history as discarded, while what waits for you is not in it", hist() == {"cyc-hub-t2-1": "Discarded"})
+d.write_json(d.CYCLES / "cyc-hub-t3-1.json", {**d.read_json(d.CYCLES / "cyc-hub-t3-1.json", {}), "status": "stopped"}); d.mission_action({"id": "cycle:cyc-hub-t3-1", "action": "dismiss"}); hub("branch", "-f", "ticket/4-x", "main")
+d.write_json(d.CYCLES / "cyc-hub-t4-1.json", {**r, "id": "cyc-hub-t4-1", "ticket": 4, "branch": "ticket/4-x"})
+d.write_json(d.CYCLES / "cyc-hub-t5-1.json", {**r, "id": "cyc-hub-t5-1", "ticket": 5, "branch": "ticket/5-x"})
+d.write_json(d.CYCLES / "cyc-hub-t6-1.json", {**r, "id": "cyc-hub-t6-1", "ticket": 6, "status": "nothing", "branch": None})
+chk("  each other end has its own word", hist() == {"cyc-hub-t2-1": "Discarded", "cyc-hub-t3-1": "Put away", "cyc-hub-t4-1": "Merged", "cyc-hub-t5-1": "Branch removed", "cyc-hub-t6-1": "Nothing needed changing"})
 sys.exit(bool(bad))
 P
 ) || fails=$((fails + 1))
@@ -120,7 +127,7 @@ if node "$REAL/bin/work-page.mjs" probe >/dev/null 2>&1; then
   printf '%s\n' "$OUT" | sed -n -e 's/^ok /  ok    /p' -e 's/^FAIL /  FAIL  /p'
   nf=$(printf '%s\n' "$OUT" | grep -c '^FAIL '); fails=$((fails + nf))
   if [ "$RC" != 0 ] && [ "$nf" = 0 ]; then printf '  FAIL  the page test crashed: %s\n' "$(printf '%s\n' "$OUT" | tail -3 | tr '\n' ' ')"; fails=$((fails + 1)); fi
-  ck "names, headings, contrast and labels pass the accessibility check, in both themes" 'env -u QUARTERDECK_DASHBOARD_PORT QUARTERDECK_UI=simple node "$REAL/bin/a11y-check.mjs" --views work 2>&1 | tail -1 | jq -e ".views == 4 and .issues == 0"'
+  ck "names, headings, contrast and labels pass the accessibility check, in both themes" 'env -u QUARTERDECK_DASHBOARD_PORT QUARTERDECK_UI=simple node "$REAL/bin/a11y-check.mjs" --views work,history,settings 2>&1 | tail -1 | jq -e ".views == 12 and .issues == 0"'
   [ -z "${QD_KEEP_SHOTS:-}" ] || cp -R "$T/shots/." "$QD_KEEP_SHOTS"
 else
   st_skip_browser "the Work page itself is not run"

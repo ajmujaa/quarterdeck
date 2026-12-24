@@ -96,21 +96,38 @@ def dash():
 
 
 def settled(r):
-    """A pull request or a local branch that was merged or closed is decided: there is nothing left to do for it. The scheduled pass asks GitHub."""
+    """How a finished job was decided, in words, or "" when it still waits for you. A pull request that was merged or closed: the scheduled pass asks GitHub."""
     if r.get("status") != "running" and r.get("pr_state") in ("merged", "closed"):
-        return True
+        return "Merged" if r["pr_state"] == "merged" else "Closed without merging"
     if r.get("status") != "awaiting-review" or not r.get("branch") or r.get("pr"):          # with a pull request, GitHub says when it is decided
-        return False
+        return ""
+    if r.get("discarded"):
+        return "Discarded"
     import safegit
     ent = dash().read_json(dash().PROJECTS_FILE, {}).get(r.get("project")) or {}
     path, branch = os.path.expanduser(str(ent.get("path") or "")), "refs/heads/" + r["branch"]
     try:
         if safegit.run(path, "rev-parse", "--git-dir", capture_output=True).returncode:
-            return False
-        return (safegit.run(path, "show-ref", "--verify", "-q", branch, capture_output=True).returncode == 1
-                or safegit.run(path, "merge-base", "--is-ancestor", branch, str(ent.get("default_branch") or "main"), capture_output=True).returncode == 0)
+            return ""
+        if safegit.run(path, "show-ref", "--verify", "-q", branch, capture_output=True).returncode == 1:
+            return "Branch removed"
+        return "Merged" if safegit.run(path, "merge-base", "--is-ancestor", branch, str(ent.get("default_branch") or "main"), capture_output=True).returncode == 0 else ""
     except (OSError, safegit.Untrusted, subprocess.SubprocessError):
-        return False
+        return ""
+
+
+HISTORY_MAX = 100
+
+
+def history():
+    """The jobs that are over, newest first, each with how it ended (`outcome`): decided, put away, or nothing to do. The newest HISTORY_MAX jobs are looked at."""
+    away, out = dash().load_dismissed(), []
+    for r in records()[:HISTORY_MAX]:
+        x = row(r)
+        how = "" if x["group"] == "progress" else settled(r) or ("Put away" if f"cycle:{r['id']}" in away else x["says"] if x["group"] == "done" else "")
+        if how:
+            out.append({**x, "outcome": how, "finished": r.get("finished") or r.get("started")})
+    return out
 
 
 def records(project=None):
@@ -362,6 +379,8 @@ def throw_away(r):
     if isinstance(r.get("ticket"), int):
         with contextlib.suppress(tickets.TicketError):                       # a ticket you removed meanwhile: the branch is gone all the same, and the way back is what matters
             tickets.update(r["project"], r["ticket"], status="open", branch=None)
+    f = dash().CYCLES / f"{r['id']}.json"
+    dash().write_json(f, {**dash().read_json(f, {}), "discarded": True})
     return f"git -C {shlex.quote(path)} branch {branch} {head[:12]}"
 
 

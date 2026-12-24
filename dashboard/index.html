@@ -1,12 +1,11 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" class="calm">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <title>Quarterdeck</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%238fe3ff'/%3E%3Ctext x='16' y='22' font-family='sans-serif' font-size='18' font-weight='700' text-anchor='middle' fill='%230b0f14'%3ED%3C/text%3E%3C/svg%3E">
-<script nonce="__QUARTERDECK_NONCE__">try{var t=localStorage.getItem("quarterdeck.theme");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t}catch(e){}
-try{var c=localStorage.getItem("quarterdeck.calm");if(c==="1"||(c===null&&matchMedia("(prefers-reduced-motion: reduce)").matches))document.documentElement.classList.add("calm")}catch(e){}</script>
+<script nonce="__QUARTERDECK_NONCE__">try{var t=localStorage.getItem("quarterdeck.theme");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t}catch(e){}</script>
 <script type="importmap" nonce="__QUARTERDECK_NONCE__">{"imports":{"three":"/assets/vendor/three.module.js"}}</script>
 <link rel="stylesheet" href="/assets/vendor/shoelace/themes/light.css">
 <link rel="stylesheet" href="/assets/ui.css">
@@ -52,14 +51,12 @@ setBasePath("/assets/vendor/shoelace");
     </div>
     <div class="fresh tb-wide" id="fresh" style="margin-left:auto"><span class="dot"></span><span id="freshtext">connecting…</span></div>
     <sl-tooltip content="Demo mode: replace everything with made-up data" class="tb-wide"><sl-switch size="small" class="js-demo" data-on-change="toggleDemo">Demo</sl-switch></sl-tooltip>
-    <sl-tooltip content="Larger text, one column, only what needs you" class="tb-wide"><sl-switch size="small" class="js-calm" data-on-change="toggleCalm" data-a-change='[{"$":"checked"}]'>Calm</sl-switch></sl-tooltip>
     <button class="private-pill tb-wide" id="writes-pill" data-on-click="explainWrites" title="Runs only read and report unless you tick Write for real on that run. Click to see what this means.">Runs: report only</button>
     <button class="private-pill tb-wide" data-on-click="showPrivacy" title="Local dashboard access"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 018 0v3"/></svg> PRIVATE</button>
     <sl-dropdown class="tb-more" placement="bottom-end" hoist>
-      <sl-button slot="trigger" size="small" aria-label="More: Demo, Calm, run permissions, privacy" title="More"><sl-icon name="three-dots" label=""></sl-icon></sl-button>
+      <sl-button slot="trigger" size="small" aria-label="More: Demo, run permissions, privacy" title="More"><sl-icon name="three-dots" label=""></sl-icon></sl-button>
       <div class="tb-more-panel">
         <sl-switch size="small" class="js-demo" data-on-change="toggleDemo">Demo data</sl-switch>
-        <sl-switch size="small" class="js-calm" data-on-change="toggleCalm" data-a-change='[{"$":"checked"}]'>Calm</sl-switch>
         <button class="private-pill" id="writes-pill2" data-on-click="explainWrites">Runs: report only</button>
         <button class="private-pill" data-on-click="showPrivacy"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 018 0v3"/></svg> PRIVATE</button>
       </div>
@@ -85,7 +82,6 @@ setBasePath("/assets/vendor/shoelace");
   <div class="menu-list" id="more-links"></div>
   <div class="menu-sw">
     <sl-switch class="js-demo" data-on-change="toggleDemo">Demo data</sl-switch>
-    <sl-switch class="js-calm" data-on-change="toggleCalm" data-a-change='[{"$":"checked"}]'>Calm: larger text, one column, only what needs you</sl-switch>
     <sl-button data-on-click="morePrivacy">What PRIVATE means</sl-button>
   </div>
 </sl-drawer>
@@ -373,12 +369,11 @@ function dur(iso){
   const m = Math.floor(d/60), s = Math.floor(d%60);
   return (m<10?"0":"")+m+":"+(s<10?"0":"")+s;
 }
-// A running clock ticks every second (the interval below). In Calm nothing ticks: it says when the run started, which does not change.
-const calmOn = () => document.documentElement.classList.contains("calm");
+// Nothing on the page ticks: a running thing says when it started, a scheduled one when it is due.
 const clockAt = iso => { const d = new Date(iso); return isNaN(d) ? "" : d.toLocaleTimeString([], {hour: "2-digit", minute: "2-digit"}); };
 const untilAt = s => s.paused ? "paused" : s.next_due ? "at " + clockAt(s.next_due) : countdown(s.seconds_until);
-const untilSpan = s => calmOn() ? `<span class="mono">${esc(untilAt(s))}</span>` : `<span class="mono accent" data-until="${s.seconds_until ?? ""}">${s.paused ? "paused" : countdown(s.seconds_until)}</span>`;
-const elapsedSpan = since => calmOn() ? `<span>since ${esc(clockAt(since))}</span>` : `<span class="elapsed" data-since="${esc(since)}">${dur(since)}</span>`;
+const untilSpan = s => `<span class="mono">${esc(untilAt(s))}</span>`;
+const elapsedSpan = since => `<span>since ${esc(clockAt(since))}</span>`;
 function countdown(sec){
   if(sec === null || sec === undefined) return "paused";
   if(sec <= 0) return "due";
@@ -482,7 +477,7 @@ const VIEWS = [
   {id:"connections", label:"Connections", ic:"spark", title:"Connections",
    sub:"The services Quarterdeck reads from. Each one shows where it stands, when it last refreshed, and what it still needs. A credential you enter is kept on this computer, in a private file or in the macOS Keychain, and is never shown again."},
   {id:"settings", label:"Settings", ic:"gear", title:"Settings",
-   sub:"Where your data lives, how runs are set, billing, what is never collected, and which version this is. Theme, Calm, billing and the API key change here; everything else is in the file named on the page."},
+   sub:"Where your data lives, how runs are set, billing, what is never collected, and which version this is. Theme, billing and the API key change here; everything else is in the file named on the page."},
   {id:"ledger",    label:"Ledger",    ic:"list",  title:"Ledger",
    sub:"Every run, newest first. Routine runs (report-only passes that found nothing) are collapsed."},
   {id:"log",       label:"Log",       ic:"term",  title:"Log",
@@ -656,7 +651,6 @@ function focusClock(f){
   const l = f.endsAt - Date.now(), a = Math.abs(l), pad = v => String(v).padStart(2, "0");
   return (l < 0 ? "+" : "") + pad(Math.floor(a/60000)) + ":" + pad(Math.floor(a/1000) % 60);
 }
-setInterval(() => { const f = focusNow(); if(f && !calmOn()) document.querySelectorAll(".fclock").forEach(e => { e.textContent = focusClock(f); }); }, 1000);
 window.addEventListener("quarterdeck-focus", () => { if(S) renderNav(); });
 
 /* ---- navigation: seven plain places; the pages inside each are tabs. Home is the person; Projects is where the work is (an overview of every
@@ -1302,7 +1296,7 @@ function needsCard(items, waiting, limit = 5, more = {}){
   rows.push(...failing);
   const n = items.length + waiting.length + (more.prs || []).length;
   const addonNote = more.addons ? `<p class="hint">${more.addons} more ${more.addons === 1 ? "comes" : "come"} from an add-on, not from this project. They are in All of Needs you.</p>` : "";
-  return card(null, (rows.join("") || `<p class="hint">Nothing needs you right now.${next ? ` Next scheduled: ${esc(next.project)} ${esc(next.duty)} ${calmOn() ? esc(untilAt(next)) : "in " + esc(countdown(next.seconds_until))}.` : ""}</p>`)
+  return card(null, (rows.join("") || `<p class="hint">Nothing needs you right now.${next ? ` Next scheduled: ${esc(next.project)} ${esc(next.duty)} ${esc(untilAt(next))}.` : ""}</p>`)
     + addonNote + `<p class="hint" style="margin-top:12px"><button class="mlink link" ${act("dockGo", "inbox")}>All of Needs you</button></p>`,
     {kicker: "Needs you", kcls: n ? "await" : "", count: n, cls: "needs", label: "Needs you"});
 }
@@ -2772,9 +2766,7 @@ function viewSettings(){
   const d = setData, row = (k, v, hint) => `<div class="set-row"><span class="set-k">${esc(k)}</span><span class="set-v">${v}</span>${hint ? `<span class="sub">${hint}</span>` : ""}</div>`;
   const up = d.uptime_seconds < 3600 ? Math.floor(d.uptime_seconds / 60) + " minutes" : d.uptime_seconds < 86400 ? Math.floor(d.uptime_seconds / 3600) + " hours" : Math.floor(d.uptime_seconds / 86400) + " days";
   const sec = (title, body) => `<section class="card set-card"><h2>${title}</h2>${body}</section>`;
-  const rest = sec("Appearance", row("Theme", `<div style="max-width:220px">${slSelect({id: "theme-sel", label: "Theme", cls: "nolabel", value: themeNow(), size: "small", options: [["auto", "Auto"], ["light", "Light"], ["dark", "Dark"]], change: actOn("change", "setTheme", T.sel)})}</div>`, "Auto follows this computer's light or dark setting. Saved in this browser only.")
-      + row("Calm", slSwitch("Calm", {checked: calmOn(), change: actOn("change", "toggleCalm", T.checked), attrs: 'class="js-calm"'}),
-        "Larger text and more space, one column, Helm folded away, and only what needs you: everything else waits behind Show everything. Nothing moves or counts up. Saved in this browser only."))
+  const rest = sec("Appearance", row("Theme", `<div style="max-width:220px">${slSelect({id: "theme-sel", label: "Theme", cls: "nolabel", value: themeNow(), size: "small", options: [["auto", "Auto"], ["light", "Light"], ["dark", "Dark"]], change: actOn("change", "setTheme", T.sel)})}</div>`, "Auto follows this computer's light or dark setting. Saved in this browser only."))
     + sec("Your data", row("Data folder", `<code>${esc(d.data_folder)}</code>`, esc(d.data_why))
       + row("Program folder", `<code>${esc(d.program_folder)}</code>`, "The program and your data are separate. Update or delete the program any time without touching your data.")
       + row("Projects registered", String(d.projects), `<button class="mlink link" ${act("openAttach")}>Add a project</button>`))
@@ -4319,7 +4311,7 @@ function openPalette(){
   d.addEventListener("sl-after-show", () => $("#palette-q").focus(), {once: true});
 }
 function closePalette(){ const d = $("#palette"); if(d.open) d.hide(); }
-/* ---- Next up, brain dump, the command bar, calm mode ---- */
+/* ---- Next up, brain dump, the command bar ---- */
 let asst = null;
 import("/assets/assistant.js").then(m => { asst = m; if(S) render(); }).catch(() => {});
 let live = null;          // the live box (assets/livebox.js): what a long action prints while it runs
@@ -4760,15 +4752,14 @@ async function speakAloud(text, force){
   await speakDrain();
 }
 // The orb: the microphone's loudness while listening, the voice's while speaking, drawn as rings that grow and shrink (assets/dock.js decides what is
-// shown). Calm mode and reduced motion keep it as a still picture of the same state, as they do every other motion.
+// shown). It is a still picture of the state: nothing on the page moves.
 let dk = null, orbWord = "", orbVis = "", orbLv = "";
 addonJs("helm", "/assets/dock.js").then(m => { dk = m; dockLayout(); }).catch(() => {});
 function helmFrame(){
   requestAnimationFrame(helmFrame);
   const el = $("#helm");
   if(!el || !dk || document.hidden) return;
-  const reduced = document.documentElement.classList.contains("calm") || matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const v = dk.orbVisual({state: helmState, level: helmLevel, handsFree, reduced});
+  const v = dk.orbVisual({state: helmState, level: helmLevel, handsFree, reduced: true});
   if(orbVis !== v.mode){ orbVis = v.mode; el.dataset.vis = v.mode; }
   if(orbWord !== v.word){ orbWord = v.word; $("#hd-mode").textContent = v.word; }
   el.classList.toggle("hd-still", !v.animate);
@@ -4778,13 +4769,12 @@ function helmFrame(){
 if(ON.helm) requestAnimationFrame(helmFrame);
 else $("#helm").hidden = true;
 // The dock's place: docked at the right, a rail with only the orb (remembered in this browser), or a bottom sheet on a phone.
-let dockMode = "dock", sheetOpen = false, calmHelmOpen = false;
+let dockMode = "dock", sheetOpen = false;
 function dockLayout(){
   if(!dk) return;
   let saved = null; try{ saved = localStorage.getItem("quarterdeck.dock"); }catch(e){}
-  dockMode = dk.layoutMode(innerWidth, saved);
+  dockMode = dk.layoutMode(innerWidth, saved || "rail");      // a rail until the owner opens it; that choice is remembered
   if(dockMode !== "sheet" && brainImm()) dockMode = brainHelmOpen ? "dock" : "rail";      // inside the Brain Helm is a rail unless opened for this visit
-  else if(dockMode !== "sheet" && calmOn()) dockMode = calmHelmOpen ? "dock" : "rail";    // Calm folds Helm to its rail; the choice saved in this browser is left alone
   document.body.classList.toggle("hd-dock", dockMode === "dock");
   document.body.classList.toggle("hd-rail", dockMode === "rail");
   document.body.classList.toggle("hd-sheet", dockMode === "sheet");
@@ -4797,7 +4787,6 @@ function dockToggle(){
   if(!dk) return;
   if(dockMode === "sheet"){ sheetOpen = !sheetOpen; dockLayout(); if(sheetOpen) focusSoon("#talk-in"); return; }
   if(brainImm()){ brainHelmOpen = !brainHelmOpen; dockLayout(); return; }                        // a visit's choice: the saved one is left alone
-  if(calmOn()){ calmHelmOpen = !calmHelmOpen; dockLayout(); return; }                            // so is Calm's
   try{ localStorage.setItem("quarterdeck.dock", dk.toggledChoice(dockMode)); }catch(e){}
   dockLayout();
 }
@@ -5237,31 +5226,18 @@ async function findInBrain(q){
   return `Found ${n.label}${best.length > 1 ? `, and ${best.length - 1} other match${best.length > 2 ? "es" : ""}` : ""}. It is selected in the Brain.`;
 }
 
-// Calm: fewer things, quieter, steadier (the list is in dashboard/UI.md). The class is set in <head> before first paint; this keeps everything else in step.
+// The layout is one column with the secondary things folded away (dashboard/UI.md, "The layout").
 let calmAll = false;                                     // "Show everything": the secondary cards come back for this visit
-function toggleCalm(on){
-  const root = document.documentElement;
-  const calm = on === undefined ? !root.classList.contains("calm") : on;
-  const was = root.classList.contains("calm");
-  root.classList.toggle("calm", calm);
-  try{ localStorage.setItem("quarterdeck.calm", calm ? "1" : "0"); }catch(e){}
-  document.querySelectorAll(".js-calm").forEach(b => { b.checked = calm; });
-  if(calm !== was){ calmAll = false; calmHelmOpen = false; root.classList.remove("calm-all"); if(S){ dockLayout(); render(); } }
-}
-function calmShowAll(){ calmAll = !calmAll; document.documentElement.classList.toggle("calm-all", calmAll); paintCalmBar(); }
-// One line under the page header, only in Calm and only when the page has something folded away: how many things, and the one control to see them.
+function calmShowAll(on){ calmAll = typeof on === "boolean" ? on : !calmAll; document.documentElement.classList.toggle("calm-all", calmAll); paintCalmBar(); }
+// One line under the page header, only when the page has something folded away: how many things, and the one control to see them.
 function paintCalmBar(){
   const bar = $("#calm-bar"); if(!bar) return;
-  const n = calmOn() ? document.querySelectorAll("#view [data-calm=hide]").length : 0;
+  const n = document.querySelectorAll("#view [data-calm=hide]").length;
   bar.hidden = !n;
   if(!n) return;
-  $("#calm-msg").textContent = calmAll ? "Showing everything on this page." : `Calm is keeping ${n} ${plural(n, "thing")} out of sight on this page.`;
+  $("#calm-msg").textContent = calmAll ? "Showing everything on this page." : `${n} more ${plural(n, "thing")} on this page.`;
   $("#calm-all").textContent = calmAll ? "Show less" : "Show everything";
 }
-(() => {
-  let saved = null; try{ saved = localStorage.getItem("quarterdeck.calm"); }catch(e){}
-  toggleCalm(saved === null ? matchMedia("(prefers-reduced-motion: reduce)").matches : saved === "1");
-})();
 
 const overlayOpen = () => [...document.querySelectorAll("sl-dialog, sl-drawer")].some(d => d.open) || [...document.querySelectorAll("sl-select")].some(d => d.open);
 document.addEventListener("keydown", e => {
@@ -5302,7 +5278,7 @@ function renderFreshness(){
   if(!lastOk) return;
   const age = Math.floor((Date.now() - lastOk) / 1000);
   el.classList.toggle("dead", age > 30); el.classList.toggle("stale", age > 8 && age <= 30);
-  $("#freshtext").textContent = calmOn() && age <= 30 ? "up to date" : window.innerWidth < 620
+  $("#freshtext").textContent = age <= 30 ? "up to date" : window.innerWidth < 620
     ? age > 30 ? "offline" : age > 8 ? `${age}s old` : "live"
     : age <= 5 ? "updated just now"
     : age > 30 ? `no update in ${age}s` : `updated ${age}s ago`;
@@ -5719,14 +5695,7 @@ function renderLost(){
 for(const ev of ["sl-input", "sl-clear"]) $("#q").addEventListener(ev, e => { filter = String($("#q").value || "").trim().toLowerCase(); render(); });
 $("#palette-q").addEventListener("sl-input", renderPalette);
 $("#palette-q").addEventListener("sl-clear", renderPalette);
-setInterval(() => {
-  document.querySelectorAll(".elapsed[data-since]").forEach(e => e.textContent = dur(e.dataset.since));
-  document.querySelectorAll("[data-until]").forEach(e => {
-    const v = e.dataset.until;
-    if(v !== "") e.textContent = countdown(Number(v) - Math.floor((Date.now()-T0)/1000));
-  });
-  renderFreshness();
-}, 1000);
+setInterval(renderFreshness, 1000);
 let T0 = Date.now();
 
 // ---- The actions a control can name (see Handlers near the top). Nothing outside this table can be run by a click. ----
@@ -5763,7 +5732,7 @@ const ACTIONS = {
   rowClick, rowKey, runHarbourmaster, runNext, saveFocus, saveMissionDraft, saveMissionEdit, saveShowcaseDraft, saveShowcaseEdit, schedAction,
   selectAddon, selectPlace, selectProject, setBilling, setBrainMode, setLimitsSave, setFleetView, setHandsFree, setKeyRemove, setKeySave, setLens, setSizeBy, setTheme, sgSpeakToggle, showGuardrails, showLog, showPrivacy,
   setHideHandled, dismissedToggle, oldToggle, dismissMission, markMerged, closeIssueFor, retryMission, answerOpen, answerCancel, answerSend, cycleStop, cycleContinue,
-  startCycle, startMissionPanel, stopRun, talkSubmit, thinkToggle, tlClick, tlHover, tlSet, toggleCalm, toggleDemo, toggleLedger,
+  startCycle, startMissionPanel, stopRun, talkSubmit, thinkToggle, tlClick, tlHover, tlSet, toggleDemo, toggleLedger,
   toggleMissionForm, toggleMobileMenu, toggleOld, toggleReplay, toggleSched, toggleSel, toggleShowcaseForm, unpublishShowcase, unqueue, workOn,
   grEdit, grNew, grAdd, grRemove, grMove, grSave, openProject, openProjects, addonNeeds, homeDay, finToggle, trajToggle, tkRequest, tkDraft, tkFile, tkDiscard, tkRepoName, tkRepoSave, tkRepoCreate, tkMission,
   rdShow, rdToggle, rdNext, rdProve, rdDraft, rdApply, dcSuggest, dcPick, dcWhy, rdTurnOn, rdCycle, rdProveStop, rdUseVerify,

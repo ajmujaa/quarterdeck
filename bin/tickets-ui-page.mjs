@@ -24,6 +24,7 @@ const T = process.env.QD_T, SHOTS = process.env.QD_SHOTS, LINK = process.env.QD_
 let bad = 0;
 const ok = (label, cond, extra) => { if (cond) console.log("ok " + label); else { bad++; console.log("FAIL " + label + (extra ? " | " + String(extra).slice(0, 300) : "")); } };
 const ctx = await browser.newContext({viewport: {width: 1280, height: 1000}});
+await ctx.addInitScript(() => addEventListener("DOMContentLoaded", () => window.calmShowAll && calmShowAll(true)));      // every card in sight; the folded state is checked where a test asks for it
 const page = await ctx.newPage();
 const problems = {console: [], page: [], requests: []};
 let watching = true;
@@ -185,13 +186,13 @@ ok("  nothing skipped is shown as failed: no bad pill, no blocked step", await p
 ok("  the local branch and the review command are plain selectable text (not links), and one line says what is next", await page.locator("#view code.tk-sel").count() >= 2 && await page.locator("#view a:has-text('ticket/')").count() === 0
   && mt.includes("What is next:") && mt.includes("merge it yourself"));
 await shot("11-ticket-mission");
-await page.evaluate(() => toggleCalm(true)); await sleep(500);
+await page.evaluate(() => calmShowAll(false)); await sleep(500);
 ok("the same mission renders in Calm mode without errors, and the pipeline still names the skipped groups", (await text("#view")).includes("Skipped") && await page.locator("#view .pipe .node.skipped").count() === 2);
 await shot("12-ticket-mission-calm");
 await openProject("pagetest");
 ok("in Calm the secondary things are folded away (the local-only button), and Show everything brings them back", !(await page.getByText("Save on this computer only", {exact: true}).isVisible().catch(() => false)));
 await shot("13-tickets-calm");
-await page.evaluate(() => toggleCalm(false));
+await page.evaluate(() => calmShowAll(true));
 
 // ---- a cycle that asks something ----
 const asking = await page.evaluate(() => ((S.cycles || []).find(x => x.question) || {}).id || "");

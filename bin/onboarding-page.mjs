@@ -25,6 +25,7 @@ const HOME = process.env.QD_HOME_DIR, OUTSIDE = process.env.QD_OUTSIDE, DATA = p
 let bad = 0;
 const ok = (label, cond, extra) => { if (cond) console.log("ok " + label); else { bad++; console.log("FAIL " + label + (extra !== undefined ? " | " + String(extra).slice(0, 600) : "")); } };
 const ctx = await browser.newContext({viewport: {width: 1280, height: 1000}});
+await ctx.addInitScript(() => addEventListener("DOMContentLoaded", () => window.calmShowAll && calmShowAll(true)));      // every card in sight; the folded state is checked where a test asks for it
 // the page's clipboard is a recorder: what the Copy buttons write is read from here (the test reads it; the page never reads the clipboard)
 await ctx.addInitScript(() => {
   window.__copied = []; window.__refuse = false;
@@ -91,9 +92,9 @@ try {
     ok("  if the browser refuses, the command is selected in its box and the page says to press Cmd+C or Ctrl+C", c2.sel === "gh auth login" && /Cmd\+C or Ctrl\+C/.test(c2.toast) && c2.copied === 1, JSON.stringify(c2));
     await page.evaluate(() => { window.__refuse = false; });
     // Calm and a phone width, with the panel up
-    await page.evaluate(() => { document.querySelector(".js-calm").click(); }); await sleep(500);
+    await page.evaluate(() => { calmShowAll(); }); await sleep(500);
     ok("  Calm mode keeps the panel and its one primary button", await here(".fr-card") && (await page.locator("#view sl-button[variant=primary]").count()) === 1);
-    await page.evaluate(() => { document.querySelector(".js-calm").click(); }); await sleep(300);
+    await page.evaluate(() => { calmShowAll(); }); await sleep(300);
     await page.setViewportSize({width: 390, height: 844}); await sleep(500);
     ok("  at 390px wide the page has no sideways scroll", await wide(), await page.evaluate(() => [document.documentElement.scrollWidth, innerWidth]));
     await shot("first-run-phone");
@@ -230,7 +231,7 @@ try {
     ok("  with tickets filed and no sessions hook, it has one primary button, 'Copy the install command', and the command in a box", rc.next && rc.next.primary.join() === "Copy the install command" && /fleet-hook\.sh install/.test(rc.next.box) && /^Next: Start the dashboard sessions hook/.test(rc.next.line), JSON.stringify(rc.next));
     await page.evaluate(() => { polling = false; });
     await shot("ready-card");
-    await page.evaluate(() => { document.querySelector(".js-calm").click(); openAttach(); }); await sleep(700);
+    await page.evaluate(() => { calmShowAll(); openAttach(); }); await sleep(700);
     ok("Calm mode keeps the attach panel working", await here("#at-path") && (await page.locator("#at-steps li").count()) === 5);
   }
 } catch (e) {

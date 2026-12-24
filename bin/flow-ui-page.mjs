@@ -23,6 +23,7 @@ const SHOTS = process.env.QD_SHOTS, LINK = process.env.QD_LINK, PROJECT = proces
 let bad = 0;
 const ok = (label, cond, extra) => { if (cond) console.log("ok " + label); else { bad++; console.log("FAIL " + label + (extra ? " | " + String(extra).slice(0, 300) : "")); } };
 const ctx = await browser.newContext({viewport: {width: 1280, height: 1000}});
+await ctx.addInitScript(() => addEventListener("DOMContentLoaded", () => window.calmShowAll && calmShowAll(true)));      // every card in sight; the folded state is checked where a test asks for it
 const page = await ctx.newPage();
 const problems = {console: [], page: [], requests: []};
 page.on("console", m => { if (m.type() === "error") problems.console.push(m.text()); });

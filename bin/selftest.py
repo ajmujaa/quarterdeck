@@ -4230,18 +4230,17 @@ _calmpad = float(_r4.search(r"\.calm \.card-b\{padding:\d+px (\d+)px", _css4).gr
 check("Calm measured: body font 14 to 16.5 (at least +2px), card side padding 20 to 28, spacing tokens and control height raised, one column for split/home/mission/settings, 800px reading width",
       _calmfs - _basefs >= 2 and _calmpad - _basepad >= 6 and ":root.calm{--s2:10px;--s3:16px;--s4:22px;--s5:36px" in _cm and "--ctl-h:44px" in _cm
       and all(c in _cm for c in (".calm .split", ".calm .home-row", ".calm .mission-grid", ".calm .set-row", ".calm .page{max-width:800px}")), (_basefs, _calmfs, _basepad, _calmpad))
-check("Calm folds away a named list of secondary things with data-calm=\"hide\" (Home cards, stats rows, side columns, Notes search, Needs you intro, Crew detail lines) until Show everything",
-      _ix4.count('data-calm="hide"') + _ix4.count("calmHide(") >= 12 and '.calm:not(.calm-all) [data-calm="hide"]{display:none}' in _css4 and 'id="calm-all"' in _ix4 and "function calmShowAll" in _ix4 and "Calm is keeping" in _ix4)
+check("The layout folds away a named list of secondary things with data-calm=\"hide\" (Home cards, stats rows, side columns, Notes search, Needs you intro, Crew detail lines) until Show everything",
+      _ix4.count('data-calm="hide"') + _ix4.count("calmHide(") >= 12 and '.calm:not(.calm-all) [data-calm="hide"]{display:none}' in _css4 and 'id="calm-all"' in _ix4 and "function calmShowAll" in _ix4 and "more ${plural(n" in _ix4)
 _q = _cm.split(".calm .pill.running")[1].split("}")[0]
 check("Calm quiets colour with existing tokens: running, done and good pills lose their fill; blocked, bad, awaiting and warn are not touched",
       "background:none" in _q and all(f".calm .pill.{k}" not in _cm for k in ("bad", "warn", "blocked", "awaiting")))
-check("Calm is steady: no animation or transition, running clocks show a start time (elapsedSpan), schedules a due time, the focus clock and the freshness seconds stop",
-      ".calm *,.calm *:before,.calm *:after{animation:none!important;transition:none!important" in _css4 and "const elapsedSpan = since => calmOn()" in _ix4
-      and _ix4.count('<span class="elapsed"') == 1 and "untilSpan(s)" in _ix4 and "!calmOn()) document.querySelectorAll(\".fclock\")" in _ix4 and '"up to date"' in _ix4)
-check("Calm is set in <head> before first paint, its toggle is labelled Calm with the tooltip, Helm folds to its rail without writing the saved choice, the Brain tools sit behind More, and UI.md and Settings say what it does",
-      _r4.search(r"<script nonce[^>]*>try\{var t=localStorage.getItem\(\"quarterdeck.theme\"\).*?quarterdeck\.calm.*?classList\.add\(\"calm\"\)", _ix4, _r4.S) is not None
-      and 'content="Larger text, one column, only what needs you"' in _ix4 and ">Calm</sl-switch>" in _ix4 and 'else if(dockMode !== "sheet" && calmOn()) dockMode = calmHelmOpen' in _ix4
-      and ".calm .bb-tools,.calm .bb-size{display:none}.calm .bb-more{display:flex}" in _css4 and "What Calm does" in _ui4 and "Larger text and more space, one column" in _ix4)
+check("the layout is steady: no animation or transition, a running thing shows its start time, a schedule its due time, and nothing counts up",
+      ".calm *,.calm *:before,.calm *:after{animation:none!important;transition:none!important" in _css4 and "const elapsedSpan = since => `<span>since " in _ix4
+      and 'class="elapsed"' not in _ix4 and "data-until" not in _ix4 and '"up to date"' in _ix4)
+check("it is the only layout: set on <html>, with no switch and nothing saved; Helm starts as a rail and a choice to open it is remembered; the Brain tools sit behind More",
+      '<html lang="en" class="calm">' in _ix4 and "toggleCalm" not in _ix4 and "quarterdeck.calm" not in _ix4 and 'dk.layoutMode(innerWidth, saved || "rail")' in _ix4
+      and ".calm .bb-tools,.calm .bb-size{display:none}.calm .bb-more{display:flex}" in _css4 and "## The layout" in _ui4)
 def _lum(h):
     c = [int(h[i:i + 2], 16) / 255 for i in (1, 3, 5)]; c = [x / 12.92 if x <= .03928 else ((x + .055) / 1.055) ** 2.4 for x in c]; return .2126 * c[0] + .7152 * c[1] + .0722 * c[2]
 _cr = lambda a, b: (max(_lum(a), _lum(b)) + .05) / (min(_lum(a), _lum(b)) + .05)
@@ -4329,8 +4328,8 @@ check("a11y: one focus ring token (2px, offset 2px, the accent) drives :focus-vi
 check("a11y: the page has a skip link to the main region, one main, labelled navigation and complementary landmarks, and a polite live region for announcements",
       'class="skip" href="#view"' in _ix10 and '<main id="view" tabindex="-1">' in _ix10 and _ix10.count("<main") == 1 and 'aria-label="Places"' in _ix10 and 'aria-label="Primary navigation"' in _ix10
       and 'role="complementary"' in _ix10 and 'id="sr-live"' in _ix10 and 'aria-live="polite"' in _ix10)
-check("a11y: reduced motion is respected (the OS setting turns Calm on before first paint, Calm stops every animation, and the Helm orb stands still)",
-      'matchMedia("(prefers-reduced-motion: reduce)").matches' in _ix10 and ".calm *,.calm *:before,.calm *:after{animation:none!important" in _css10 and "prefers-reduced-motion:reduce" in _css10)
+check("a11y: reduced motion is respected (nothing on the page animates, whatever the OS setting says, and the Helm orb stands still)",
+      'reduced: true' in _ix10 and ".calm *,.calm *:before,.calm *:after{animation:none!important" in _css10 and "prefers-reduced-motion:reduce" in _css10)
 def _tok(css, scope):
     blk = _re0.search(_re0.escape(scope) + r"\s*\{([^}]*)\}", css, _re0.S).group(1)
     return {k: v for k, v in _re0.findall(r"(--[\w-]+):\s*(#[0-9a-fA-F]{6})\b", blk)}

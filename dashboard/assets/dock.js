@@ -18,7 +18,7 @@ export const reservedWidth = mode => (mode === "dock" ? DOCK_W : mode === "rail"
 export const toggledChoice = mode => (mode === "dock" ? "rail" : "dock");     // what Collapse / Expand saves
 
 // The word and the look for the orb. `state` is Helm's own state (idle, listening, thinking, speaking); "hearing" is listening while the owner is
-// actually talking. `level` is 0..1-ish loudness (the microphone's while listening, the voice's while speaking). With reduced motion or calm mode
+// actually talking. `level` is 0..1-ish loudness (the microphone's while listening, the voice's while speaking). With `reduced` (always, on this page)
 // the orb is a still picture of the same state (animate false, no level-driven size).
 export function orbVisual({state, level = 0, handsFree = false, reduced = false}) {
   const lv = Math.max(0, Math.min(1, Number(level) || 0));

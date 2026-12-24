@@ -24,6 +24,7 @@ const T = process.env.QD_T, SHOTS = process.env.QD_SHOTS, LINK = process.env.QD_
 let bad = 0;
 const ok = (label, cond, extra) => { if (cond) console.log("ok " + label); else { bad++; console.log("FAIL " + label + (extra !== undefined ? " | " + String(extra).slice(0, 400) : "")); } };
 const ctx = await browser.newContext({viewport: {width: 1280, height: 1000}});
+await ctx.addInitScript(() => addEventListener("DOMContentLoaded", () => window.calmShowAll && calmShowAll(true)));      // every card in sight; the folded state is checked where a test asks for it
 const page = await ctx.newPage();
 const problems = {console: [], page: [], requests: []};
 page.on("console", m => { if (m.type() === "error") problems.console.push(m.text()); });
@@ -147,11 +148,11 @@ try {
   ok("the All missions button on a mission page goes to the Missions list, not a picker", await page.evaluate(() => view === "missions") && await here(".traj", 8000) && !/Pick one to focus on/.test(await view()), (await view()).slice(0, 200));
 
   // ================= Calm mode, a phone, the console =================
-  await page.evaluate(() => toggleCalm()); await sleep(500);
-  const isCalm = await page.evaluate(() => document.documentElement.classList.contains("calm"));
+  await page.evaluate(() => calmShowAll()); await sleep(500);
+  const isCalm = await page.evaluate(() => !document.documentElement.classList.contains("calm-all"));
   await openMission("fix:issue#20");
   ok("Calm mode keeps the actions", isCalm && await button("Try again").count() === 1 && await button("Dismiss").count() === 1);
-  await page.evaluate(() => toggleCalm()); await sleep(300);
+  await page.evaluate(() => calmShowAll()); await sleep(300);
   await page.setViewportSize({width: 390, height: 800}); await sleep(500);
   const w1 = await wide();
   await openMission("fix:issue#20");

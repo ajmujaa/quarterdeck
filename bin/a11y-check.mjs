@@ -2,7 +2,7 @@
 // It starts its own throwaway dashboard (a temp QUARTERDECK_HOME, a free port, pairing through the one-time link), opens it in
 // Playwright's Chromium, and checks every view with the browser's own accessibility tree (CDP) plus the DOM.
 //
-//   node bin/a11y-check.mjs [--views overview,crew] [--themes dark,light] [--calm both|off|on] [--size 1280x900]
+//   node bin/a11y-check.mjs [--views overview,crew] [--themes dark,light] [--calm both|off|on: on is the page as it opens, off with everything shown] [--size 1280x900]
 //                           [--focus] [--flows] [--json out.json] [--quick]
 //   --focus  also tabs through every view and checks that each stop shows a focus indicator (pixel difference)
 //   --flows  also checks the skip link, the dialog and drawer behaviour (trap, Esc, focus return) and the Brain's Esc
@@ -273,7 +273,7 @@ async function focusWalk(ctxo, maxStops) {
 }
 
 async function setMode(theme, calm) {
-  await page.evaluate(({theme, calm}) => { document.documentElement.dataset.theme = theme; toggleCalm(calm); }, {theme, calm});
+  await page.evaluate(({theme, calm}) => { document.documentElement.dataset.theme = theme; calmShowAll(!calm); }, {theme, calm});
   await page.waitForTimeout(250);
 }
 async function showView(v) {
@@ -287,7 +287,7 @@ for (const theme of THEMES) for (const calm of CALMS) {
   await setMode(theme, calm);
   for (const spec of VIEWS) {
     const [view, proj] = spec.split("@");
-    const c = {view: spec, theme, calm: calm ? "calm" : "normal"};
+    const c = {view: spec, theme, calm: calm ? "folded" : "all"};
     await page.evaluate(p => { if (sel !== p) selectProject(p); }, proj || baseSel);          // a view names its project, any other goes back to the one the run began on
     await showView(view);
     await page.evaluate(() => { window.__ctN = 0; });

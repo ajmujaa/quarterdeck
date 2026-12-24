@@ -93,6 +93,14 @@ await shot("05-tickets");
 await page.getByText("Start a mission", {exact: true}).first().click();
 ok("Start a mission opens the cycle dialog for that ticket: no issue field, the ticket named, a local branch and no pull request", await here("#cycle-dlg[open]") && (await text("#cycle-body")).includes("Local ticket") && (await text("#cycle-body")).includes("Remember the count after a reload")
   && await page.locator("#cycle-issue").count() === 0 && (await text("#cycle-dlg")).includes("It never pushes, opens a pull request or merges."));
+await page.waitForFunction(() => document.querySelector("#cycle-dlg").innerText.includes("$"), null, {timeout: 15000}).catch(() => {}); await sleep(500);
+const said = await text("#cycle-dlg");
+ok("  no reviewer is on for this project: it promises none, and the work stops at the limit", said.includes("$15.00 for this job. Work stops there.") && !/surveyor|inspector|reviewer/i.test(said), said);
+ok("  with the surveyor and the inspector on, it names them and says from where the work can stop", await page.evaluate(() => {
+  const p = S.projects.find(x => x.name === cycleDlg.project), was = p.duties; p.duties = [...was, "surveyor", "inspector"]; cycleDlg.est.stops_from = 12;
+  paintCycleFacts(); const t = document.querySelector("#cycle-dlg").innerText; p.duties = was;
+  return t.includes("The surveyor reviews the branch and the inspector runs your verify command on it.") && t.includes("can stop from about $12.00.");
+}));
 await shot("06-cycle-dialog");
 await page.locator("#cycle-no").click(); await sleep(500);
 

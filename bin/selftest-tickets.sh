@@ -607,6 +607,16 @@ ck "  the message says what was stopped and how to go on" 'grep -q "You stopped 
 : > "$T/claude-calls"; cyc --resume "$SID"
 ck "  continued: only the stopped stage runs again, and it ends at the branch for review" '[ "$RC" = 0 ] && [ "$ID" = "$SID" ] && [ "$(jq -r .status "$REC")" = awaiting-review ] && ! grep -qE "REQUIREMENTS_JSON|Build this one ticket" "$T/claude-calls"'
 cyc --stop "$SID"; ck "  a cycle that is not running cannot be stopped" '[ "$RC" != 0 ] && grep -q "not running" <<<"$OUT" && [ "$(jq -r .status "$REC")" = awaiting-review ]'
+# the limit of a cycle holds inside a step too, and the reason a step ended is said (the stand-in's calls cost 0.05 each, the panel makes four)
+cp "$REAL/bin/limits.py" "$T/bin/"; export QUARTERDECK_CALL_BUDGET=1
+TL=$(addt "Stay under the limit"); : > "$T/claude-calls"
+QUARTERDECK_CYCLE_BUDGET=0.20 cyc tp --ticket "$TL" --apply
+ck "a call may spend what is left of the cycle's limit, shared by the seats that run side by side" '[ "$(jq -s -c "map(.budget | tonumber * 1000 | floor)" "$T/claude-calls")" = "[200,50,50,50]" ]'
+ck "  when nothing is left the next call is not made: the cycle stops at its limit, says so, and spent no more" '[ "$RC" = 2 ] && [ "$(jq -r .status "$REC")" = stopped-ceiling ] && [ "$(jq -r ".cost * 100 | round" "$REC")" = 20 ] && [ "$(stg panel .state)" = failed ] && grep -q "limit of this cycle" <<<"$(stg panel .detail)" && grep -q "Settings, Spend limits" <<<"$OUT"'
+cyc --resume "$ID"; ck "  with a higher limit it goes on from that step" '[ "$RC" = 0 ] && [ "$(jq -r .status "$REC")" = awaiting-review ] && [ "$(jq -r .budget.ceiling "$REC")" = 15 ]'
+printf REQUIREMENTS_JSON > "$T/stall"; TT=$(addt "Take too long"); QUARTERDECK_RUN_TIMEOUT=2 cyc tp --ticket "$TT" --apply; rm -f "$T/stall"
+ck "a call that runs out of time: the record names the time and the setting, and counts what it may have cost" '[ "$(jq -r .status "$REC")" = failed ] && grep -q "ran out of time after 2 seconds (QUARTERDECK_RUN_TIMEOUT)" <<<"$(stg purser .detail)" && [ "$(jq -r ".cost > 0" "$REC")" = true ]'
+unset QUARTERDECK_CALL_BUDGET
 T10=$(addt "Nothing to change HOOK-NOTHING")
 cyc tp --ticket "$T10" --apply
 ck "a build that changes nothing ends the cycle with an error and puts the ticket back to open" '[ "$RC" != 0 ] && [ "$(store ".tickets | map(select(.id == $T10)) | .[0].status")" != review ]'

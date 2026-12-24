@@ -151,7 +151,7 @@ FINDINGS_JSON: <one-line JSON array; [] when clean. Each item: {\"file\":\"path 
 ${ADR_SPEC}VERDICT: CLEAN
   or
 VERDICT: FINDINGS <count>"
-    out="$(claude_run "$WT" "$p")"; rc=$?
+    out="$(QUARTERDECK_SIDE_BY_SIDE=$(($(wc -w <<<"$SEATS"))) claude_run "$WT" "$p")"; rc=$?
     printf '%s' "$out" > "$TMP/seat.$seat.txt"; echo "$rc" > "$TMP/seat.$seat.rc"
   ) &
   PIDS="$PIDS $!"

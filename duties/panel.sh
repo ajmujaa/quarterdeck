@@ -335,7 +335,7 @@ most $PER_SEAT items, fewer if that is the honest number.
 End your reply with exactly these two lines and nothing after them:
 ITEMS_JSON: <one-line JSON array of $ITEM_SHAPE>
 RESULT: ITEMS <count>"
-    out="$(claude_run "$READ_DIR" "$p")"; rc=$?
+    out="$(QUARTERDECK_SIDE_BY_SIDE=$(($(wc -w <<<"$SEATS"))) claude_run "$READ_DIR" "$p")"; rc=$?
     printf '%s' "$out" > "$TMP/r1.$seat.txt"; echo "$rc" > "$TMP/r1.$seat.rc"
   ) &
 done
@@ -451,7 +451,7 @@ this to resolve conflicts, not to count votes.
 End your reply with exactly these two lines and nothing after them:
 STANCES_JSON: <one-line JSON array of {\"id\":\"the item id\",\"stance\":\"agree|dispute|extend\",\"note\":\"one or two sentences, with a file where you have one\"}>
 RESULT: STANCES <count>"
-      out="$(claude_run "$READ_DIR" "$p")"; rc=$?
+      out="$(QUARTERDECK_SIDE_BY_SIDE=$(($(wc -w <<<"$present"))) claude_run "$READ_DIR" "$p")"; rc=$?
       printf '%s' "$out" > "$TMP/r2.$seat.txt"; echo "$rc" > "$TMP/r2.$seat.rc"
     ) &
   done

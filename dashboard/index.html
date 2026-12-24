@@ -2250,20 +2250,22 @@ function paintCycleFacts(){
   if(!box) return;
   const money = v => "$" + Number(v).toFixed(2);
   let cost, ceil = "", daily = "", spent = false;
+  const on = ((S.projects || []).find(p => p.name === cycleDlg.project) || {}).duties || [];
+  const readers = [on.includes("surveyor") && "The surveyor reviews the branch", on.includes("inspector") && "the inspector runs your verify command on it"].filter(Boolean).map((t, i) => i ? t : t[0].toUpperCase() + t.slice(1));
   if(!e) cost = `<span class="sub">Reading the cost of earlier runs...</span>`;
-  else if(e.error) cost = `<span class="sub">The estimate could not be read. The ceiling below still applies.</span>`;
+  else if(e.error) cost = `<span class="sub">The estimate could not be read. The limit in Settings still applies.</span>`;
   else{
     cost = e.basis === "own"
       ? `<b>${money(e.median)}</b> typical, from ${e.runs} earlier ${plural(e.runs, "run")} of this project${e.runs > 1 ? ` (lowest ${money(e.min)}, highest ${money(e.max)})` : ""}.`
       : `${esc(e.note.charAt(0).toUpperCase() + e.note.slice(1))}.`;
-    ceil = `<b>${money(e.ceiling)}</b> for this cycle (QUARTERDECK_CYCLE_BUDGET). A stage that would cross it is not started, and the cycle stops there.`;
+    ceil = `<b>${money(e.ceiling)}</b> for this job. ${e.stops_from < e.ceiling ? `A step that may not fit is not started, so it can stop from about <b>${money(e.stops_from)}</b>. ` : "Work stops there. "}You can raise the limit and continue.`;
     spent = e.daily_left === 0;
     daily = e.daily_budget == null ? "No daily budget is set." : spent ? `<b>Nothing</b> is left of today's ${money(e.daily_budget)}, so a cycle would stop at once.` : `<b>${money(e.daily_left)}</b> left of today's ${money(e.daily_budget)}.`;
   }
-  box.innerHTML = `<dl class="cycle-facts"><dt>Expected cost</dt><dd>${cost}</dd>${ceil ? `<dt>Ceiling</dt><dd>${ceil}</dd><dt>Budget left today</dt><dd>${daily}</dd>` : ""}</dl>
+  box.innerHTML = `<dl class="cycle-facts"><dt>Expected cost</dt><dd>${cost}</dd>${ceil ? `<dt>Limit</dt><dd>${ceil}</dd><dt>Budget left today</dt><dd>${daily}</dd>` : ""}</dl>
     <p class="sub">What it will do</p>
     ${cycleDlg.ticket ? `<ol class="cycle-list"><li>Rewrites the ticket into requirements a stranger could build from.</li><li>A panel of agents plans the change.</li><li>Builds it on a new local branch in your project folder.</li>
-      <li>Two reviewers read the branch and run your verify command. What they find is listed, not fixed.</li>
+      ${readers.length ? `<li>${readers.join(" and ")}. What is found is listed, not fixed.</li>` : ""}
       <li>Stops for you.</li></ol>
     ${callout("awaiting", "It writes a local branch, and it spends money.", "It never pushes, opens a pull request or merges. You review the branch yourself.")}` : `<ol class="cycle-list"><li>Rewrites the issue into requirements a stranger could build from.</li><li>A panel of agents plans the change.</li><li>Builds it on a new branch and opens a pull request.</li>
       <li>A separate agent writes tests from the requirements alone, without seeing the change.</li><li>Five reviewers read the pull request; fixes only what they found, in at most three rounds.</li><li>Stops for you.</li></ol>

@@ -737,12 +737,18 @@ _qd_settle() { # _qd_settle <hold id or empty>: the call that held it is booked 
   [ -z "$1" ] || python3 "$QUARTERDECK_DIR/bin/billing.py" settle "$1" >/dev/null 2>&1 \
     || log "billing: could not settle hold $1; it counts against the API caps until midnight"
 }
-# call_estimate <duty>: what one call of that duty may cost: the most expensive of its last 20, or the per-call budget while there are under 5 to
-# go by, and never more than that budget.
+# call_estimate <duty...>: what one call of each duty may cost, one amount a line (bin/limits.py: what its earlier calls did cost)
 call_estimate() {
-  jq -Rnr --arg d "$1" --arg cap "${QUARTERDECK_CALL_BUDGET:-0}" '($cap | tonumber? // 0) as $c
-    | [inputs | fromjson? | select(.duty == $d and .cost_known != false and .reused != true and (.cost // 0) > 0) | .cost] | .[-20:]
-    | if length < 5 then $c elif $c > 0 then ([max, $c] | min) else max end' "$QUARTERDECK_HOME/state/spend.jsonl" 2>/dev/null || echo "${QUARTERDECK_CALL_BUDGET:-0}"
+  python3 "$QUARTERDECK_DIR/bin/limits.py" estimate "$QUARTERDECK_HOME" "${QUARTERDECK_CALL_BUDGET:-}" "$@" 2>/dev/null || { local d; for d in "$@"; do echo "${QUARTERDECK_CALL_BUDGET:-0}"; done; }
+}
+# _qd_why <duty> <reason>: why a call inside a cycle ended early, for the cycle to say (bin/cycle, end_stage)
+_qd_why() { [ -z "${QUARTERDECK_CYCLE_WHY:-}" ] || printf '%s\t%s\n' "$1" "$2" >> "$QUARTERDECK_CYCLE_WHY"; }
+# _qd_step_left <duty>: what is left for one call of the amount bin/cycle gave this step: QUARTERDECK_STAGE_LIMIT, less what the step's calls have
+# cost since line QUARTERDECK_STAGE_FROM of the ledger, shared by the calls that run side by side (QUARTERDECK_SIDE_BY_SIDE)
+_qd_step_left() {
+  tail -n +$(( ${QUARTERDECK_STAGE_FROM:-0} + 1 )) "$QUARTERDECK_HOME/state/spend.jsonl" 2>/dev/null \
+    | jq -Rnr --arg k "${QUARTERDECK_FIX_KEY:-}" --arg d "$1" --argjson l "$QUARTERDECK_STAGE_LIMIT" --argjson n "${QUARTERDECK_SIDE_BY_SIDE:-1}" \
+      '($l - ([inputs | fromjson? | select(.fix == $k and .duty == $d) | .cost // 0] | add // 0)) / $n * 10000 + 0.001 | floor / 10000 | [., 0] | max'
 }
 _qd_book_unknown() { # _qd_book_unknown <duty> <effort> <budget> <billing> <exit>: a call whose cost is not known is booked at its budget when the key pays;
   # on the plan, one that was cut off (time was up, or it was stopped) is booked at what such a call may cost
@@ -866,6 +872,14 @@ claude_run() { # claude_run <workdir> <prompt> [tools, comma separated] [deny-to
   # review r9 D3: the per-call budget is dollars or nothing; anything else is refused by name, never handed to the CLI or the caps as it is
   [[ -z "$cbudget" || "$cbudget" =~ ^[0-9]{1,6}(\.[0-9]{1,6})?$ ]] \
     || { log "claude_run: refusing: QUARTERDECK_CALL_BUDGET is '$cbudget', not a number of dollars"; say "quarterdeck: QUARTERDECK_CALL_BUDGET is not a number of dollars"; return 1; }
+  # Inside a cycle a call may spend no more than is left for this step, so a cycle cannot pass its limit by more than the work in progress.
+  local bound=call
+  if [ -n "${QUARTERDECK_STAGE_LIMIT:-}" ]; then
+    left=$(_qd_step_left "$duty") || { log "claude_run: refusing: what is left of the cycle's limit could not be read"; return 1; }
+    if [ -z "$cbudget" ] || awk -v a="$left" -v b="$cbudget" 'BEGIN { exit !(a < b) }'; then cbudget=$left bound=cycle; fi
+    awk -v a="$cbudget" 'BEGIN { exit !(a < 0.01) }' && { log "the cycle's limit is reached: $duty was not asked"; _qd_why "$duty" cycle; return 3; }
+    left=""
+  fi
   if [ "$QD_PROVIDER" = claude ]; then
     # Fail closed (review r9 A2): a setting that cannot be read, or a billing.py that cannot answer, stops the call; it never becomes the plan.
     if [ -f "$QUARTERDECK_DIR/bin/billing.py" ]; then
@@ -962,6 +976,7 @@ for p in sys.stdin.buffer.read().split(b"\0"):
   trap - TERM
   # Review r9 A4: a call billed to the key that was killed at the timeout, crashed, printed nothing or no cost may still have been billed. It is
   # booked at its budget (the most it could have spent), so the caps count it, and its hold is settled.
+  [ $rc != 142 ] || { log "ran out of time after ${QUARTERDECK_RUN_TIMEOUT:-900} seconds (QUARTERDECK_RUN_TIMEOUT)"; _qd_why "$duty" time; }
   [ -n "$out" ] || { log "$QD_PROVIDER returned nothing (exit $rc, workdir=$wdir)"; _qd_book_unknown "$duty" "$effort" "$cbudget" "$bmode" "$rc"; _qd_settle "$hold"; return 1; }
   if ! jq -e 'type == "object"' >/dev/null 2>&1 <<<"$out"; then
     log "claude_run: the $QD_PROVIDER adapter printed something that is not a reply envelope (exit $rc, workdir=$wdir)"
@@ -981,7 +996,7 @@ for p in sys.stdin.buffer.read().split(b"\0"):
   _qd_settle "$hold"
 
   case "$(jq -r '.stop // empty' <<<"$out")" in
-    cap)   log "stopped at the per-call cap of \$${cbudget}, nothing written"; return 3 ;;
+    cap)   _qd_why "$duty" "$bound"; log "stopped at the per-call cap of \$${cbudget}, nothing written"; return 3 ;;
     turns) log "ran out of turns: the cap of $turns for $duty was reached — nothing written"; return 4 ;;
   esac
   [ $rc = 0 ] || { log "$QD_PROVIDER run failed (exit $rc, workdir=$wdir)"; return 1; }

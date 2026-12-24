@@ -194,6 +194,11 @@ ck "the per-cycle ceiling stops a stage that would cross it: the record says sto
 CEILID=$ID; export QUARTERDECK_CYCLE_BUDGET=15
 cyc --resume "$CEILID"
 ck "  raised, the same cycle resumes and finishes without repeating a stage" '[ "$RC" = 0 ] && [ "$(calls panel)" = 1 ] && [ "$(jq -r .status "$REC")" = awaiting-review ]'
+# what a step may cost is what that duty's calls did cost: cheap ones no longer stop a cycle one whole per-call limit early
+cp "$REAL/bin/limits.py" "$T/bin/"
+fresh; export QUARTERDECK_CALL_BUDGET=6 QUARTERDECK_CYCLE_BUDGET=6.2; for d in panel shipwright assayer surveyor marshal lookout pilot inspector caulker; do for i in 1 2 3 4 5; do jq -nc --arg d "$d" '{at:"2026-01-01T00:00:00Z", project:"tp", duty:$d, run:"seed", fix:"", cost:0.1}' >> "$T/state/spend.jsonl"; done; done
+cyc tp --issue 7 --apply; ck "a cycle whose steps cost 0.10 finishes under a 6.20 limit though one call may cost 6" '[ "$RC" = 0 ] && [ "$(jq -r .status "$REC")" = awaiting-review ]'
+export QUARTERDECK_CALL_BUDGET=0.01 QUARTERDECK_CYCLE_BUDGET=15
 unset QUARTERDECK_CYCLE_BUDGET; cyc --status; ck "the default ceiling is 15 dollars" 'grep -q "ceiling .15" <<<"$(bash "$T/bin/cycle" tp --issue 7 2>&1)" || jq -e ".budget.ceiling == 15" "$REC" >/dev/null'
 export QUARTERDECK_CYCLE_BUDGET=15
 

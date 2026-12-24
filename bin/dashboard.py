@@ -919,10 +919,14 @@ def cycles_summary(locks, limit=12):
 CYCLE_FIXTURE_COST = 7        # the first measured full run (a one-button change) cost about this many dollars; shown only as "about"
 
 
-def cycle_estimate_calc(totals, ceiling, budget, spent):
+CYCLE_AFTER_BUILD = ("assayer", "surveyor", "marshal", "lookout", "pilot", "inspector", "caulker")
+
+
+def cycle_estimate_calc(totals, ceiling, budget, spent, reserve=3.0):
     """Pure. What a cycle is expected to cost. `totals` are the totals of this project's own finished cycles. With none, there is no
-    number to compute, so the answer says so and gives the one measured run as a rough guide; it never invents a range."""
-    out = {"ceiling": ceiling, "daily_budget": budget, "spent_today": round(spent, 2),
+    number to compute, so the answer says so and gives the one measured run as a rough guide; it never invents a range. `reserve`: what the
+    dearest step after the build may cost; a step that would not fit is not started, so a cycle can stop that much below the ceiling."""
+    out = {"ceiling": ceiling, "stops_from": round(max(0.0, ceiling - reserve), 2), "daily_budget": budget, "spent_today": round(spent, 2),
            "daily_left": None if budget is None else round(max(0.0, budget - spent), 2)}
     t = sorted(float(x) for x in totals if isinstance(x, (int, float)) and x > 0)
     if t:
@@ -930,7 +934,7 @@ def cycle_estimate_calc(totals, ceiling, budget, spent):
         out.update(basis="own", runs=n, min=round(t[0], 2), median=round(t[n // 2] if n % 2 else (t[n // 2 - 1] + t[n // 2]) / 2, 2), max=round(t[-1], 2))
     else:
         out.update(basis="default", runs=0, typical=CYCLE_FIXTURE_COST,
-                   note="no runs of its own yet; the first measured run cost about 7 dollars for a small change; the ceiling is QUARTERDECK_CYCLE_BUDGET")
+                   note="no runs of its own yet; the first measured run cost about 7 dollars for a small change")
     return out
 
 
@@ -952,7 +956,13 @@ def cycle_estimate(project, records=None):
                 if isinstance(r, dict) and r.get("kind") == "cycle":
                     records.append(r)
     mine = [r.get("cost") for r in records if r.get("project") == project and r.get("apply") and r.get("status") == "awaiting-review"]
-    return cycle_estimate_calc(mine, cycle_ceiling(), daily_budget(), spent_today())
+    try:
+        cap = float(env_flag("QUARTERDECK_CALL_BUDGET", "") or 0)
+    except ValueError:
+        cap = 0.0
+    rows, on = _limits.spend_rows(STATE.parent), (read_json(PROJECTS_FILE, {}).get(project) or {}).get("duties") or []
+    reserve = max([_limits.estimate(rows, x, cap) for x in CYCLE_AFTER_BUILD if x in on], default=0.0)
+    return cycle_estimate_calc(mine, cycle_ceiling(), daily_budget(), spent_today(), reserve)
 
 
 def start_cycle(project, issue, confirm, ticket=None):

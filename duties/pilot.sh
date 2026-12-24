@@ -226,7 +226,7 @@ ${ADR_BLOCK:-}
 End your reply with exactly these lines and nothing after them:
 PLAN_JSON: <one-line JSON array of {\"title\":\"what this flow shows\",\"touches\":[\"changed file that put it here\"],\"steps\":[...]}>
 ${ADR_SPEC}RESULT: PLAN <count> flow(s)"
-    out="$(claude_run "$WT" "$p")"; rc=$?
+    out="$(QUARTERDECK_SIDE_BY_SIDE=$(($(wc -w <<<"$SEATS"))) claude_run "$WT" "$p")"; rc=$?
     printf '%s' "$out" > "$TMP/seat.$seat.txt"; echo "$rc" > "$TMP/seat.$seat.rc"
   ) &
   PIDS="$PIDS $!"

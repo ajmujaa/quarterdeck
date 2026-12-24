@@ -292,9 +292,13 @@ def demo_on():
     return DEMO["world"] is not None
 
 
+class DemoOn(RuntimeError):
+    pass
+
+
 def no_demo(what):
     if DEMO["world"] is not None:
-        raise RuntimeError(f"demo mode is on: refusing to {what}")
+        raise DemoOn(f"demo mode is on: refusing to {what}")
 
 
 def demo_set(on, restart=False):
@@ -6500,6 +6504,12 @@ class Handler(BaseHTTPRequestHandler):
 
     # ---- reads ----
     def do_GET(self):
+        try:
+            return self._get()
+        except DemoOn:                              # Demo was switched on while the real answer was being read, before any of it was sent: answer from Demo
+            return self._get()
+
+    def _get(self):
         if not self._local_host():
             return self._send(403, json.dumps({"error": "forbidden"}))
         u = urlparse(self.path)

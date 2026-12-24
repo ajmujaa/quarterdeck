@@ -88,6 +88,14 @@ t = [x for x in tk.load("shop")["tickets"] if x["title"] == "One"]
 chk("trying again starts it once, in the size asked, with the checks shown last, and then the draft is gone",
     code == 200 and len(t) == 1 and t[0]["acceptance"] == ["the last check"] and got == [("shop", None, True, t[0]["id"], "quick")] and not tk.drafts("shop"))
 d.start_cycle = real
+class G(d.Handler):
+    path, got = "/api/state", None
+    def __init__(self): pass
+    _local_host = _read_ok = lambda self: True
+    def _send(self, code, *a, **k): self.got = code
+real, d.build_state = d.build_state, lambda: d.demo_set(True) or d.no_demo("read it")
+g = G(); g.do_GET(); d.build_state = real; d.demo_set(False)
+chk("a page that was loading when Demo is switched on gets Demo's answer, not a dropped request", g.got == 200)
 # ---- the built-in add-ons
 import addons as ad, pathlib, tempfile
 import integrations.loop as il

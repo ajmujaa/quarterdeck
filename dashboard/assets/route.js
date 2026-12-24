@@ -68,7 +68,7 @@ export function parseHash(hash, known) {
     const segs = path.split("/").map(dec);
     if (segs.length < 2 || segs.length > 3 || segs.some(s => s === null || s === "")) return defaultRoute();
     let [g, v, id] = segs;
-    if (Object.hasOwn(GROUP_ALIAS, g) && !(known.groups || []).some(x => x && x.id === g)) g = GROUP_ALIAS[g];
+    if (Object.hasOwn(GROUP_ALIAS, g) && !(known.groups || []).some(x => x && x.id === g && has(x.views, v))) g = GROUP_ALIAS[g];
     const r = defaultRoute(); r.ok = true;
     if (g === "addon") {                                       // an add-on's own place: it has no project scope
       const views = known.places && Object.hasOwn(known.places, v) ? known.places[v] : null;

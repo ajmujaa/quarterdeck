@@ -53,6 +53,7 @@ LABELS = {
     "selftest-tickets.sh": "tickets: drafted from a request, filed only with --apply, local tickets and branches when there is no repo, repo create after a yes",
     "selftest-missions.sh": "missions that tell the truth: a merged pull request is Merged, NO_CHANGE is Nothing to build, the buttons on a finished or stopped mission do only what they say, old stops are grouped",
     "selftest-work.sh": "qtdeck work: a sentence to a decision in a terminal of 80 columns, with a question, a stop, a continue and a higher limit",
+    "selftest-workpage.sh": "the Work page: a request, a draft, a job, a question and a limit, at two widths, by keyboard and in Demo mode",
     "selftest-tickets-ui.sh": "tickets on the dashboard: draft first, file on a click, the repo options, a mission from a ticket, Demo mode does nothing",
     "selftest-nav.sh": "navigation: the address holds the page, project and mission (Back, Forward, reload, deep links, hostile addresses), the scope chip where a scope applies, mission steps by kind, the trajectory on Projects, add-ons in the scope box",
     "selftest-live.sh": "live work: Running now on Home, a project's Live work, sessions told from duties, no detail reported never invented, Enable on the Crew page with Available (N) folded, Demo shows invented Relay data",

@@ -1366,7 +1366,7 @@ class World:
             return self.intent_post(path, b)
         if path == "/api/cycle/start":
             return self.cycle_start(b.get("project"), b.get("issue"), b.get("confirm"), b.get("ticket"))
-        if path in ("/api/ticket/draft", "/api/ticket/file", "/api/ticket/discard", "/api/repo"):
+        if path in ("/api/ticket/draft", "/api/ticket/file", "/api/ticket/discard", "/api/ticket/start", "/api/repo"):
             return 400, {"error": "Demo mode: nothing is drafted, filed or created."}
         if path in ("/api/ready/prove", "/api/docs/draft", "/api/docs/apply", "/api/project/duties"):
             return 400, {"error": "Demo mode: nothing is run, drafted or changed."}

@@ -28,6 +28,7 @@ import re
 import shlex
 import sys
 import tempfile
+import textwrap
 import time
 from contextlib import contextmanager
 from pathlib import Path
@@ -127,10 +128,6 @@ def validate_draft(obj):
         raise TicketError(f"a draft holds 1 to {MAX_DRAFT_TICKETS} tickets")
     out, seen = [], set()
     for i, t in enumerate(items, 1):
-        if isinstance(t.get("title"), str) and len(t["title"]) > TITLE_MAX:
-            title = t["title"]
-            cut = title.rfind(" ", 0, TITLE_MAX)
-            t = {**t, "title": (title[:cut].rstrip() if cut > 0 else title[:TITLE_MAX])}
         try:
             c = validate_ticket(t)
         except TicketError as e:
@@ -612,6 +609,10 @@ def main(argv):
                 obj = json.loads(sys.stdin.read(200000))
             except ValueError:
                 return _fail("the reply's TICKETS_JSON is not JSON")
+            items = obj.get("tickets") if isinstance(obj, dict) else obj
+            for t in items if isinstance(items, _LIST) else []:   # the planner's own title, a little too long: shortened, not a paid draft thrown away
+                if isinstance(t, dict) and isinstance(t.get("title"), str) and len(t["title"].strip()) > TITLE_MAX:
+                    t["title"] = textwrap.shorten(t["title"], TITLE_MAX, placeholder="") or t["title"].strip()[:TITLE_MAX]
             print(json.dumps({"tickets": validate_draft(obj)}))
             return 0
         if cmd == "draft-save" and len(a) == 2:                  # <project> <request-file>; the cleaned tickets JSON on stdin -> the draft id

@@ -38,8 +38,8 @@
 # Money. Every model call is booked in state/spend.jsonl; this script tags its calls with the cycle id (QUARTERDECK_FIX_KEY=cycle:<id>)
 # and reads each stage's cost back from that ledger. Before every stage two limits are checked, and a stage that would cross either is
 # not started: the day's total against QUARTERDECK_DAILY_BUDGET, and this cycle's total against QUARTERDECK_CYCLE_BUDGET (default 15,
-# API-equivalent dollars). "Would cross" is the total plus one call's cap (QUARTERDECK_CALL_BUDGET), because that is the most the first
-# call of a stage can add; the stage's later calls are each capped the same way. The record then says "stopped at the cap".
+# API-equivalent dollars). "Would cross" is the total plus what one call of that stage may cost, going by its earlier calls (bin/limits.py,
+# at most QUARTERDECK_CALL_BUDGET). Every call inside a stage is also capped at what is left of the cycle's limit (QUARTERDECK_STAGE_LIMIT).
 #
 # The record is state/cycles/<id>.json: every stage, its verdict, its duty run ids, its cost, start and end, and the final state.
 set -uo pipefail
@@ -222,12 +222,12 @@ else
     jq --arg a "$ANSWER" --arg at "$(now)" '.question as $q | .answers = (.answers // []) + [{stage: $q.stage, question: $q.text, answer: $a, at: $at}]
       | .stages |= map(if .id == $q.stage then .state = "failed" else . end) | del(.question) | .status = "running"' "$REC" > "$REC.t" && mv "$REC.t" "$REC"
   fi
-  jq --arg at "$(now)" '.status = "running" | .final = "" | .finished = null | .resumed = ((.resumed // 0) + $n)' --argjson n $((1 - STOPPING)) "$REC" > "$REC.t" && mv "$REC.t" "$REC"
+  jq --arg at "$(now)" '.status = "running" | .final = "" | .finished = null | .budget.ceiling = $ceil | .resumed = ((.resumed // 0) + $n)' --argjson ceil "$CEILING" --argjson n $((1 - STOPPING)) "$REC" > "$REC.t" && mv "$REC.t" "$REC"
 fi
 export QUARTERDECK_CYCLE_RECORD="$REC" QUARTERDECK_MISSION_RUN="cycle:$ID" QUARTERDECK_FIX_KEY="cycle:$ID"
 # A cycle without --apply is report-only whatever the machine's default says: a duty run with QUARTERDECK_DRY_RUN=0 would write unasked.
 [ "$APPLY" = 1 ] || export QUARTERDECK_DRY_RUN=1
-TMPD=$(mktemp -d)
+TMPD=$(mktemp -d); export QUARTERDECK_CYCLE_WHY="$TMPD/why"; LIMIT_HIT=""
 SPEND="$QUARTERDECK_HOME/state/spend.jsonl"; touch "$SPEND"
 PLAN="$QUARTERDECK_HOME/workspace/${PROJECT}-plan-${PLAN_N}.md"
 working_on "cycle $ID · $([ -n "$TICKET" ] && echo "ticket #$TICKET" || echo "issue #$ISSUE")"
@@ -251,6 +251,10 @@ spent_today() {
 }
 finish() { # finish <status> <message> <exit-code> — the one way out after the record exists
   local status=$1 msg=$2 code=$3 t0 secs tok
+  if [ "$status" = failed ] && [ -n "$LIMIT_HIT" ]; then
+    status=stopped-ceiling code=2
+    msg="stopped at the cycle ceiling: this cycle has cost \$$(printf '%.2f' "$(cost_so_far)") of its \$$CEILING, and that ran out during a step ($LIMIT_HIT). What is finished is kept. To go on, raise the limit for one cycle (Settings, Spend limits, or QUARTERDECK_CYCLE_BUDGET) and: qtdeck cycle --resume $ID"
+  fi
   t0=$(jq -r .t0 "$REC"); secs=$(( $(date +%s) - t0 ))
   rec_set --arg s "$status" --arg m "$msg" --arg at "$(now)" --argjson secs "$secs" '.status = $s | .final = $m | .finished = $at | .seconds = $secs'
   case "$status" in
@@ -274,9 +278,10 @@ finish() { # finish <status> <message> <exit-code> — the one way out after the
   rm -rf "$TMPD"
   exit "$code"
 }
-gate() { # gate <stage-id> — a stage that would cross the daily budget or this cycle's ceiling is not started
-  local est=0 s d c
-  num_ok "${QUARTERDECK_CALL_BUDGET:-}" && est=$QUARTERDECK_CALL_BUDGET
+gate() { # gate <stage-id> <duty...> — a stage that would cross the daily budget or this cycle's ceiling is not started.
+  # Else it sets LIMITS (one amount per duty) and LIMIT (the first): what each may spend of what is left, in parts that follow what each may cost.
+  local all est s d c
+  all=$(call_estimate "${@:2}"); est=$(sort -rn <<<"$all" | head -1)      # side by side: the dearest of them
   d="${QUARTERDECK_DAILY_BUDGET:-}"
   if num_ok "$d" && gt "$d" 0; then
     s=$(spent_today)
@@ -286,12 +291,15 @@ gate() { # gate <stage-id> — a stage that would cross the daily budget or this
   fi
   c=$(cost_so_far)
   if gt "$(awk -v a="$c" -v b="$est" 'BEGIN { print a + b }')" "$CEILING"; then
-    finish stopped-ceiling "stopped at the cycle ceiling: this cycle has cost \$$(printf '%.2f' "$c") of its \$$CEILING (QUARTERDECK_CYCLE_BUDGET), so the next stage ($1) was not started. To go on, raise it and: qtdeck cycle --resume $ID" 2
+    finish stopped-ceiling "stopped at the cycle ceiling: this cycle has cost \$$(printf '%.2f' "$c") of its \$$CEILING, and the next step ($1) may cost \$$(printf '%.2f' "$est"), so it was not started. To go on, raise the limit for one cycle (Settings, Spend limits, or QUARTERDECK_CYCLE_BUDGET) and: qtdeck cycle --resume $ID" 2
   fi
+  STAGE_FROM=$(wc -l < "$SPEND" | tr -d ' ')
+  read -r -a LIMITS <<<"$(awk -v ceil="$CEILING" -v c="$c" '{ e[NR] = $1; t += $1 } END { for (i = 1; i <= NR; i++) printf "%.4f ", (ceil - c) * (t > 0 ? e[i] / t : 1 / NR) }' <<<"$all")"
+  LIMIT=${LIMITS[0]}
 }
 
 # ---- running a stage -------------------------------------------------------------------------------------------------
-LV="" LD="" LU="" LST=""
+LV="" LD="" LU="" LST="" LIMIT="" STAGE_FROM=0 LIMITS=()
 loadstage() { LV=$(stage_get "$1" .verdict); LD=$(stage_get "$1" .detail); LU=$(stage_get "$1" .url); LST=$(stage_state "$1"); }
 begin_stage() { # begin_stage <id> <title> <duty>
   local from rows
@@ -312,6 +320,13 @@ end_stage() { # end_stage <id> <duty> <exit-code> — read back the verdict and 
   state=done; { [ -z "$v" ] || [ "$v" = ERROR ]; } && state=failed
   # a caulker run that ended in ERROR still used one of its cycles (its own counter says so), so it is a finished attempt, not a stage to repeat
   [ "$duty" = caulker ] && [ "$v" = ERROR ] && state=done
+  if [ -z "$v" ] || [ "$v" = ERROR ]; then       # why the model call ended, when the harness knows (lib.sh, _qd_why)
+    case "$(awk -F'\t' -v d="$duty" '$1 == d { w = $2 } END { print w }' "$QUARTERDECK_CYCLE_WHY" 2>/dev/null)" in
+      time)  d="it ran out of time after ${QUARTERDECK_RUN_TIMEOUT:-900} seconds (QUARTERDECK_RUN_TIMEOUT)" ;;
+      call)  d="it reached the limit for one model call, \$${QUARTERDECK_CALL_BUDGET:-?} (Settings, Spend limits, or QUARTERDECK_CALL_BUDGET)" ;;
+      cycle) d="it reached the limit of this cycle, \$$CEILING"; LIMIT_HIT="$duty"; state=failed ;;
+    esac
+  fi
   [ -n "$v" ] || v=NONE
   cost=$(tail -n +$(( ${from:-0} + 1 )) "$SPEND" | jq -Rn --arg k "cycle:$ID" --arg d "$duty" '[inputs | fromjson? | select(.fix == $k and .duty == $d)] | {cost: (map(.cost // 0) | add // 0), runs: (map(.run // "") | map(select(. != "")) | unique)}')
   stage_patch "$id" "$(jq -nc --arg s "$state" --arg v "$v" --arg d "$d" --arg u "$u" --arg at "$(now)" --argjson c "$cost" \
@@ -320,7 +335,7 @@ end_stage() { # end_stage <id> <duty> <exit-code> — read back the verdict and 
   say "  $duty: $LV${LD:+ — $LD}  (\$$(printf '%.2f' "$(stage_get "$id" .cost)"))"
 }
 run_duty() { # run_duty <duty> <args...>
-  QUARTERDECK_PROJECT="$PROJECT" QUARTERDECK_WORKDIR="$WORKDIR" bash "$QUARTERDECK_DIR/duties/$1.sh" "${@:2}"
+  QUARTERDECK_STAGE_LIMIT="$LIMIT" QUARTERDECK_STAGE_FROM="$STAGE_FROM" QUARTERDECK_PROJECT="$PROJECT" QUARTERDECK_WORKDIR="$WORKDIR" bash "$QUARTERDECK_DIR/duties/$1.sh" "${@:2}"
 }
 skip_reason() { # skip_reason <duty> — empty when it applies
   if [ -n "$TICKET" ]; then case "$1" in assayer|marshal|lookout|pilot|caulker) echo "$PR_NEEDED"; return ;; esac; fi
@@ -341,7 +356,7 @@ simple_stage() { # simple_stage <id> <title> <duty> <args...> — runs the duty 
     say ""; say "── $title: skipped — $why"
     loadstage "$id"; return 0
   fi
-  gate "$id"
+  gate "$id" "$duty"
   say ""; say "── $title ──"
   begin_stage "$id" "$title" "$duty"
   run_duty "$duty" "$@" >&2; rc=$?
@@ -364,11 +379,11 @@ review_round() { # review_round <n> — the reviewers run side by side on the pu
     todo[${#todo[@]}]=$d
   done
   [ ${#todo[@]} -gt 0 ] || return 0
-  gate "round $r"
+  gate "round $r" "${todo[@]}"; i=0
   say ""; say "── review, round $r: ${todo[*]} (side by side) ──"
   for d in "${todo[@]}"; do
     title="$(tr '[:lower:]' '[:upper:]' <<<"${d:0:1}")${d:1} (round $r)"
-    begin_stage "r$r:$d" "$title" "$d"
+    begin_stage "r$r:$d" "$title" "$d"; LIMIT=${LIMITS[$i]}; i=$((i + 1))
     case "${TICKET:+local-}$d" in
       local-inspector) ( run_duty inspector "${LOCAL_DIFF[@]}" --ticket "$TICKET" --apply ) > "$TMPD/r$r-$d.out" 2>&1 & ;;
       local-*)   ( run_duty "$d" "${LOCAL_DIFF[@]}" --apply ) > "$TMPD/r$r-$d.out" 2>&1 & ;;
@@ -459,7 +474,7 @@ panel_stage() {
     stage_patch panel "$(jq -nc --arg w "$why" '{title:"Dev panel", duty:"panel", state:"skipped", verdict:"SKIPPED", detail:$w, note:"skipped", url:"", cost:0, runs:[]}')"
     say ""; say "── Dev panel: skipped — $why"; loadstage panel; return 0
   fi
-  gate panel
+  gate panel panel
   say ""; say "── Dev panel ──"
   begin_stage panel "Dev panel" panel
   QUARTERDECK_MODEL_OVERRIDE="$PANEL_MODEL" run_duty panel --panel dev "${SUBJ[@]}" --rounds "$PANEL_ROUNDS" >&2; rc=$?

@@ -75,7 +75,7 @@ await shot("02-request-typed");
 await page.locator("#tk-draft").click();
 ok("Draft tickets shows the polite status line while the planner runs", await here("#view [role=status]:has-text('The planner is reading the project and drafting. This can take a minute and costs a few cents; nothing is filed yet.')", 8000));
 await shot("03-drafting");
-ok("then the draft arrives: two tickets with their acceptance checks, one primary button that tells the truth", await here("#tk-file-d1", 40000) && (await text("#tk-file-d1")) === "Save 2 tickets on this computer"
+ok("then the draft arrives: two tickets with their acceptance checks, one primary button that tells the truth", await here("#tk-file-d1:not([disabled])", 40000) && (await text("#tk-file-d1")) === "Save 2 tickets on this computer"
   && (await text(".tk-draft")).includes("Add a reset button") && (await text(".tk-draft")).includes("Press Reset and the counter shows 0") && await page.locator(".tk-draft .tk-ticket").count() === 2);
 ok("  that button is the primary one, Discard draft sits beside it, and the request box is cleared and enabled", (await page.locator("#tk-file-d1").getAttribute("variant")) === "primary" && await page.getByText("Discard draft", {exact: true}).count() === 1
   && (await page.locator("#tk-request textarea").inputValue()) === "");
@@ -93,6 +93,14 @@ await shot("05-tickets");
 await page.getByText("Start a mission", {exact: true}).first().click();
 ok("Start a mission opens the cycle dialog for that ticket: no issue field, the ticket named, a local branch and no pull request", await here("#cycle-dlg[open]") && (await text("#cycle-body")).includes("Local ticket") && (await text("#cycle-body")).includes("Remember the count after a reload")
   && await page.locator("#cycle-issue").count() === 0 && (await text("#cycle-dlg")).includes("It never pushes, opens a pull request or merges."));
+await page.waitForFunction(() => document.querySelector("#cycle-dlg").innerText.includes("$"), null, {timeout: 15000}).catch(() => {}); await sleep(500);
+const said = await text("#cycle-dlg");
+ok("  no reviewer is on for this project: it promises none, and the work stops at the limit", said.includes("$15.00 for this job. Work stops there.") && !/surveyor|inspector|reviewer/i.test(said), said);
+ok("  with the surveyor and the inspector on, it names them and says from where the work can stop", await page.evaluate(() => {
+  const p = S.projects.find(x => x.name === cycleDlg.project), was = p.duties; p.duties = [...was, "surveyor", "inspector"]; cycleDlg.est.stops_from = 12;
+  paintCycleFacts(); const t = document.querySelector("#cycle-dlg").innerText; p.duties = was;
+  return t.includes("The surveyor reviews the branch and the inspector runs your verify command on it.") && t.includes("can stop from about $12.00.");
+}));
 await shot("06-cycle-dialog");
 await page.locator("#cycle-no").click(); await sleep(500);
 
@@ -107,7 +115,7 @@ ok("Save connects the repo: the registry has it, and the repo card disappears", 
 fs.writeFileSync(path.join(T, "fake-script.json"), JSON.stringify([{text: 'TICKETS_JSON: {"tickets":[{"title":"Show the count in the page title","body":"The tab title shows the current count.","acceptance":["Press + twice: the tab title says 2"]},{"title":"Add a keyboard shortcut for reset","body":"Pressing R resets the counter.","acceptance":["Press R: the counter shows 0"]}]}\nRESULT: DRAFTED 2 tickets', sleep: 1, cost_usd: 0.05}]));
 await fill("#tk-request", "Another idea for the counter");
 await page.locator("#tk-draft").click();
-ok("with a repo the primary button says where it files: File 2 issues on octo/pagetest, and there is a small Save on this computer only", await here("#tk-file-d2", 40000) && (await text("#tk-file-d2")) === "File 2 issues on octo/pagetest" && await page.getByText("Save on this computer only", {exact: true}).count() === 1);
+ok("with a repo the primary button says where it files: File 2 issues on octo/pagetest, and there is a small Save on this computer only", await here("#tk-file-d2:not([disabled])", 40000) && (await text("#tk-file-d2")) === "File 2 issues on octo/pagetest" && await page.getByText("Save on this computer only", {exact: true}).count() === 1);
 await shot("07-draft-with-repo");
 const before = calls().filter(l => l.startsWith("gh issue create")).length;
 await page.locator("#tk-file-d2").click();
@@ -122,7 +130,7 @@ ok("  Save on this computer only keeps both tickets here without a dialog or a g
 fs.writeFileSync(path.join(T, "fake-script.json"), JSON.stringify([{text: 'TICKETS_JSON: {"tickets":[{"title":"A third thing nobody asked for","body":"b","acceptance":["c"]}]}\nRESULT: DRAFTED 1 tickets', sleep: 1, cost_usd: 0.05}]));
 await fill("#tk-request", "A third idea");
 await page.locator("#tk-draft").click();
-await here("#tk-file-d3", 40000);
+await here("#tk-file-d3:not([disabled])", 40000);
 await page.getByText("Discard draft", {exact: true}).click();
 const dmsg = await confirmText();
 await dlgClick("#confirm-yes");
@@ -131,7 +139,7 @@ ok("Discard draft asks, then removes the draft", dmsg.startsWith("Discard this d
 // saving a draft whose tickets are already on the list says so, and counts only the tickets that were really added
 const draftOf = async (request, titles, did) => {
   fs.writeFileSync(path.join(T, "fake-script.json"), JSON.stringify([{text: "TICKETS_JSON: " + JSON.stringify({tickets: titles.map(t => ({title: t, body: "b", acceptance: ["c"]}))}) + "\nRESULT: DRAFTED " + titles.length + " tickets", sleep: 1, cost_usd: 0.05}]));
-  await fill("#tk-request", request); await page.locator("#tk-draft").click(); return here("#tk-file-" + did, 40000);
+  await fill("#tk-request", request); await page.locator("#tk-draft").click(); return here("#tk-file-" + did + ":not([disabled])", 40000);      // the draft shows a moment before the planner has ended, with its buttons still off
 };
 const toasted = async needle => { for (let i = 0; i < 30; i++) { if ((await page.locator("sl-alert").allInnerTexts()).some(t => t.includes(needle))) return true; await sleep(200); } return false; };
 const nTickets = () => page.locator("#tk-list .li").count();

@@ -171,6 +171,9 @@ check("a running panel is never superseded", m["live"] is None)
 # ---- one duty, several live locks -----------------------------------------------
 # Several duties now lock per target (an issue, a PR), not per project, so the
 # dashboard's agents list can no longer assume at most one running instance.
+_est = lambda costs, cap=6.0, duty="purser", **k: d._limits.estimate([{"duty": "purser", "cost": c, **k} for c in costs], duty, cap)
+check("what a step may cost: the dearest of that duty's last 20 calls, never over the per-call limit; a first guess until 5 are on record; calls with no known cost do not count",
+      _est([9] + [0.2] * 19 + [0.4]) == 0.4 and _est([9] * 5) == 6.0 and _est([0.1] * 4) == 1.5 and _est([0.1] * 9, duty="shipwright") == 6.0 and _est([0.1] * 9, cost_known=False) == 1.5 and _est([0.1] * 9, cap=0) == 0.1)
 import tempfile as _rl_tf, shutil as _rl_sh
 _rl_state, _rl_alive = d.STATE, d.pid_alive
 d.STATE = Path(_rl_tf.mkdtemp()); (d.STATE / "ends-now.lock").mkdir(); (d.STATE / "ends-now.lock" / "pid").write_text("1")
@@ -3963,7 +3966,8 @@ _o = _e([5, 9, 3], 15, 20, 4); _ev = _e([2, 4], 15, 20, 4); _no = _e([], 15, Non
 check("cycle estimate: median, lowest and highest of the project's own totals (odd and even counts), today's budget left never below zero, and with no runs of its own the stated default with no invented range",
       (_o["basis"], _o["min"], _o["median"], _o["max"], _o["runs"], _o["daily_left"]) == ("own", 3.0, 5.0, 9.0, 3, 16.0) and _ev["median"] == 3.0
       and _no["basis"] == "default" and "min" not in _no and "max" not in _no and _no["daily_left"] is None and _no["note"].startswith("no runs of its own yet; the first measured run cost about 7 dollars")
-      and "QUARTERDECK_CYCLE_BUDGET" in _no["note"] and _ovr["basis"] == "default" and _ovr["daily_left"] == 0.0 and _o["ceiling"] == 15)
+      and "QUARTERDECK_" not in _no["note"] and _ovr["basis"] == "default" and _ovr["daily_left"] == 0.0 and _o["ceiling"] == 15)
+check("  and where a cycle can really stop: the limit less the dearest step after the build", _e([], 15.0, None, 0, 3.19)["stops_from"] == 11.81 and _e([], 2.0, None, 0, 6)["stops_from"] == 0.0)
 _dw = _dm.World(clock=lambda: 1e9)
 _a1 = _dw.post("/api/cycle/start", {"project": "wayfarer-web", "issue": 29, "confirm": True}); _a2 = _dw.post("/api/cycle/start", {"project": "wayfarer-web", "issue": 29, "confirm": True})
 check("demo: the start answers with a made-up cycle id and a running record, runs nothing, and refuses the same cases (not opted in, bad issue, no confirm, a duplicate)",
@@ -3971,8 +3975,8 @@ check("demo: the start answers with a made-up cycle id and a running record, run
       and _dw.post("/api/cycle/start", {"project": "harvest-pipeline", "issue": 3, "confirm": True})[0] == 400 and _dw.post("/api/cycle/start", {"project": "wayfarer-web", "issue": -1, "confirm": True})[0] == 400
       and _dw.post("/api/cycle/start", {"project": "wayfarer-web", "issue": 5})[0] == 400)
 _cyc = _pg2[_pg2.index("let cycleDlg"):_pg2.index("function missionEmpty()")]
-check("the Start a full cycle dialog states the cost, the ceiling, today's budget left, a plain list of what it does and that it never merges; only its Start button posts, no poll or render can; no raw hex",
-      all(w in _cyc for w in ("Expected cost", "Ceiling", "Budget left today", "What it will do", "never merges", "writes a branch and a pull request", "confirm: true", "e.note", "if(atPlace) return"))
+check("the Start a full cycle dialog states the cost, the limit and where it really stops, today's budget left, a plain list of what it does and that it never merges; only its Start button posts, no poll or render can; no raw hex",
+      all(w in _cyc for w in ("Expected cost", "<dt>Limit</dt>", "e.stops_from", "Budget left today", "What it will do", "never merges", "writes a branch and a pull request", "confirm: true", "e.note", "if(atPlace) return"))
       and _pg2.count('post("/api/cycle/start"') == 1 and 'data-on-click="startCycle"' in _pg2 and "startCycle(" not in _pg2.split("async function tick()")[1].split("function renderLost")[0]
       and "startCycle(" not in _pg2.split("function render(){")[1].split("function showPrivacy")[0] and "has not opted in to full cycles" in _cyc and "qtdeck enable" in _cyc and "projects.json" not in _cyc
       and not _re.search(r"#[0-9a-fA-F]{3,6}\b", _cyc + _ui[_ui.index("/* Start a full cycle"):_ui.index("/* search everywhere")]))

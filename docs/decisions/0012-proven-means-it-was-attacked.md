@@ -11,6 +11,7 @@ In ten real tickets the inspector called all nine finished builds proven. Two ha
 
 - **Three attempts to break it, in a form the harness reads.** The inspector lists three cases the tests do not cover, what the code does with each, where, and whether it holds.
 - **The harness decides what they are worth.** No list, or one attempt that does not hold, and the verdict is never PROVEN.
+- **A test nobody ran proves nothing.** The inspector says whether the project's check, or one on GitHub, really gets to the test of this change, and names the command that would. Anything but yes, or "needs no test", and the verdict is never PROVEN. Added after a build was called proven on a new test that failed the first time anyone ran it; the same model on the same build then named that test as not run.
 - **The doubt is shown.** The card in the terminal and on the page says what the inspector is not convinced of.
 - **40 turns instead of 20.** 20 stopped it on a real change. The money limit per call is unchanged.
 - **The planner is told how much one ticket may hold:** about 20 minutes of building, and one ticket per program that changes. The tenth ticket asked for two and never finished.

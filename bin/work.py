@@ -74,7 +74,7 @@ def job(r):
 def row(r):
     c = card(r)
     return {"id": r.get("id"), "project": r.get("project"), "ticket": r.get("ticket"), "issue": r.get("issue"), "title": one_line(r.get("title") or job(r)), "status": r.get("status"),
-            "group": c["group"], "says": one_line(c["title"]), "detail": one_line(c["body"]), "actions": c["actions"] + (["diff"] if r.get("status") == "awaiting-review" and r.get("branch") else []), "cost": round(float(r.get("cost") or 0), 2),
+            "group": c["group"], "says": one_line(c["title"]), "detail": one_line(c["body"]), "actions": c["actions"] + (["diff"] if r.get("status") == "awaiting-review" and r.get("branch") else []) + (["hide"] if c["group"] == "needs" and r.get("status") != "awaiting-review" and "answer" not in c["actions"] else []), "cost": round(float(r.get("cost") or 0), 2),
             "limit": (r.get("budget") or {}).get("ceiling"), "started": r.get("started"), "branch": r.get("branch"), "pr": r.get("pr")}
 
 
@@ -115,7 +115,8 @@ def records(project=None):
 
 def rows(project=None):
     """What needs you, then what is in progress. The 20 newest jobs are looked at: older ones are on `qtdeck cycle --status`."""
-    got = [row(r) for r in records(project)[:20] if not settled(r)]
+    away = dash().load_dismissed()                          # what you put away here or dismissed on the dashboard
+    got = [row(r) for r in records(project)[:20] if (r.get("status") == "running" or f"cycle:{r['id']}" not in away) and not settled(r)]
     return [x for x in got if x["group"] == "needs"] + [x for x in got if x["group"] == "progress"]
 
 
@@ -154,7 +155,8 @@ def show_text(r, width=80):
            "diff": one_line(r.get("review") or tickets.review_command(r["project"], r["branch"])) if ready else "",
            "continue": f"qtdeck cycle --resume {x['id']}" + (" --limit <dollars>" if r.get("status") == "stopped-ceiling" else "")}
     for a in x["actions"]:
-        out += [{"diff": "See the change"}.get(a, a.capitalize()), "  " + nxt[a]]
+        if a in nxt:
+            out += [{"diff": "See the change"}.get(a, a.capitalize()), "  " + nxt[a]]
     return out
 
 
@@ -169,7 +171,7 @@ def list_text(got, width=80):
     return out or ["Nothing needs you and nothing is in progress.", "", 'Say what you want built:  qtdeck work "add a reset button"']
 
 
-KEYS = {"answer": "a answer", "stop": "s stop", "continue": "c continue", "diff": "d see the change"}
+KEYS = {"answer": "a answer", "stop": "s stop", "continue": "c continue", "diff": "d see the change", "hide": "x put away"}
 
 
 def frame(got, w, h, sel, project=None, opened=None, top=0, note=""):
@@ -188,9 +190,10 @@ def frame(got, w, h, sel, project=None, opened=None, top=0, note=""):
             if i == sel:
                 at = len(body)
             cost = f"${x['cost']:.2f}"
-            room = max(4, w - 6 - len(cost) - len(x["project"]))
+            where = "" if project else x["project"] + "  "
+            room = max(4, w - 6 - len(cost) - len(where))
             name = x["title"] if len(x["title"]) <= room else x["title"][:room - 3] + "..."
-            body += [(("> " if i == sel else "  ") + name + "  " + x["project"] + "  " + cost, "sel" if i == sel else ""), ("    " + f"{x['says']}. {x['detail']}", "dim")]
+            body += [(("> " if i == sel else "  ") + name + "  " + where + cost, "sel" if i == sel else ""), ("    " + f"{x['says']}. {x['detail']}", "dim")]
         if not got:
             body = [(t, "") for t in list_text([])]
         start = max(0, min(at - (h - 4) // 2, len(body) - (h - 4)))
@@ -228,6 +231,9 @@ def act(name, r):
     d, cid = dash(), r["id"]
     if name == "diff":
         return see(r)
+    if name == "hide":
+        print("It leaves this list. The branch, the ticket and the record stay; the dashboard can bring it back.")
+        return ask("Put it away? [y/N] ").lower() in ("y", "yes") and d.mission_action({"id": "cycle:" + cid, "action": "dismiss"}) and "Put away."
     print("\n".join(["", *wrap(row(r)["title"], 80, ""), *wrap(card(r)["body"], 80), ""]))
     if name == "answer":
         text = ask("Your answer (empty: not now): ")
@@ -247,15 +253,17 @@ def act(name, r):
     return d.continue_cycle(cid, True, limit) and "It goes on."
 
 
-def live(project):
+def live(project, sel_id=None):
     import curses
 
     def ui(scr):
+        nonlocal sel_id
         curses.curs_set(0)
         curses.use_default_colors()
         scr.timeout(200)
         style = {"": 0, "head": curses.A_BOLD, "sel": curses.A_REVERSE, "dim": curses.A_DIM}
-        got, at, sel_id, open_id, top, note, opened = [], 0.0, None, None, 0, "", None
+        got, at, open_id, top, note, opened = [], 0.0, None, 0, "", None
+        begun = time.time()
         while True:
             h, w = scr.getmaxyx()
             if time.time() - at > 1.5:
@@ -263,7 +271,8 @@ def live(project):
                 r = dash().cycle_record(open_id, dash().running_locks()) if open_id else None
                 opened = {**row(r), "lines": show_text(r, w)} if r else None
             sel = next((i for i, x in enumerate(got) if x["id"] == sel_id), 0)
-            sel_id = got[sel]["id"] if got else None
+            if sel or not sel_id or time.time() - begun > 5:          # a job started a moment ago may not be on the list yet
+                sel_id = got[sel]["id"] if got else None
             if opened:
                 top = max(0, min(top, len(opened["lines"]) - (h - 4)))
             scr.erase()
@@ -289,8 +298,8 @@ def live(project):
                 top = max(0, top + (h - 5) * (-1 if k == curses.KEY_PPAGE else 1))
             elif k in (10, 13, curses.KEY_ENTER, ord("o")) and not open_id and sel_id:
                 open_id, top, at = sel_id, 0, 0.0
-            elif k in (ord("a"), ord("s"), ord("c"), ord("d")):
-                name, now = {"a": "answer", "s": "stop", "c": "continue", "d": "diff"}[chr(k)], opened or (got[sel] if got else None)
+            elif k in (ord("a"), ord("s"), ord("c"), ord("d"), ord("x")):
+                name, now = {"a": "answer", "s": "stop", "c": "continue", "d": "diff", "x": "hide"}[chr(k)], opened or (got[sel] if got else None)
                 if now and name in now["actions"]:
                     curses.def_prog_mode()
                     curses.endwin()
@@ -351,7 +360,7 @@ def start(project, words, screen):
     tickets.draft_remove(project, dr["id"])
     got = d.start_cycle(project, None, True, made[0]["id"], size)
     if screen:
-        live(project)
+        live(project, got["id"])
     else:
         print(f"Started {got['id'] or ''}. See it with: qtdeck work")
     return 0

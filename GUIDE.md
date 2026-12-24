@@ -136,7 +136,7 @@ qtdeck work                                               # what needs you and w
 qtdeck work show                                          # the newest job as plain text (or: show <id>)
 ```
 
-The live view does the rest, over SSH too: Enter opens a job, `a` answers its question, `s` stops it, `c` continues it (with a higher limit, for that job only, when the limit stopped it), `d` shows the change, `q` leaves. The work goes on when you leave. It ends on a local branch; you merge it or delete it, and then it leaves the list. The list is of the project you are in; `--all` shows every project, `--project <name>` picks one, and `--json` is for scripts. With `NO_COLOR` set, or when the output is not a terminal, you get plain text. To allow it for a project: `qtdeck enable my-app cycle`.
+The live view does the rest, over SSH too: Enter opens a job, `a` answers its question, `s` stops it, `c` continues it (with a higher limit, for that job only, when the limit stopped it), `d` shows the change, `x` puts a job away, `q` leaves. The work goes on when you leave. It ends on a local branch; you merge it or delete it, and then it leaves the list. The list is of the project you are in; `--all` shows every project, `--project <name>` picks one, and `--json` is for scripts. With `NO_COLOR` set, or when the output is not a terminal, you get plain text. To allow it for a project: `qtdeck enable my-app cycle`.
 
 Or take the same steps one at a time. You do not need an issue to start. Tell the planner in plain words:
 

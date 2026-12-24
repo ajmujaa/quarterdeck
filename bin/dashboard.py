@@ -45,6 +45,7 @@ from pathlib import Path
 from urllib.parse import urlparse, parse_qs, quote
 
 import home as _home
+import stoptree as _stoptree                            # walk process tree instead of process group (bin/stoptree.py)
 import firstrun as _firstrun                            # the first-run checklist and its one small state file (bin/firstrun.py)
 import markers as _markers                              # the marks written into GitHub bodies (bin/markers.py)
 import safegit as _safegit
@@ -7014,13 +7015,14 @@ class Handler(BaseHTTPRequestHandler):
                 cmd = ""
             if str(ROOT) not in cmd:
                 return self._send(404, json.dumps({"error": "not running"}))
-            try:
-                os.killpg(os.getpgid(pid), signal.SIGTERM)
-            except Exception:
-                try:
-                    os.kill(pid, signal.SIGTERM)
-                except Exception as e:
-                    return self._send(500, json.dumps({"error": _why(e)}))
+            stopped = _stoptree.stop(pid)
+            for p in stopped:
+                for ldir in STATE.glob("*.lock"):
+                    try:
+                        if int((ldir / "pid").read_text().strip()) == p:
+                            shutil.rmtree(ldir, ignore_errors=True)
+                    except Exception:
+                        pass
             return self._send(200, json.dumps({"stopped": lock}))
 
         if u.path == "/api/schedule":

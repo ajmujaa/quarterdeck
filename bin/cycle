@@ -25,6 +25,8 @@
 #   qtdeck cycle <project> ... --size quick        for one small job: no purser and no panel (the ticket's acceptance checks are the plan), the
 #                                                   surveyor and the inspector review it, and at most one fix round. standard, all of the above, is the default.
 #   qtdeck cycle --resume <id>                     a stopped or crashed cycle goes on at the failed stage; a finished stage is never repeated
+#   qtdeck cycle --answer <id> "<text>"            the purser or the shipwright asked you something: your answer (at most 2000 characters) goes to every
+#                                                   agent of this cycle as your own words, and the same cycle goes on from the stage that asked
 #   qtdeck cycle --status [<id>]                   the stages, their verdicts and what each cost
 #
 # Off unless the project opts in: "cycle": true in its registry entry. It is never started by a schedule or the fix queue (it is not
@@ -57,12 +59,13 @@ PANEL_ROUNDS="${QUARTERDECK_CYCLE_PANEL_ROUNDS:-1}"
 REVIEWERS="surveyor marshal lookout pilot inspector"
 QUICK_SKIPS=" purser panel assayer marshal lookout pilot "
 
-SIZE="" PROJECT="" ISSUE="" TICKET="" APPLY=0 RESUME="" STATUS_ID="" WANT_STATUS=0 WANT_RESUME=0
+ANSWERING=0 ANSWER="" SIZE="" PROJECT="" ISSUE="" TICKET="" APPLY=0 RESUME="" STATUS_ID="" WANT_STATUS=0 WANT_RESUME=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --issue)  ISSUE="${2:-}"; need_num "--issue" "$ISSUE"; shift ;;
     --ticket) TICKET="${2:-}"; need_num "--ticket" "$TICKET"; shift ;;
     --apply)  APPLY=1 ;;
+    --answer) ANSWERING=1; WANT_RESUME=1; RESUME="${2:-}"; ANSWER="${3:-}"; [ $# -lt 3 ] || shift; [ $# -lt 2 ] || shift ;;
     --size)   SIZE="${2:-}"; shift; case "$SIZE" in quick|standard) ;; *) die "cycle: --size is quick or standard" ;; esac ;;
     # --resume and --status take a cycle id, or a project (with --ticket n): then the latest cycle of that project (of that ticket) is meant
     --resume) WANT_RESUME=1; case "${2:-}" in ""|--*) ;; *) if [ -f "$CYCLES/$2.json" ] || ! project_exists "$2"; then RESUME="$2"; else PROJECT="$2"; fi; shift ;; esac ;;
@@ -142,7 +145,14 @@ if [ -n "$RESUME" ]; then
   [ -f "$REC" ] && [ "$(jq -r .kind "$REC" 2>/dev/null)" = cycle ] || die "cycle: no cycle called $RESUME"
   ID="$RESUME"; SIZE=$(jq -r '.size // "standard"' "$REC"); PROJECT=$(jq -r .project "$REC"); ISSUE=$(jq -r '.issue // empty' "$REC"); TICKET=$(jq -r '.ticket // empty' "$REC"); APPLY=$(jq -r 'if .apply then 1 else 0 end' "$REC")
   [ "$APPLY" = 1 ] || die "cycle: $ID was a report-only run; there is nothing to resume. Run it again with --apply."
-  case "$(jq -r .status "$REC")" in
+  QUESTION=$(jq -r 'if .status == "needs-human" then .question.text // "" else "" end' "$REC")
+  if [ "$ANSWERING" = 1 ]; then
+    [ -n "$QUESTION" ] || die "cycle: $ID asks nothing, so there is nothing to answer"
+    ANSWER=$(printf '%s' "$ANSWER" | LC_ALL=C tr -d '\000-\010\013-\037\177')
+    [ -n "$(tr -d '[:space:]' <<<"$ANSWER")" ] || die "cycle: the answer is empty. The question: $QUESTION"
+    [ "$(python3 -c 'import sys; print(len(sys.argv[1]))' "$ANSWER")" -le 2000 ] || die "cycle: the answer is over 2000 characters. Say it shorter"
+  elif [ -n "$QUESTION" ]; then die "cycle: $ID asked you: $QUESTION Answer with: qtdeck cycle --answer $ID \"<your answer>\""
+  else case "$(jq -r .status "$REC")" in
     running|failed|stopped-cap|stopped-ceiling) ;;
     needs-human)
       # Only a caulker that stopped on its own verdict (not the hand-over after three cycles) can be tried again, once whatever stopped it is fixed.
@@ -150,7 +160,7 @@ if [ -n "$RESUME" ]; then
       [ -n "$last" ] || die "cycle: $ID is waiting for a person ($(jq -r .final "$REC" | cut -c1-120)); there is nothing to resume"
       jq --arg id "$last" '.stages |= map(if .id == $id then .state = "failed" else . end)' "$REC" > "$REC.t" && mv "$REC.t" "$REC" ;;
     *) die "cycle: $ID is finished ($(jq -r .status "$REC")); there is nothing to resume" ;;
-  esac
+  esac; fi
 else
   [ -n "$PROJECT" ] || die "usage: qtdeck cycle <project> --issue <n> [--apply]   |   <project> --ticket <n> [--apply]   |   --resume <id>   |   --status [<id>]"
   [ -z "$ISSUE" ] || [ -z "$TICKET" ] || die "cycle: --issue and --ticket are two different jobs; give one"
@@ -195,9 +205,14 @@ if [ -z "$RESUME" ]; then
       pr:null, prnum:null, cost:0, notes:[],
       budget:{ceiling:$ceil, daily:($daily | tonumber? // null), call:($call | tonumber? // null)}, stages:[]}' > "$REC"
 else
+  if [ "$ANSWERING" = 1 ]; then      # under the lock now: the record is read again, so two answers sent at once are not both taken
+    jq -e '.status == "needs-human" and .question != null' "$REC" >/dev/null || die "cycle: $ID was answered a moment ago"
+    jq --arg a "$ANSWER" --arg at "$(now)" '.question as $q | .answers = (.answers // []) + [{stage: $q.stage, question: $q.text, answer: $a, at: $at}]
+      | .stages |= map(if .id == $q.stage then .state = "failed" else . end) | del(.question) | .status = "running"' "$REC" > "$REC.t" && mv "$REC.t" "$REC"
+  fi
   jq --arg at "$(now)" '.status = "running" | .final = "" | .finished = null | .resumed = ((.resumed // 0) + 1)' "$REC" > "$REC.t" && mv "$REC.t" "$REC"
 fi
-export QUARTERDECK_MISSION_RUN="cycle:$ID" QUARTERDECK_FIX_KEY="cycle:$ID"
+export QUARTERDECK_CYCLE_RECORD="$REC" QUARTERDECK_MISSION_RUN="cycle:$ID" QUARTERDECK_FIX_KEY="cycle:$ID"
 # A cycle without --apply is report-only whatever the machine's default says: a duty run with QUARTERDECK_DRY_RUN=0 would write unasked.
 [ "$APPLY" = 1 ] || export QUARTERDECK_DRY_RUN=1
 TMPD=$(mktemp -d)
@@ -370,6 +385,10 @@ open_findings() { # the findings the caulker could act on: files for this exact 
   done
   echo "$n"
 }
+ask() { # ask <stage> <question> — stop with a question for the owner; --answer goes on from that stage
+  rec_set --arg s "$1" --arg q "$2" --arg at "$(now)" '.question = {stage: $s, text: $q, at: $at}'
+  finish needs-human "The $1 asks: $2 Answer it and the same cycle goes on: qtdeck cycle --answer $ID \"<your answer>\"" 0
+}
 note() { rec_set --arg n "$1" 'if (.notes | index($n)) then . else .notes += [$n] end'; }
 
 # ---- 0. is there anything to start from ------------------------------------------------------------------------------
@@ -405,6 +424,8 @@ export QUARTERDECK_BASE_COMMIT="$(jq -r .base_commit "$REC")"
 
 simple_stage purser "Purser" purser "${SUBJ[@]}" $([ "$APPLY" = 1 ] && echo --apply)
 [ "$LST" = failed ] && finish failed "the purser failed: $LD. Resume with: qtdeck cycle --resume $ID" 1
+# a NEEDS_HUMAN the model wrote is a question; one the harness wrote (no turns left, no API key) has another form and is not
+case "$APPLY:$LV:$LD" in "1:NEEDS_HUMAN:$LABEL: "*) ask purser "${LD#"$LABEL: "}" ;; esac
 [ "$LV" = NEEDS_HUMAN ] && finish needs-human "the purser could not write requirements: $LD" 0
 
 # ---- 2. the dev panel ------------------------------------------------------------------------------------------------
@@ -501,6 +522,7 @@ if [ -n "$TICKET" ]; then
   fi
   simple_stage shipwright "Shipwright" shipwright --ticket "$TICKET" ${PLAN_ARGS[@]+"${PLAN_ARGS[@]}"} --apply
   [ "$LST" = failed ] && finish failed "the shipwright failed: $LD. Resume with: qtdeck cycle --resume $ID" 1
+  case "$LV:$LD" in NEEDS_HUMAN:*" — $LABEL") tk_set status=open; ask shipwright "${LD%" — $LABEL"}" ;; esac
   case "$LV" in
     BRANCH) ;;
     NO_CHANGE) tk_set status=open; finish nothing "the shipwright judged nothing should change: $LD" 0 ;;
@@ -537,6 +559,7 @@ adopt() { # a pull request this cycle opened before a crash
 if [ "$(stage_state shipwright)" != done ]; then adopt || true; fi
 simple_stage shipwright "Shipwright" shipwright --issue "$ISSUE" ${PLAN_ARGS[@]+"${PLAN_ARGS[@]}"} --apply
 [ "$LST" = failed ] && finish failed "the shipwright failed: $LD. Resume with: qtdeck cycle --resume $ID" 1
+case "$LV:$LD" in NEEDS_HUMAN:*" — $LABEL") ask shipwright "${LD%" — $LABEL"}" ;; esac
 case "$LV" in
   PR) ;;
   NO_CHANGE) finish nothing "the shipwright judged nothing should change: $LD" 0 ;;

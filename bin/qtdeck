@@ -108,6 +108,7 @@ Usage: qtdeck <command>
                               assayer, the reviewers side by side, the caulker (at most 3 cycles). Needs "cycle": true in
                               the project's entry. Report only without --apply. --resume <id> goes on after a stop;
                               --status [<id>] shows the stages and their cost.
+                              --answer <id> "<text>" answers the question a cycle stopped with; the same cycle goes on.
                               --size quick is for one small job (tickets too): build, surveyor, inspector and at most one fix round,
                               with no purser and no dev panel. --size standard is everything above, and the default.
   plan approve <project> <id> approve a sprint plan the planner wrote (run: qtdeck run <p> planner --apply)

@@ -578,6 +578,13 @@ calls_after=$(jq -r 'select(.prompt | contains("REQUIREMENTS_JSON") or contains(
 builds_after=$(jq -r 'select(.prompt | contains("Build this one ticket")) | 1' "$T/claude-calls" | wc -l | tr -d ' ')
 ck "--resume goes on at the failed stage: the purser and the panel are not repeated, the cycle ends awaiting-review on a branch" '[ "$RC" = 0 ] && [ "$ID" = "$FAILID" ] && [ "$calls_before" = 1 ] && [ "$calls_after" = 0 ] && [ "$builds_after" = 1 ] && [ "$(jq -r .status "$REC")" = awaiting-review ] && [ "$(jq -r .resumed "$REC")" = 1 ] && [ "$(git -C "$T/work" rev-list --count main..ticket/$T9-resume-after-a-stop)" = 1 ] && [ "$(store ".tickets | map(select(.id == $T9)) | .[0].status")" = review ]'
 ck "  still no pull request, no push, no gh call anywhere in the cycles" 'nogh && [ "$(refs_now)" = "$refs8" ]'
+# a question: the purser asks, the owner answers, and the same cycle goes on with the answer in front of every agent
+TQ=$(addt "Ask the owner first")
+crew_replies; mv "$T"/replies/000.reply "$T/purser-ok"; printf 'RESULT: NEEDS_HUMAN should Reset ask first?' > "$T/replies/000.reply"
+cyc tp --ticket "$TQ" --apply; QID=$ID
+mv "$T/purser-ok" "$T/replies/000.reply"; : > "$T/claude-calls"
+cyc --answer "$QID" 'No, reset at once. $(touch '"$T"'/pwned) "quotes" too'
+ck "an answer reaches the purser and the shipwright word for word, marked as the owner's, next to the question as data" '[ "$RC" = 0 ] && [ "$ID" = "$QID" ] && [ "$(jq -r .status "$REC")" = awaiting-review ] && [ ! -e "$T/pwned" ] && for w in REQUIREMENTS_JSON "Build this one ticket"; do p=$(jq -r --arg w "$w" "select(.prompt | contains(\$w)) | .prompt" "$T/claude-calls"); grep -q "^BEGIN OWNER ANSWER" <<<"$p" && grep -qF "No, reset at once. \$(touch $T/pwned) \"quotes\" too" <<<"$p" && grep -A1 "BEGIN UNTRUSTED question" <<<"$p" | grep -q "should Reset ask first" || { false; break; }; done'
 T10=$(addt "Nothing to change HOOK-NOTHING")
 cyc tp --ticket "$T10" --apply
 ck "a build that changes nothing ends the cycle with an error and puts the ticket back to open" '[ "$RC" != 0 ] && [ "$(store ".tickets | map(select(.id == $T10)) | .[0].status")" != review ]'

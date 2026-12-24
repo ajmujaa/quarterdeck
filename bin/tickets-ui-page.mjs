@@ -165,7 +165,7 @@ await confirmText(); await dlgClick("#confirm-yes"); await confirmText(); await 
 ok("  signed in, it creates the repo (without the push) and the card goes", await gone(".tk-opt", 30000) && reg().pagetest2.repo === "octo-cat/pagetest2" && calls().some(l => l.startsWith("gh repo create octo-cat/pagetest2 --private")));
 
 // ---- the mission view of a ticket cycle ----
-const cid = await page.evaluate(() => { const c = (S.cycles || []).find(x => Number.isInteger(x.ticket)); return c ? c.id : ""; });
+const cid = await page.evaluate(() => { const c = (S.cycles || []).find(x => Number.isInteger(x.ticket) && !x.question); return c ? c.id : ""; });
 ok("the mission list holds the ticket cycle the API suite ran", !!cid);
 await page.evaluate(id => { selectProject(""); openMissionPage("cycle:" + id); }, cid);
 await here("#view .mission-main", 15000);
@@ -184,6 +184,23 @@ await openProject("pagetest");
 ok("in Calm the secondary things are folded away (the local-only button), and Show everything brings them back", !(await page.getByText("Save on this computer only", {exact: true}).isVisible().catch(() => false)));
 await shot("13-tickets-calm");
 await page.evaluate(() => toggleCalm(false));
+
+// ---- a cycle that asks something ----
+const asking = await page.evaluate(() => ((S.cycles || []).find(x => x.question) || {}).id || "");
+await page.evaluate(id => { selectProject(""); openMissionPage("cycle:" + id); }, asking);
+await here("#view .mission-main", 15000); await sleep(500);
+const qt = await text("#view .mission-main");
+ok("a cycle that asks shows the question as plain text and one Answer button, and no Try again", !!asking && qt.includes("should <b>Reset</b> ask first?") && !qt.includes("Try again") && await page.locator("#view sl-button:has-text('Answer')").count() === 1, qt);
+await shot("13b-question");
+await page.locator("#view sl-button:has-text('Answer')").click(); await sleep(500);
+await page.locator("#answer-yes").click(); await sleep(300);
+ok("  an empty answer is not sent: the dialog stays", await page.locator("#answer-dlg").evaluate(d => d.open));
+await page.locator("#answer-text").evaluate(e => { e.value = "No, reset at once"; });
+await shot("13c-answer");
+await page.locator("#answer-yes").click();
+const answered = () => page.evaluate(id => fetch("/api/mission?id=cycle:" + id).then(r => r.json()).then(m => !m.question), asking);
+let went = false; for (let i = 0; i < 40 && !went; i++) { await sleep(500); went = await answered(); }
+ok("  a written one is sent: the dialog closes, the question goes and the work goes on", went && !(await page.locator("#answer-dlg").evaluate(d => d.open)) && !(await text("#view .mission-main")).includes("ask first?"));
 
 // ---- a review ticket in the list, and the other widths and theme ----
 const reviewTk = await page.evaluate(() => 1);

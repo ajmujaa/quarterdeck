@@ -45,7 +45,7 @@ You should see: `gh auth status` says you are logged in, and `claude` opens with
 Pick one.
 
 ```bash
-brew tap ajmujaa/quarterdeck && brew install qtdeck     # macOS
+brew tap ajmujaa/quarterdeck && brew trust --formula ajmujaa/quarterdeck/qtdeck && brew install qtdeck     # macOS
 npm install -g qtdeck                                   # needs Node 20+ and Python 3.10+
 ```
 

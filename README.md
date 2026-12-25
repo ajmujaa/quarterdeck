@@ -30,7 +30,7 @@ New here? **[SETUP.md](SETUP.md)** walks you from nothing installed to a reviewe
 Pick one:
 
 ```bash
-brew tap ajmujaa/quarterdeck && brew install qtdeck     # macOS
+brew tap ajmujaa/quarterdeck && brew trust --formula ajmujaa/quarterdeck/qtdeck && brew install qtdeck     # macOS
 npm install -g qtdeck                                   # needs Node 20+ and Python 3.10+
 git clone https://github.com/ajmujaa/quarterdeck.git && cd quarterdeck && export PATH="$PWD/bin:$PATH"
 ```

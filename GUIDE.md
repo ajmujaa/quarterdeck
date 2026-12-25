@@ -71,7 +71,7 @@ Every model call uses your own account and your own usage limits. Quarterdeck ne
 
 ## First run
 
-Ways to install: Homebrew (`brew tap ajmujaa/quarterdeck && brew install qtdeck`), npm (`npm install -g qtdeck`) or a clone (above). [SETUP.md](SETUP.md) is the step-by-step version of this guide.
+Ways to install: Homebrew (`brew tap ajmujaa/quarterdeck && brew trust --formula ajmujaa/quarterdeck/qtdeck && brew install qtdeck`; Homebrew 7 asks you to trust a package that is not its own), npm (`npm install -g qtdeck`) or a clone (above). [SETUP.md](SETUP.md) is the step-by-step version of this guide.
 
 ```bash
 bin/qtdeck dashboard              # or --no-open to print the link without opening a browser

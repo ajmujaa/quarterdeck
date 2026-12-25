@@ -13,7 +13,7 @@ Nothing below has been run. Each step is yours to take.
 2. Download that tarball and prepare the files from it:
    `python3 bin/release.py 1.0.0 --tarball path/to/v1.0.0.tar.gz --npm`
    This writes `dist/release/homebrew/qtdeck.rb` and `dist/release/npm/`. To try the steps on this machine first, `python3 bin/release.py --make-tarball 1.0.0` builds a tarball of the tracked files in `dist/release/`.
-3. Homebrew: make a repository named `ajmujaa/homebrew-quarterdeck`, put the filled `qtdeck.rb` in its `Formula/` folder, commit and push. Then `brew install ajmujaa/quarterdeck/qtdeck` works, and `brew test qtdeck` runs the formula's own check. Try `brew install --build-from-source ./qtdeck.rb` on a Mac before you announce it.
+3. Homebrew: make a repository named `ajmujaa/homebrew-quarterdeck`, put the filled `qtdeck.rb` in its `Formula/` folder, commit and push. Then `brew tap ajmujaa/quarterdeck && brew trust --formula ajmujaa/quarterdeck/qtdeck && brew install qtdeck` works (Homebrew 7 refuses the formula without the trust step), and `brew test qtdeck` runs the formula's own check. Try `brew install --build-from-source ./qtdeck.rb` on a Mac before you announce it.
 4. npm: in `dist/release/npm/`, remove the `"private": true` line from `package.json`, run `npm pack` and read the file list, sign in to npm, and publish it yourself.
 5. After either, `qtdeck setup` is the first command a newcomer runs; the dashboard's first-run screen then lists what is missing.
 

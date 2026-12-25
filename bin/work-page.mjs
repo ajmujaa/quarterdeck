@@ -111,7 +111,9 @@ try {
   await page.setViewportSize({width: 390, height: 844}); await sleep(500);
   ok("at 390 pixels nothing sticks out and no button wraps", await fits()); await shot("3-phone");
   await page.setViewportSize({width: 1280, height: 1000});
-  await page.evaluate(() => document.activeElement.blur()); await page.evaluate(() => post("/api/demo", {on: true}).then(() => tick()));
+  await page.evaluate(() => document.activeElement.blur());
+  await page.route("**/api/state", async r => { const a = await r.fetch(); await sleep(1200); await r.fulfill({response: a}); }, {times: 1});       // a poll with the real state is still on its way when Demo is switched on
+  await page.evaluate(() => { tick(); }); await sleep(200); await page.evaluate(() => post("/api/demo", {on: true}).then(() => tick()));
   ok("real jobs leave the screen the moment Demo mode is on", !/Job number/.test(await text("#view")), await text("#view"));
   await here(".wk-ask"); await page.waitForFunction(() => /last-used currency/.test(document.querySelector("#view").innerText), null, {timeout: 9000}).catch(() => {});
   ok("  and its own invented jobs are shown", /Remember the last-used currency/.test(await text("#view")) && !/Job number/.test(await text("#view")), await text("#view")); await shot("4-demo");

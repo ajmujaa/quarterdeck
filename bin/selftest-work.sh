@@ -44,6 +44,8 @@ chk("  and the line under it adds something: what the limit stopped, what the su
     W.card(rec("stopped-ceiling", final="stopped at the cycle ceiling: this cycle has cost $4.50 of its $5. To go on, give"))["body"] == "This cycle has cost $4.50 of its $5."
     and [W.card(rec("awaiting-review", branch="b", **f))["body"].split("It is on")[0] for f in ({}, {"findings": [], "untested": False}, {"findings": [1, 2], "untested": True})] == ["", "The surveyor found nothing wrong. ", "The surveyor has 2 findings. No test came with it. "])
 st = lambda v, d: {"stages": [{"duty": "inspector", "verdict": v, "detail": d}]}
+chk("the list has one short line for a job, and a doubt is always in it", [W.short(rec("awaiting-review", branch="b", **f)) for f in ({"findings": []}, {"findings": [1], "pr": "https://github.com/a/b/pull/78", **st("UNPROVEN", "@3cbe3488 — why")}, {"untested": True, **st("BROKEN", "x")})]
+    == ["No findings", "Pull request #78 · 1 finding · Not proven", "The inspector says it is broken · No test"] and W.short(rec("stopped-cap", final="stopped at the cap: x")) == "" and W.short(rec("failed", final="why it ended.")) == "why it ended.")
 chk("  an inspector that is not convinced is on the card, one that is adds nothing", [W.card(rec("awaiting-review", branch="b", **st(v, "@3cbe3488 — — an empty list crashes it.")))["body"].split("It is on")[0] for v in ("UNPROVEN", "BROKEN", "PROVEN")]
     == ["The inspector is not convinced: an empty list crashes it. ", "The inspector says it is broken: an empty list crashes it. ", ""])
 chk("nothing to change is finished, not something that needs you", c["nothing"]["group"] == "done" and all(c[k]["group"] == "needs" for k in c if k != "nothing"))

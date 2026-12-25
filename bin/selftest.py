@@ -4222,7 +4222,7 @@ check("the Run dialog is one sl-dialog with Cancel and Run in its footer; Advanc
       'id="run-dlg"' in _ix4 and 'id="run-yes"' in _ix4 and 'id="run-no"' in _ix4 and '<sl-details summary="Advanced"' in _ix4 and 'post("/api/run", {project, duty: d.duty, args, apply})' in _ix4
       and "focusRun(key)" in _ix4 and 'btn("Schedule"' in _ix4 and "Schedule…" not in _ix4 and "crewMod.missing(d.duty" in _ix4)
 check("Crew rows show the sentence, running with elapsed, last result and when, needs attention; running first; a top strip counts running sessions and duties apart and filters. The owner's design replaced the 'Not enabled for this project, how to enable it' rows by one folded Available (N) list with an Enable button",
-      all(t in _ix4 for t in ("Running now", "Last result:", "Needs attention.", "crewRank = {running: 0", 'act("crewFilter"', "Need attention", 'summary="Available (', 'act("crewEnable"', "/api/project/duties", "report-only until you run it with Write for real"))
+      all(t in _ix4 for t in ("Running now", "Last result:", "needs attention", "crewRank = {running: 0", 'act("crewFilter"', "Need attention", 'summary="Available (', 'act("crewEnable"', "/api/project/duties", "report-only until you run it with Write for real"))
       and "Not enabled for this project." not in _ix4 and "How to enable it" not in _ix4 and "crewEnableHelp" not in _ix4)
 _cm = _css4.split("/* ---- Calm:")[1].split("/* ---- 9 page layouts")[0]
 _basefs = float(_r4.search(r"\nbody\{[^}]*font:400 (\d+)px", _css4).group(1)); _calmfs = float(_r4.search(r"\.calm body\{font-size:([\d.]+)px", _css4).group(1))

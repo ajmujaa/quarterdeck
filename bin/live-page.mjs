@@ -58,7 +58,7 @@ try {
             img: !!document.querySelector('#view img[src="x"]'), rows: el ? el.querySelectorAll(".live-row").length : 0};
   });
   ok("  it is the first block under the next action (before the count line, Your day and Brain dump)", home.first && home.before && (home.prev === "" || home.prev === "Next action" || /next-card/i.test(home.prev)), JSON.stringify({prev: home.prev, first: home.first, before: home.before}));
-  ok("  the header line says when the live data was last updated", /Live data updated (less than a minute|\d+ minutes?) ago\./i.test(home.text), home.text.slice(0, 200));
+  ok("  live data that is fresh needs no line about its age", !/Live data updated/i.test(home.text), home.text.slice(0, 200));
   if (MODE === "real") {
     ok("  a working session: project, branch, agent, what it does and its draft pull request", /alpha-app session/i.test(home.text) && /feat\/export/i.test(home.text) && /Agent: reviewer/i.test(home.text) && /Running the reviewer agent/i.test(home.text) && /draft PR #12/i.test(home.text), home.text);
     ok("  a duty is named a duty, with its run's own words", /alpha-app duty/i.test(home.text) && /Duty: shipwright/i.test(home.text) && /issue #7, Add export/i.test(home.text), home.text);

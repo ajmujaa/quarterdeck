@@ -73,6 +73,18 @@ def card(r):
             "actions": ["continue"] if status in CAN_GO_ON and r.get("apply") is True else []}
 
 
+def short(r):
+    """The one line under a job's title in the list, or nothing when the title says it all. The whole text is one click away."""
+    c, s = card(r), r.get("status")
+    if s in ("stopped", "stopped-cap", "stopped-ceiling"):
+        return ""
+    if s != "awaiting-review":
+        return c["body"]
+    n, d, pr = r.get("findings"), doubt(r), re.search(r"/pull/(\d+)", str(r.get("pr") or ""))
+    return " · ".join(x for x in (f"Pull request #{pr[1]}" if pr else "", "" if n is None else f"{len(n) or 'No'} {'finding' if len(n) == 1 else 'findings'}",
+                                  "The inspector says it is broken" if "broken" in d[:35] else "Not proven" if d else "", "No test" if r.get("untested") is True else "") if x)
+
+
 def plain(text):
     """Text from a model, an issue or a file, safe to print: no escape sequence, no control or direction character, no credential."""
     text = ESCAPES.sub("", str(text)).replace("\r\n", "\n").replace("\t", " ")
@@ -90,7 +102,7 @@ def job(r):
 def row(r):
     c = card(r)
     return {"id": r.get("id"), "project": r.get("project"), "ticket": r.get("ticket"), "issue": r.get("issue"), "title": one_line(r.get("title") or job(r)), "status": r.get("status"),
-            "group": c["group"], "says": one_line(c["title"]), "detail": one_line(c["body"]), "actions": c["actions"] + (["diff"] + ([] if r.get("pr") else ["remove"]) if r.get("status") == "awaiting-review" and r.get("branch") else []) + (["hide"] if c["group"] == "needs" and r.get("status") != "awaiting-review" else []), "cost": round(float(r.get("cost") or 0), 2),
+            "group": c["group"], "says": one_line(c["title"]), "detail": one_line(c["body"]), "short": one_line(short(r)), "actions": c["actions"] + (["diff"] + ([] if r.get("pr") else ["remove"]) if r.get("status") == "awaiting-review" and r.get("branch") else []) + (["hide"] if c["group"] == "needs" and r.get("status") != "awaiting-review" else []), "cost": round(float(r.get("cost") or 0), 2),
             "limit": (r.get("budget") or {}).get("ceiling"), "started": r.get("started"), "branch": r.get("branch"), "pr": r.get("pr"),
             "plan": [{k: one_line(x.get(k) or "") for k in ("title", "do")} for x in ((r.get("question") or {}).get("plan") or [])[:20]] if "answer" in c["actions"] else []}
 

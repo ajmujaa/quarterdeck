@@ -305,14 +305,14 @@ if command -v node >/dev/null 2>&1 && { st_have_browser || node "$REAL/bin/live-
   mkdir -p "$T/shots"
   page_run real
   page_run demo
-  report < <(python3 - <<'PY'
+  cat > "$T/demo-off.py" <<'PY'      # a file: bash 3.2 expands the braces of a here-document inside <( )
 import os
 exec(open(os.environ["T"] + "/api-lib.py").read())
 H = {"Cookie": COOKIE, "X-Quarterdeck-Token": TOK, "Origin": "http://127.0.0.1:%d" % PORT}
 st, body, _ = raw("POST", "/api/demo", H, {"on": False})
 print("ok" if st == 200 else "FAIL", "(Demo mode is switched off again)")
 PY
-)
+  report < <(python3 "$T/demo-off.py" 2>&1)
   [ -z "${QD_KEEP_SHOTS:-}" ] || cp -R "$T/shots" "$QD_KEEP_SHOTS"
 else
   st_skip_browser "the page checks (the Running now strip, a project's Live work, the Crew page with Available and Enable, Calm, a phone width) are not run"

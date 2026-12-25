@@ -1490,16 +1490,16 @@ function liveHeader(){
   if(!L.hook_installed) return `<p class="live-head">No live data: the sessions hook is not installed. Install it with: ${cmd}</p>`;
   if(!L.updated_at) return `<p class="live-head">The sessions hook is installed. No session has reported yet.</p>`;
   const m = Math.max(0, Math.floor((Date.now() - Date.parse(L.updated_at)) / 60000));
-  return `<p class="live-head">Live data updated ${m < 1 ? "less than a minute" : minWords(m)} ago.</p>`;
+  return m < 2 ? "" : `<p class="live-head">Live data updated ${minWords(m)} ago.</p>`;
 }
 function liveRow(i, o = {}){
   const duty = i.kind === "duty", fromSrc = i.kind === "source", agent = i.agent === NO_DETAIL ? "Agent: " + NO_DETAIL : (duty ? "Duty: " : "Agent: ") + i.agent;
-  const where = duty ? "A Quarterdeck duty" : fromSrc ? "From the agent source " + esc(i.source_title || i.source) : (i.branch ? `<span class="mono">${esc(i.branch)}</span>` : "") + (i.worktree ? (i.branch ? " in " : "") + esc(i.worktree) : "") || "No branch reported";
+  const where = duty ? "" : fromSrc ? "From the agent source " + esc(i.source_title || i.source) : (i.branch ? `<span class="mono">${esc(i.branch)}</span>` : "") + (i.worktree ? (i.branch ? " in " : "") + esc(i.worktree) : "") || "No branch reported";
   const st = i.state === "working" ? pill("running", "working") : i.waiting_on_owner ? pill("awaiting", "waiting for you") : pill("", i.state);
   const pr = i.pr ? pill(i.pr.draft ? "" : "running", (i.pr.draft ? "draft " : "") + "PR #" + i.pr.number) : "";
   const title = fromSrc ? `${esc(i.agent)} ${pill("", "agent source")}` : `${o.project === false ? "" : esc(i.project || "Other") + " "}${pill("", duty ? "duty" : "session")}`;
   return `<div class="live-row" data-kind="${esc(i.kind)}" data-state="${esc(i.state)}">${li({title, end: st + pr,
-    sub: `${where}<br>${esc(agent)} · ${esc(i.doing)} · ${esc(minWords(i.minutes))}${!i.project && !fromSrc ? "<br>Not in a registered project." : ""}`})}</div>`;
+    sub: `${where && where + "<br>"}${esc(agent)} · ${esc(i.doing)} · ${esc(minWords(i.minutes))}${!i.project && !fromSrc ? "<br>Not in a registered project." : ""}`})}</div>`;
 }
 const liveSplit = items => ({work: items.filter(i => i.state === "working"), wait: items.filter(i => i.state === "idle" && i.waiting_on_owner), idle: items.filter(i => i.state === "idle" && !i.waiting_on_owner)});
 // Home: one line per session or duty working or waiting for you, the quiet ones folded into "N idle sessions", the finished ones not shown.
@@ -3065,15 +3065,15 @@ function crewRow(r){
     const first = r.live.map(x => x.since).sort()[0], what = r.live[0].what;
     line = `Running now${many ? " on " + esc([...new Set(r.live.map(x => x.project))].join(", ")) : ""} · ${elapsedSpan(first)}${what ? " · " + esc(what) : ""}${r.live.length > 1 ? ` · ${r.live.length} at once` : ""}`;
   } else if(st === "unbuilt") line = "Listed for this project, but its script is not built yet.";
-  else if(st === "never") line = many ? "Never run." : "Never run for this project.";
-  else line = `${st === "attention" ? "<b>Needs attention.</b> " : ""}Last result: ${esc(a.last_verdict || "ran")}${many ? " on " + esc(a.project) : ""} · ${ago(a.last_at)}${a.last_detail ? `<span data-calm="hide"> · ${esc(crewDetail(a.last_detail))}</span>` : ""}`;
+  else if(st === "never") line = "";                       // the badge says it
+  else line = `Last result: ${esc(a.last_verdict || "ran")}${many ? " on " + esc(a.project) : ""} · ${ago(a.last_at)}${a.last_detail ? `<span data-calm="hide"> · ${esc(crewDetail(a.last_detail))}</span>` : ""}`;
   const can = st !== "off" && st !== "unbuilt";
   const end = (can ? btn(st === "running" ? "Run another" : "Run", {size: "small", click: act("openRun", runP, duty, many ? r.projects : null), attrs: `data-run="${esc(runP + "/" + duty)}" aria-label="Run the ${esc(duty)}${many && r.projects.length > 1 ? "" : " on " + esc(where)}"`}) : "")
     + (can && st === "running" ? btn("Stop", {size: "small", click: act("stopRun", r.live[0].lock, duty, r.live[0].project)}) : "")
     + (can ? btn("Log", {size: "small", variant: "text", click: act("seq", ["go", "log"], ["showLog", `${duty}-${a ? a.project : project}`])}) : "")
     + (project && st !== "off" ? btn("Turn off", {size: "small", variant: "text", click: act("crewDisable", project, duty), attrs: `data-disable="${esc(duty)}" aria-label="Turn off the ${esc(duty)} for ${esc(project)}"`}) : "");
   return `<div class="crew-row tone-${st}">${li({title: `<span class="mono">${esc(duty)}</span>${sel ? "" : ` <span class="crew-proj">${esc(where)}</span>`} ${badge}`,
-    sub: `${esc(crewMod.sentence(duty, r.role))}<br><span class="crew-last">${line}</span>`, end})}</div>`;
+    sub: `${esc(crewMod.sentence(duty, r.role))}${line && `<br><span class="crew-last">${line}</span>`}`, end})}</div>`;
 }
 const suggestedOf = project => ((S.projects.find(x => x.name === project) || {}).suggested) || [];
 // One line in the folded Available list: the name, what it does, why the scan suggests it (when it does) and, for a chosen project, a button that turns it on.
@@ -3149,8 +3149,8 @@ function ownAgents(){
   names.forEach(ownLoad);
   const title = sel ? "This project's own agents" : "Projects' own agents";
   if(!sel){
-    const rows = names.map(n => { const o = ownAg[n] || {}, c = o.data ? o.data.agents.length : null;
-      return li({title: `<span class="mono">${esc(n)}</span>`, sub: c == null ? (o.bad ? "Could not be read." : "Looking.") : c ? `${c} ${plural(c, "agent")} of its own` : "No agents of its own"}); }).join("");
+    const rows = names.filter(n => !(ownAg[n] || {}).data || ownAg[n].data.agents.length).map(n => { const o = ownAg[n] || {}, c = o.data ? o.data.agents.length : null;
+      return li({title: `<span class="mono">${esc(n)}</span>`, sub: c == null ? (o.bad ? "Could not be read." : "Looking.") : `${c} ${plural(c, "agent")} of its own`}); }).join("") || `<p class="hint">No project has agents of its own.</p>`;
     return card(title, `${rows}<p class="hint">Choose a project to see its agents and what Quarterdeck's crew covers for it.</p>`, {label: title});
   }
   const o = ownAg[sel] || {};
@@ -5503,18 +5503,16 @@ function pageMeta(v){
   const where = atPlace ? ((EXT.places.find(pl => pl.id === atPlace) || {}).label || "") : g ? g.label : v.label;
   const kicker = [where, v.id !== "overview" && g && g.views.length > 1 ? v.label : ""].filter(Boolean).join(" · ");
   const p = atPlace || v.id === "brain" || v.id === "fleet" ? null : S.projects.find(x => x.name === sel);
-  let title = p ? `${sel} · ${v.title}` : v.title, sub = v.sub, acts = "";
+  let title = p ? `${sel} · ${v.title}` : v.title, sub = (/^.*?[.!?](?=\s|$)/.exec(v.sub) || [v.sub])[0], acts = "";      // the first sentence: the page itself shows the rest
   if(v.id === "projects" && p){
-    title = sel; sub = (pjOf(sel) || {}).stack || p.summary || v.sub;
+    title = sel; sub = (pjOf(sel) || {}).stack || p.summary || sub;
   } else if(v.id === "mission" && missionNow()){
     const m = missionNow(); title = m.title; sub = m.line || ""; acts = pill(m.state, (MSTATE[m.state] || MSTATE.idle)[0]);
     return {kicker: `Mission · ${m.mission_ref}`, title, sub, acts, p: null, scope, project: m.project ? ["Project", m.project] : m.addon ? ["Add-on", (addonList().find(a => a.id === m.addon || a.place === m.addon) || {}).label || m.addon.charAt(0).toUpperCase() + m.addon.slice(1)] : ["Project", "None"]};
   } else if(v.id === "crew" && crewMod){
-    const rows = crewRows().filter(r => r.state !== "off"), n = rows.length, run = rows.filter(r => r.state === "running").length, att = rows.filter(r => r.state === "attention").length;
-    const where = sel ? `on ${sel}` : `across ${S.projects.length} ${plural(S.projects.length, "project")}`;
-    sub = `${n} ${plural(n, "agent")} ${where}: ${run ? run + " running" : "none running"}, ${att ? att + " " + plural(att, "needs", "need") + " attention" : "none need attention"}. A run only reports unless you switch on Write for real.`;
-  } else if(v.id === "spend") sub = v.sub + " Figures shown are for every project together.";
-  else if(v.id === "board" && p && p.board && boardFor === sel && board && board.fetched) sub = v.sub + "  ·  read " + ago(board.fetched);
+    sub = "A run only reports unless you switch on Write for real.";      // the counts are in the tiles under it
+  } else if(v.id === "spend") sub += " Figures shown are for every project together.";
+  else if(v.id === "board" && p && p.board && boardFor === sel && board && board.fetched) sub += "  ·  read " + ago(board.fetched);
   if(p) acts = `${p.repo ? `<a class="pill blue" href="https://github.com/${esc(p.repo)}" target="_blank" rel="noopener">${esc(p.repo)} ↗</a>
        <a class="pill" href="https://github.com/${esc(p.repo)}/issues" target="_blank" rel="noopener">issues ↗</a>` : pill("", "no GitHub repo")}
        ${p.board ? `<a class="pill" href="${esc(safeUrl(p.board))}" target="_blank" rel="noopener">project board ↗</a>` : ""}
@@ -5557,7 +5555,7 @@ function render(){
   if(imm !== brainWas){ brainWas = imm; if(!imm){ brainHelmOpen = false; brainMode = "map"; } dockLayout(); }
   const meta = pageMeta(v), p = meta.p;
   $("#ptitle").title = v.id === "brain" ? v.sub : "";
-  $("#pkicker").textContent = meta.kicker; $("#ptitle").textContent = meta.title; $("#psub").textContent = meta.sub;
+  $("#pkicker").textContent = meta.kicker === meta.title ? "" : meta.kicker; $("#ptitle").textContent = meta.title; $("#psub").textContent = meta.sub; $("#psub").hidden = !meta.sub;
   setHtml($("#pscope"), meta.scope ? scopeChip(meta.scope) : "");
   { const pp = $("#pproj"); pp.hidden = !meta.project; setHtml(pp, meta.project ? `${slIcon("folder2")}<span class="pp-l">${esc(meta.project[0])}</span><b>${esc(meta.project[1])}</b>` : ""); }
   setHtml($("#pacts"), meta.acts);
@@ -5653,9 +5651,13 @@ function showGuardrails(){
     + (p.verify ? `<h2>Verify command</h2><p><code>${esc(p.verify)}</code></p>` : "");
   openDrawer();
 }
-let failStreak = 0, polling = false, brainWas = false, unpaired = false;
+let failStreak = 0, polling = false, nextTick = null, brainWas = false, unpaired = false;
 async function tick(){
-  if(polling || unpaired) return;     // a slow answer is waited for, never stacked behind another request
+  if(unpaired) return;
+  if(polling){                        // the answer on its way may be from before what the owner just did: one more read follows it, never more than one
+    if(!nextTick){ let run; nextTick = new Promise(r => { run = r; }); nextTick.run = run; }
+    return nextTick;
+  }
   polling = true;
   const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 8000);
   try{
@@ -5682,6 +5684,7 @@ async function tick(){
     clearTimeout(timer);
     polling = false;
     renderLost();
+    if(nextTick){ const n = nextTick; nextTick = null; n.run(tick()); }
   }
 }
 function renderLost(){
@@ -5772,7 +5775,7 @@ window.addEventListener("hashchange", () => { if(/^#pair=[A-Za-z0-9_-]{16,128}$/
 pairUp().catch(() => false).then(ok => {
   if(ok !== true) return showUnpaired(ok);
   loadFleetProjects();
-  tick(); setInterval(() => { T0 = Date.now(); tick(); }, 3000);
+  tick(); setInterval(() => { T0 = Date.now(); if(!polling) tick(); }, 3000);
 });
 </script>
 </body>

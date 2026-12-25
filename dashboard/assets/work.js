@@ -50,17 +50,17 @@ function askCard(){
     <div class="wk-row">${ps.length > 1 ? slSelect({id: "wk-project", label: "Project", value: W.project, options: ps.map(p => [p.name, p.name]), change: actOn("change", "wkProject", T.sel), cls: "nolabel"}) : `<span class="sub">In ${esc(W.project)}</span>`}
       ${btn(busy ? "Drafting…" : "Draft it", {variant: "primary", click: act("wkDraft"), disabled: busy || !W.request.trim(), attrs: 'id="wk-go"'})}
       <span class="sub wk-spent">${esc(spent)}</span></div>
-    ${busy ? `<p class="sub"><sl-spinner></sl-spinner> The planner is reading ${esc(busy)}. This takes about a minute and costs a few cents.</p>` : `<p class="sub">A draft costs a few cents. Nothing is built until you press Start work.</p>`}`, {label: "New work", cls: "wk-ask"});
+    ${busy ? `<p class="sub"><sl-spinner></sl-spinner> The planner is reading ${esc(busy)}. This takes about a minute and costs a few cents.</p>` : `<p class="sub">A draft costs a few cents and builds nothing.</p>`}`, {label: "New work", cls: "wk-ask"});
 }
 // ---- the one card between a draft and money ----
 function draftCard(d){
   const t = d.tickets[0], more = d.tickets.slice(1), e = d.estimate, full = (W.data.projects.find(p => p.name === d.project) || {}).full, k = dkey(d), size = sizeOf(d);
-  const past = e.basis === "own" ? (e.runs > 1 ? ` Jobs here have cost ${money(e.min)} to ${money(e.max)}.` : ` The one job finished here cost ${money(e.max)}.`) : " The first measured job cost about $7.";
+  const past = e.basis === "own" ? (e.runs > 1 ? ` Jobs here cost ${money(e.min)} to ${money(e.max)}.` : ` The last job here cost ${money(e.max)}.`) : " The first measured job cost about $7.";
   return card(null, `<h2 class="wk-t" tabindex="-1">${esc(t.title)}</h2><p class="wk-body">${esc(t.body)}</p>
-    ${slTextarea({id: "wk-checks-" + d.project + "-" + d.id, label: "Done when (one check per line, change them as you like)", rows: Math.min(8, t.acceptance.length + 1), value: checksOf(d), attrs: actOn("input", "wkChecks", k, T.value)})}
+    ${slTextarea({id: "wk-checks-" + d.project + "-" + d.id, label: "Done when (one check per line)", rows: Math.min(8, t.acceptance.length + 1), value: checksOf(d), attrs: actOn("input", "wkChecks", k, T.value)})}
     ${more.length ? `<details class="wk-more"><summary>${more.length} more ${plural(more.length, "ticket")} after this one</summary><ol>${more.map(x => `<li>${esc(x.title)}</li>`).join("")}</ol></details>` : ""}
     ${full ? slSelect({id: "wk-size-" + d.project + "-" + d.id, label: "Size", value: size, options: [["quick", "Quick: build and review"], ["standard", "Standard: requirements, a plan, build and review"], ["plan-first", "Standard, and show me the plan before it builds"]], change: actOn("change", "wkSize", k, T.sel)}) : ""}
-    <p class="sub">${esc(`Stops at ${money(e.ceiling)}.` + past)} It builds on a new local branch. Nothing is pushed or merged.</p>
+    <p class="sub">${esc(`Stops at ${money(e.ceiling)}.` + past)} Nothing is pushed or merged.</p>
     <div class="btns">${btn("Start work", {variant: "primary", click: act("wkStart", d.project, d.id), attrs: `id="wk-start-${esc(d.project)}-${esc(d.id)}"`})}${btn("Discard", {click: act("wkDiscard", d.project, d.id)})}</div>`,
     {kicker: d.project + " · ready to start", cls: "wk-draft", attrs: `id="wk-draft-${esc(d.project)}-${esc(d.id)}"`, label: "Draft: " + t.title});
 }
@@ -76,7 +76,7 @@ function jobCard(j){
   if(j.actions.includes("hide")) a.push(btn("Put away", {click: act("wkHide", id)}));
   return `<article class="wk-job ${running ? "on" : ""}" id="wk-${esc(id)}"><div class="wk-top">${pill(running ? "running" : ["failed", "needs-human"].includes(j.status) && !asks ? "blocked" : "awaiting", j.says)}
       <span class="sub">${esc(j.project)} · ${esc(money(j.cost) + (j.limit ? " of " + money(j.limit) : ""))}${running ? " · " + elapsedSpan(j.started) : ""}</span></div>
-    <h3 class="wk-t">${esc(j.title)}</h3>${plan ? `<p class="wk-body">Nothing is built yet.</p><ol class="wk-list">${j.plan.map(x => `<li>${x.do ? `<details class="wk-step"><summary>${esc(x.title)}</summary><p class="sub">${esc(x.do)}</p></details>` : esc(x.title)}</li>`).join("")}</ol>` : `<p class="wk-body">${esc(j.detail)}</p>`}
+    <h3 class="wk-t">${esc(j.title)}</h3>${plan ? `<p class="wk-body">Nothing is built yet.</p><ol class="wk-list">${j.plan.map(x => `<li>${x.do ? `<details class="wk-step"><summary>${esc(x.title)}</summary><p class="sub">${esc(x.do)}</p></details>` : esc(x.title)}</li>`).join("")}</ol>` : (asks ? j.detail : j.short) ? `<p class="wk-body${asks ? "" : " clip"}">${esc(asks ? j.detail : j.short)}</p>` : ""}
     ${asks ? slTextarea({id: "wk-answer-" + id, label: plan ? "Anything to do differently? (you can leave this empty)" : "Your answer", rows: 2, value: W.answer[id] || "", attrs: `maxlength="2000" ${actOn("input", "wkSay", id, T.value)}`}) : ""}
     ${j.status === "stopped-ceiling" ? slInput({id: "wk-limit-" + id, label: "New limit in dollars", type: "number", value: W.limit[id] ?? Math.ceil(Number(j.limit || j.cost) + 5), input: actOn("input", "wkLimit", id, T.value), attrs: 'inputmode="decimal" min="1"', cls: "wk-num"}) : ""}
     <div class="btns">${a.join("")}</div></article>`;
@@ -218,7 +218,7 @@ const actions = {
 window.QD_EXT.groups = [{id: "work", label: "Work", ic: "inbox", views: ["work"], badge: () => W.data ? W.data.jobs.filter(j => j.group === "needs").length : 0},
   {id: "history", label: "History", ic: "clock-history", views: ["history"]}];
 window.QD_EXT.rail = ["work", "history", "settings"];
-window.QD_EXT.views.push({id: "work", label: "Work", ic: "inbox", title: "Work", sub: "Say what you want. Get back a checked change. You decide.", render: page});
+window.QD_EXT.views.push({id: "work", label: "Work", ic: "inbox", title: "Work", sub: "", render: page});
 window.QD_EXT.views.push({id: "job", label: "Decide", ic: "inbox", title: "Decide", hidden: true, sub: "What was built, what was checked, and what you do with it.", render: decidePage});
 window.QD_EXT.routeId = v => v === "job" ? W.open : "";
 window.QD_EXT.openRoute = (v, id) => { if(v === "job" && id && id !== W.open){ W.open = id; loadJob(id); } };

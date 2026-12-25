@@ -55,7 +55,7 @@ That is the whole path today: the dashboard opens with a first-run screen that s
 - **What a change could break.** Reviewers are shown the parts of your project that depend on what a pull request changes. The graph is worked out from your own code each time (`package.json` dependencies, plus an optional `docs/architecture/dependencies.json` for queues and calls a scan cannot see), so there is no file to go stale. `qtdeck graph <project> --check` lists where your declaration and your code disagree. The builder keeps the declaration in step in the same pull request, and is refused when it forgets. The scan reads `package.json` only; other languages go in the declared file.
 - **Your limits.** Set the most one call, one cycle and one day of automatic work may spend, in Settings, Spend limits.
 - **Calm.** One column of larger text, with one next action. The rest is behind "Show everything".
-- **Home is you, Projects is where the work is.** Home holds your day, your notes, the fleet timeline and the day's budget; Projects opens on every project together and filters to one when you open it. The project scope lives in the address.
+- **One page to work from.** Work is where you say what you want, answer what is asked and decide on the result. History and Settings sit next to it; every other page is under **More tools**.
 - **Yours.** No keystrokes, screen, apps, clipboard or location, ever. A test scans the code for the APIs that would do it.
 - **Your plan or your key.** Use your Claude plan, or an API key with spending caps.
 - **The whole way in a terminal.** `qtdeck work "add a reset button"` drafts it, shows the limit and starts after your yes; `qtdeck work` shows what needs you, live, over SSH too.
@@ -65,12 +65,12 @@ The dashboard keeps its place in the address: Back, Forward, reload and links wo
 
 ## What is in it
 
-Dashboard · Crew · Brain map · Fleet · Connections · Helm (optional voice)
+Work · Crew · Fleet · Connections · add-ons: Brain map, Helm (voice), social feeds
 
 <p align="center">
   <img src="images/brain.png" width="720" alt="The Brain page: a head made of dots, with every project, agent and connected service placed inside it as a labelled node">
   <br>
-  <sub>The Brain: your projects, agents and connected services on one map. Demo data, nothing real.</sub>
+  <sub>The Brain, an add-on you switch on in Settings: your projects, agents and connected services on one map. Demo data, nothing real.</sub>
 </p>
 
 Home has a **Running now** strip: every session and duty working across your projects, one line each, with how long and whether it waits for you. Each project's page has a **Live work** card with its worktrees, pull requests and who is working in each. Sessions come from the hook you install with `bin/fleet-hook.sh install`; without it the strip says so and still shows duties. On the Crew page the agents a project uses come first and the rest are folded into an **Available (N)** list with an Enable button.

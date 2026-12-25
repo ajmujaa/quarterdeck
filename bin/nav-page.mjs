@@ -286,6 +286,19 @@ try {
   await page.evaluate(async () => { const d = document.querySelector("sl-drawer[open]"); if (d) await d.hide(); }); await sleep(300);
   await page.setViewportSize({width: 1280, height: 1000});
 
+  // ---- pages stay short: with everything folded, no page shows more than 400 words of the demo's data ----
+  if (MODE === "demo") {
+    const long = [];
+    await page.evaluate(() => calmShowAll(false));
+    for (const v of ["work", "history", "settings", "overview", "projects", "crew", "missions", "prs", "fleet", "connections", "operations", "inbox", "ledger", "spend", "panels", "timeline", "notes", "saltpan-blog"]) {
+      await page.evaluate(v => { if (v === "saltpan-blog") { selectProject(v); go("projects"); } else { setKept(""); go(v); } }, v); await sleep(1200);
+      const n = await page.evaluate(() => document.querySelector("#view").innerText.trim().split(/\s+/).length);
+      if (n > 400 || n < 5) long.push(`${v}: ${n}`);
+    }
+    ok("no page shows more than 400 words until Show everything is pressed", !long.length, long.join(", "));
+    await page.evaluate(() => { calmShowAll(true); setKept(""); }); await sleep(300);
+  }
+
   // ---- polls and re-renders never touch the address ----
   await rail("Projects"); await sleep(300); await tab("missions"); await sleep(400);
   const p0 = await page.evaluate(() => ({len: history.length, hash: location.hash, state: JSON.stringify(history.state)}));

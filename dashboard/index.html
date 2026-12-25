@@ -71,7 +71,7 @@ setBasePath("/assets/vendor/shoelace");
       <div class="acts" id="pacts"></div>
     </div>
     <div class="ptabs" id="ptabs"></div>
-    <div class="calm-bar" id="calm-bar" role="status" hidden><span id="calm-msg"></span><sl-button size="small" id="calm-all" data-on-click="calmShowAll">Show everything</sl-button></div>
+    <div class="calm-bar" id="calm-bar" role="status" hidden><span id="calm-msg" class="sr-only"></span><sl-button size="small" id="calm-all" data-on-click="calmShowAll">Show everything</sl-button></div>
     <main id="view" tabindex="-1"></main>
   </div>
 </div>
@@ -473,7 +473,7 @@ const VIEWS = [
   {id:"crew",      label:"Crew",      ic:"users", title:"Crew",
    sub:"Every agent you can start, one job each. A run only reports unless you switch on Write for real."},
   {id:"fleet",     label:"Fleet",     ic:"box",   title:"Fleet",
-   sub:"Agent folders that live outside Quarterdeck's own duties: what each agent does, whether it is running, what is in flight, and start or stop with a confirm click. Shown here only. Nothing on this page goes to a model."},
+   sub:"Agent folders that live outside Quarterdeck's own duties. Shown here only. Nothing on this page goes to a model."},
   {id:"connections", label:"Connections", ic:"spark", title:"Connections",
    sub:"The services Quarterdeck reads from. Each one shows where it stands, when it last refreshed, and what it still needs. A credential you enter is kept on this computer, in a private file or in the macOS Keychain, and is never shown again."},
   {id:"settings", label:"Settings", ic:"gear", title:"Settings",
@@ -1188,11 +1188,11 @@ function viewTimeline(){
       ${slSelect({label: "Outcome", cls: "nolabel inline", size: "small", value: tlUi.verdict, change: actOn("change", "tlSet", "verdict", T.sel), options: [["", "All outcomes"], ...tl.CLASSES.map(c => [c.id, c.label])]})}
       ${filtered ? btn("Clear filters", {size: "small", click: act("tlClear")}) : ""}</div>`;
   const body = `${bar}
-    <div class="tl-legend">${tl.CLASSES.map(c => `<span><i class="c-${c.id}"></i>${esc(c.label)}</span>`).join("")}<span>A number is how many events share that spot.</span></div>
+    <div class="tl-legend">${tl.CLASSES.map(c => `<span><i class="c-${c.id}"></i>${esc(c.label)}</span>`).join("")}<span data-calm="hide">A number is how many events share that spot.</span></div>
     ${d ? "" : `<p class="hint">Reading the ledger…</p>`}
     <div class="tl-lanes">${L.lanes.map(l => tlLane(l, L)).join("") || emptyState({inline: true, title: "Nothing in this window.", body: filtered ? "Clear the filters or choose a longer window." : "Runs and merges show up here as they happen.", label: filtered ? "Clear filters" : "", click: act("tlClear")})}</div>
     <div class="tl-axis">${tl.axisTicks(tlUi.window, now, tlTime).map(t => `<span style="left:${t.at}%">${esc(t.label)}</span>`).join("")}</div>
-    <div id="tl-detail" class="tl-detail" aria-live="polite">${L.total} event${L.total === 1 ? "" : "s"} in the last ${tl.WINDOW_LABELS[tlUi.window]}${d && d.capped ? " (the newest " + events.length + " are drawn)" : ""}. Hover or focus a marker for detail; click one to open its Ledger row.</div>`;
+    <div id="tl-detail" class="tl-detail" aria-live="polite">${L.total} event${L.total === 1 ? "" : "s"} in the last ${tl.WINDOW_LABELS[tlUi.window]}${d && d.capped ? " (the newest " + events.length + " are drawn)" : ""}.</div>`;
   return card(null, body, {kicker: "Runs and merges", count: `last ${tl.WINDOW_LABELS[tlUi.window]}`, label: "Timeline"});
 }
 function tlHover(el){ const d = $("#tl-detail"); if(d) d.textContent = el.dataset.t; }
@@ -1295,10 +1295,10 @@ function needsCard(items, waiting, limit = 5, more = {}){
       {actions: btn("Open the pull request", {size: "small", variant: "primary", href: r.url})}));
   rows.push(...failing);
   const n = items.length + waiting.length + (more.prs || []).length;
-  const addonNote = more.addons ? `<p class="hint">${more.addons} more ${more.addons === 1 ? "comes" : "come"} from an add-on, not from this project. They are in All of Needs you.</p>` : "";
+  const addonNote = more.addons ? `<p class="hint" data-calm="hide">${more.addons} more ${more.addons === 1 ? "comes" : "come"} from an add-on, not from this project. They are in All of Needs you.</p>` : "";
   return card(null, (rows.join("") || `<p class="hint">Nothing needs you right now.${next ? ` Next scheduled: ${esc(next.project)} ${esc(next.duty)} ${esc(untilAt(next))}.` : ""}</p>`)
     + addonNote + `<p class="hint" style="margin-top:12px"><button class="mlink link" ${act("dockGo", "inbox")}>All of Needs you</button></p>`,
-    {kicker: "Needs you", kcls: n ? "await" : "", count: n, cls: "needs", label: "Needs you"});
+    {kicker: "Needs you", kcls: n ? "await" : "", count: n, cls: "needs", label: "Needs you", attrs: sel && !n ? 'data-calm="hide"' : ""});
 }
 // The harbor map: an optional Map | List toggle at the top of the Projects overview. The project cards are the list; the map is the same projects as berths, in an order. A berth opens the project.
 function fleetStrip(f){
@@ -1472,7 +1472,7 @@ function homeTimeline(){
   const track = document.querySelector(".tl-track"), room = track ? track.clientWidth : innerWidth - (innerWidth > 760 ? 76 : 0) - 56 - (innerWidth > 700 ? 160 : 100);
   const L = tlLast = tl.buildLanes(events, {windowKey: "24h", now, projects: S.projects.map(p => p.name), buckets: Math.max(4, Math.min(48, Math.floor(room / 44)))});
   const body = d && d.now ? (L.total ? `<div class="tl-lanes">${L.lanes.map(l => tlLane(l, L)).join("")}</div>
-      <div id="tl-detail" class="tl-detail" aria-live="polite">${L.total} event${L.total === 1 ? "" : "s"} in the last 24 hours, every project. Hover or focus a marker for detail.</div>`
+      <div id="tl-detail" class="tl-detail" aria-live="polite">${L.total} event${L.total === 1 ? "" : "s"} in the last 24 hours, every project.</div>`
     : `<p class="hint">Nothing has run in the last 24 hours.</p>`) : `<p class="hint">Reading the ledger…</p>`;
   return card(null, body, {kicker: "Fleet timeline", cls: "timeline-card", attrs: 'data-calm="hide"', count: "last 24 hours", actions: `<button class="mlink link" ${act("dockGo", "timeline")}>Open the full timeline</button>`, label: "Fleet timeline"});
 }
@@ -1499,7 +1499,7 @@ function liveRow(i, o = {}){
   const pr = i.pr ? pill(i.pr.draft ? "" : "running", (i.pr.draft ? "draft " : "") + "PR #" + i.pr.number) : "";
   const title = fromSrc ? `${esc(i.agent)} ${pill("", "agent source")}` : `${o.project === false ? "" : esc(i.project || "Other") + " "}${pill("", duty ? "duty" : "session")}`;
   return `<div class="live-row" data-kind="${esc(i.kind)}" data-state="${esc(i.state)}">${li({title, end: st + pr,
-    sub: `${where && where + "<br>"}${esc(agent)} · ${esc(i.doing)} · ${esc(minWords(i.minutes))}${!i.project && !fromSrc ? "<br>Not in a registered project." : ""}`})}</div>`;
+    sub: `${where && where + "<br>"}<span${duty ? "" : ' data-calm="hide"'}>${esc(agent)} · </span>${esc(i.doing)} · ${esc(minWords(i.minutes))}${!i.project && !fromSrc ? "<br><span data-calm=\"hide\">Not in a registered project.</span>" : ""}`})}</div>`;
 }
 const liveSplit = items => ({work: items.filter(i => i.state === "working"), wait: items.filter(i => i.state === "idle" && i.waiting_on_owner), idle: items.filter(i => i.state === "idle" && !i.waiting_on_owner)});
 // Home: one line per session or duty working or waiting for you, the quiet ones folded into "N idle sessions", the finished ones not shown.
@@ -1537,10 +1537,10 @@ function liveWorkCard(project){
   const blocks = names.map(n => ({n, html: liveProject(n, L)})).filter(b => b.html);
   const idle = names.length - blocks.length;
   const body = liveHeader() + (blocks.length
-    ? blocks.map(b => (project ? "" : `<h3 class="live-proj" data-live-project="${esc(b.n)}">${esc(b.n || "Other (not in a registered project)")}</h3>`) + b.html).join("") + (!project && idle ? `<p class="hint">${idle} ${plural(idle, "project has", "projects have")} nothing in flight.</p>` : "")
-    : `<p class="hint">${project ? "Nothing is in flight in this project." : "Nothing is in flight in any project."} No worktree has changes, an open pull request or a session working in it.</p>`);
+    ? blocks.map(b => (project ? "" : `<h3 class="live-proj" data-live-project="${esc(b.n)}">${esc(b.n || "Other (not in a registered project)")}</h3>`) + b.html).join("") + (!project && idle ? `<p class="hint" data-calm="hide">${idle} ${plural(idle, "project has", "projects have")} nothing in flight.</p>` : "")
+    : `<p class="hint">${project ? "Nothing is in flight in this project." : "Nothing is in flight in any project."}</p>`);
   const n = L.items.filter(i => i.state !== "finished" && (!project || i.project === project)).length;
-  return `<div id="live-work" tabindex="-1">${card(null, body, {kicker: "Live work", label: "Live work", cls: "live-work", count: n ? `${n} running or open` : null,
+  return `<div id="live-work" tabindex="-1"${project && blocks.length ? "" : ' data-calm="hide"'}>${card(null, body, {kicker: "Live work", label: "Live work", cls: "live-work", count: n ? `${n} running or open` : null,
     actions: `<button class="mlink link" ${act("go", "fleet")}>Open the full fleet view</button>`})}</div>`;
 }
 function liveJump(){ if(sel) go("projects"); else openProjects(); focusSoon("#live-work"); }
@@ -1564,13 +1564,13 @@ function projectCard(o, opts = {}){
   const failing = (opts.prs || []).length, failNote = failing ? `<b>${failing}</b> pull request${failing === 1 ? "" : "s"} with failing checks` : "";
   const needs = o.needs ? `<b>${o.needs}</b> ${plural(o.needs, "thing")}${o.top ? ": " + esc(short(String(o.top.text || ""), 110)) : ""}${failNote ? "; " + failNote : ""}` : failNote || "Nothing needs you.";
   const last = o.last_run ? `${esc(o.last_run.duty)}, ${pill(verdictClass(o.last_run.verdict), o.last_run.verdict)} ${esc(ago(o.last_run.at))}` : "No run recorded yet.";
-  const dl = `<dl class="pj-facts"><div><dt>Needs you</dt><dd>${needs}</dd></div><div><dt>Last run</dt><dd>${last}</dd></div>
+  const dl = `<dl class="pj-facts"><div${o.needs || failNote ? "" : ' data-calm="hide"'}><dt>Needs you</dt><dd>${needs}</dd></div><div><dt>Last run</dt><dd>${last}</dd></div>
       <div><dt>Spend</dt><dd>${usd(o.spend_today)} today, ${usd(o.spend_week)} in 7 days</dd></div>
-      <div><dt>Missions</dt><dd>${o.missions_open} open, ${o.missions_done} finished</dd></div></dl>`;
+      <div data-calm="hide"><dt>Missions</dt><dd>${o.missions_open} open, ${o.missions_done} finished</dd></div></dl>`;
   const act1 = opts.open === false ? "" : btn("Open", {variant: "primary", size: "small", click: act("openProject", o.name), attrs: `aria-label="Open ${esc(o.name)}"`});
   const ready = opts.open === false ? "" : `<button class="mlink link" ${act("openProject", o.name, true)} aria-label="Is ${esc(o.name)} ready?">Ready?</button>`;
   const own = opts.open === false;                           // on the project's own page the heading above already names it and gives the stack sentence
-  return card(own ? "At a glance" : o.name, `${o.stack && !own ? `<p class="sub pj-stack">${esc(o.stack)}</p>` : ""}${dl}${act1 || ready ? `<div class="btns pj-go">${act1}${ready}</div>` : ""}`,
+  return card(own ? "At a glance" : o.name, `${o.stack && !own ? `<p class="sub pj-stack" data-calm="hide">${esc(o.stack)}</p>` : ""}${dl}${act1 || ready ? `<div class="btns pj-go">${act1}${ready}</div>` : ""}`,
     {cls: "pj-card", tone: st[2], label: o.name, actions: pill(st[1], st[0]), attrs: `data-project="${esc(o.name)}" data-state="${esc(o.state)}"`});
 }
 function openProject(name, ready){
@@ -1594,7 +1594,7 @@ function projectsOverview(){
   const f = homeFacts(), ov = (S.overview || []).filter(o => S.projects.some(p => p.name === o.name));
   const cards = ov.length ? `<div class="pj-grid">${ov.map(o => projectCard(o)).join("")}</div>`
     : emptyState({inline: true, title: "The project summaries could not be read just now.", body: "The pages of each project are still under the tabs. This page tries again by itself."});
-  return `<div class="stack">${calmHide(fleetStrip(f))}${cards}${addonsStrip()}${liveWorkCard("")}${needsCard(f.att, f.waiting)}${calmHide(trajectoryCard(f))}</div>`;
+  return `<div class="stack">${calmHide(fleetStrip(f))}${cards}${calmHide(addonsStrip())}${liveWorkCard("")}${needsCard(f.att, f.waiting)}${calmHide(trajectoryCard(f))}</div>`;
 }
 /* ---- Guardrails: the rules every agent is given for a project. The card is a function of the project and lives in #guardrails-slot; it reads GET /api/guardrails and
    saves the full ordered list with POST /api/project/guardrails (bin/guardrails.py). The three locked rules are shown, never editable or removable. ---- */
@@ -1709,7 +1709,7 @@ function viewMissions(){
     .sort((a,b) => (b.updated_at||"").localeCompare(a.updated_at||""));
   const panels = S.panels.filter(mine).filter(p => p.status === "done" && !p.superseded_by && hit(p.project,p.discipline,p.subject,p.headline)).sort((a,b)=>(b.started||"").localeCompare(a.started||""));
   const intro = card(null, `<h2 class="card-t">Give the fleet an objective.</h2>
-      <p class="hint" style="margin-top:6px">A draft here is a real record: it survives a refresh and a restart, and you can attach panels to it as evidence. What is not built yet is the rest: turning a draft into a scoped plan, assigning agents, and running it. Saving or editing a draft never starts an agent or writes to GitHub.</p>
+      <p class="hint" style="margin-top:6px">Saving a draft starts nothing.</p>
       <div class="btns" style="margin-top:14px">${btn(missionOpen ? "Cancel" : "New mission draft", {variant: sel ? "" : "primary", click: act("toggleMissionForm")})}${btn("Browse panels", {click: act("go", "panels")})}</div>`,
       {kicker: `${missions.length} ${plural(missions.length, "draft")} saved · no execution yet`});
   const list = missions.length ? missions.map(m => `<button class="mission-li" ${act("openMission", m.id)}><span class="t">${esc(m.objective)}</span>
@@ -1727,7 +1727,7 @@ function viewInbox(){
   // Add-on items are not tied to a project: say so once, and say how to see only them. One from an add-on that is not installed here cannot be chosen as a scope.
   const ad = alerts.filter(x => x.addon), gone = ad.find(x => !x.addon.installed), cur = scopeAddon ? addonList().find(a => a.id === scopeAddon) : null;
   const scopeNote = cur ? `<p class="hint" style="margin-bottom:var(--s4)">Showing only items from the add-on ${esc(cur.label)}. Choose All projects in the scope box to see everything.</p>`
-    : ad.length ? `<p class="hint" style="margin-bottom:var(--s4)">Items marked Add-on come from an add-on, not from one of your projects, so they show under every project.${ad.some(x => x.addon.installed) ? " Choose the add-on in the scope box to see only its items." : ""}${gone ? ` ${esc(gone.addon.label)} is not installed here, so it cannot be chosen as a scope.` : ""}</p>` : "";
+    : ad.length ? `<p class="hint" data-calm="hide" style="margin-bottom:var(--s4)">Items marked Add-on come from an add-on, not from one of your projects, so they show under every project.${ad.some(x => x.addon.installed) ? " Choose the add-on in the scope box to see only its items." : ""}${gone ? ` ${esc(gone.addon.label)} is not installed here, so it cannot be chosen as a scope.` : ""}</p>` : "";
   if(!alerts.length) return info + (cur ? `<p class="hint" style="margin-bottom:var(--s4)">Showing only items from the add-on ${esc(cur.label)}. Choose All projects in the scope box to see everything.</p>` : "")
     + emptyState({kicker: "All quiet", title: cur ? `Nothing from ${cur.label} needs you right now.` : "Nothing needs you right now.", body: "No live alerts or local blocker verdicts from the last 24 hours. Older events are in the Ledger.", label: "Open the Ledger", click: act("go", "ledger")});
   return info + scopeNote + card(null, alerts.map(x => `<div class="attn"><span class="ico ${x.blocker === "config" ? "bad" : "await"} li-ico" style="display:grid;place-items:center;width:34px;height:34px;border-radius:8px;flex:none">${slIcon("warn")}</span>
@@ -1929,7 +1929,7 @@ function tkRowHtml(t, d){
   const where = t.source === "github" ? (t.url ? `<a href="${esc(safeUrl(t.url))}" target="_blank" rel="noopener">issue #${esc(t.issue)} ↗</a>` : `issue #${esc(t.issue)}`)
     : t.branch ? `branch <code class="tk-sel">${esc(t.branch)}</code>` : "kept on this computer";
   const review = t.status === "review" && t.source === "local"
-    ? `<span class="tk-review">${t.review ? `Review it with <code class="tk-sel">${esc(t.review)}</code>. ` : ""}What now: review it, merge it yourself, or connect a repo to run the reviewers.</span>` : "";
+    ? `<span class="tk-review">${t.review ? `Review it with <code class="tk-sel">${esc(t.review)}</code>. ` : ""}<span data-calm="hide">What now: review it, merge it yourself, or connect a repo to run the reviewers.</span></span>` : "";
   const go = t.status === "open" && d.cycle ? btn("Start a mission", {size: "small", click: t.source === "github" ? act("tkMission", null, t.issue) : act("tkMission", t.id, null)}) : "";
   return li({title: `<span class="mono">#${esc(t.id)}</span> ${esc(t.title)}`, sub: `${where}${review ? `<br>${review}` : ""}`, end: `${pill(tone, word)}${go}`});
 }
@@ -1947,14 +1947,14 @@ function ticketsCard(project){
   const status = busy ? callout("running", TK.filing ? "Filing" : "Drafting", TK.filing ? `Filing ${TK.filing.n} ${plural(TK.filing.n, "issue")} on ${esc(TK.filing.repo)}. This takes a few seconds.`
       : "The planner is reading the project and drafting. This can take a minute and costs a few cents; nothing is filed yet.", {}).replace("<div ", `<div role="status" `) : "";
   const err = TK.error && !busy ? callout("blocked", "Nothing was kept", esc(TK.error)) : "";
-  const box = `${calmHide(`<p class="hint">Say what you want built, in your own words. The planner reads the project and drafts one to five tickets for you to check. Nothing is filed until you click.${d.stack ? ` It sees this stack: ${esc(d.stack)}` : ""}</p>`)}
+  const box = `${calmHide(`<p class="hint">You get one to five tickets to check. Nothing is filed until you click.</p>`)}
     ${slTextarea({id: "tk-request", label: "What do you want built?", rows: 4, value: TK.request, attrs: `maxlength="${TK_LIMIT}" ${busy ? "disabled" : ""} ${actOn("input", "tkRequest", T.value)}`})}
-    <p class="sub" id="tk-count">${tkCount(TK.request.length)}</p>
+    <p class="sub" id="tk-count" data-calm="hide">${tkCount(TK.request.length)}</p>
     <div class="btns">${btn("Draft tickets", {variant: drafts.length ? "" : "primary", click: act("tkDraft"), disabled: busy || !TK.request.trim(), attrs: 'id="tk-draft"'})}
       <span class="sub">Costs a few cents. Nothing is filed.</span></div>`;
   const draftsHtml = drafts.length ? `<div class="sec-h">${drafts.length === 1 ? "A draft" : drafts.length + " drafts"} to check, nothing filed yet</div>${drafts.map((dr, i) => tkDraftHtml(dr, d, i === 0, busy)).join("")}` : "";
   const open = tickets.some(t => t.status === "open");
-  const cycleNote = open && !d.cycle ? `<div class="note-line">To start a mission from a ticket, switch on full cycles for ${esc(project)}: add <code>"cycle": true</code> to its entry in <code>config/projects.json</code>. Quarterdeck does not edit that file for you.</div>` : "";
+  const cycleNote = open && !d.cycle ? `<div class="note-line">Building a ticket here is not switched on yet. ${btn("Allow it on the Work page", {size: "small", click: act("go", "work")})}</div>` : "";
   const list = `<div class="sec-h">Tickets${tickets.length ? " · " + tickets.length : ""}</div>${cycleNote}<div id="tk-list" tabindex="-1" role="group" aria-label="Tickets">${tickets.length ? tickets.map(t => tkRowHtml(t, d)).join("")
     : `<p class="hint">No tickets yet. Draft some above.</p>`}</div>`;
   return card("New ticket", box + status + err + draftsHtml + list, {kicker: "Tickets · " + project, label: "New ticket", cls: "tk-card"});
@@ -1963,15 +1963,15 @@ function repoOptionsCard(project){
   const d = project ? tkData(project) : null;
   if(!d || d.has_repo) return "";
   const o = Object.fromEntries((d.options || []).map(x => [x.key, x])), busy = TK.repoBusy;
-  const row = (key, title, body) => `<div class="tk-opt"><h3 class="tk-t"><span class="tk-key" aria-hidden="true">${key}</span> ${esc(title)}</h3>${body}</div>`;
+  const row = (key, title, body, fold) => `<div class="tk-opt"${fold ? ' data-calm="hide"' : ""}><h3 class="tk-t"><span class="tk-key" aria-hidden="true">${key}</span> ${esc(title)}</h3>${body}</div>`;
   const a = row("a", (o.a || {}).title || "I already have a GitHub repo", `<div class="tk-form">${slInput({id: "tk-repo", label: "GitHub repo (owner/name)", placeholder: "octocat/hello-world", value: TK.repoName,
       input: actOn("input", "tkRepoName", T.value), keydown: actOn("keydown", "onEnter", "tkRepoSave")})}${btn("Save", {click: act("tkRepoSave"), disabled: busy})}</div>`);
-  const b = row("b", (o.b || {}).title || "I have a GitHub account", `<p>Quarterdeck can make a private repository named <b>${esc(project)}</b> on your GitHub account and connect it. It asks you first, and it works only when GitHub is signed in on this computer.</p>
+  const b = row("b", (o.b || {}).title || "I have a GitHub account", `<p>Makes a private repository named <b>${esc(project)}</b> and connects it. It asks you first.</p>
     <div class="btns">${btn("Create a private GitHub repo", {click: act("tkRepoCreate"), disabled: busy})}</div>
     ${TK.repoMsg ? `<div class="callout blocked" role="alert"><p>${esc(TK.repoMsg)}</p></div>` : ""}`);
   const c = row("c", (o.c || {}).title || "I have no GitHub account", `<p>${esc((o.c || {}).note || "A person has to do this: Quarterdeck never creates an account and never touches a password.")}</p>
-    <ol class="tk-steps">${((o.c || {}).steps || []).map(s => `<li>${esc(s)}</li>`).join("")}</ol>`);
-  const dd = row("d", (o.d || {}).title || "Not now", `<p>The tickets box below keeps tickets on this computer. The crew can build one on a local branch that you review. Nothing goes to GitHub unless you connect a repo and click.</p>`);
+    <ol class="tk-steps">${((o.c || {}).steps || []).map(s => `<li>${esc(s)}</li>`).join("")}</ol>`, true);
+  const dd = row("d", (o.d || {}).title || "Not now", `<p>Tickets stay on this computer, and the crew builds on a local branch.</p>`, true);
   return card("No GitHub repo yet", `<p class="hint">${esc(d.sentence)}</p><div class="tk-opts">${a}${b}${c}${dd}</div>`, {kicker: "Tickets · " + project, label: "No GitHub repo yet", cls: "tk-card"});
 }
 /* ---- Ready: the one checklist that says whether a project is ready for the crew, and the one thing to do next ----
@@ -2084,7 +2084,7 @@ function rdItemBody(i, d){
   return b;
 }
 function readyItemsHtml(items, d){
-  return `<div class="rd-list" role="list">${items.map(i => `<details class="rd-item" role="listitem"${(RD.open[i.key] === undefined ? i.state === "blocked" : RD.open[i.key]) ? " open" : ""}><summary ${act("rdToggle", i.key)}><span class="rd-label">${esc(i.label)}</span>${rdPill(i)}
+  return `<div class="rd-list" role="list">${items.map(i => `<details class="rd-item" role="listitem"${d && !d.ready && i.state !== "blocked" ? ' data-calm="hide"' : ""}${(RD.open[i.key] === undefined ? i.state === "blocked" : RD.open[i.key]) ? " open" : ""}><summary ${act("rdToggle", i.key)}><span class="rd-label">${esc(i.label)}</span>${rdPill(i)}
     <span class="sub">${esc(rdShort(i.detail))}</span></summary><div class="rd-body">${d ? rdItemBody(i, d) : `<p>${esc(i.detail)}</p>`}</div></details>`).join("")}</div>`;
 }
 function rdOne(d){        // exactly one next step: the checklist's own, except that a ready project with tickets already filed and no sessions hook is shown the hook instead
@@ -2101,8 +2101,8 @@ function readyCard(project){
   if(!project || !d) return "";
   if(d.ready && !RD.show) return "";
   const n = rdOne(d), busy = !!RD.busy || d.running.prove || d.running.docs;
-  const head = d.ready ? `<p class="hint" role="status">${esc(project)} is ready for a first ticket. The rest below is optional.</p>`
-    : `<p class="hint" role="status">${esc(project)} is not ready yet. One thing is left before a ticket makes sense.</p>`;
+  const head = d.ready ? `<p class="hint" role="status">${esc(project)} is ready for a first ticket.</p>`
+    : `<p class="hint" role="status">${esc(project)} is not ready yet. One thing is left.</p>`;
   const proving = d.running.prove || RD.busy === "prove";
   const stopBtn = btn("Stop", {size: "small", click: act("rdProveStop"), attrs: 'id="rd-stop" aria-label="Stop the verify command"'});
   const run = busy ? callout("running", proving ? "Proving" : "Working", proving
@@ -2112,7 +2112,7 @@ function readyCard(project){
   const how = RD.how && !busy ? `<div class="note-line">Run this in a terminal: <code class="tk-sel">${esc(n.command)}</code></div>` : "";
   const go = btn(esc(rdNextLabel(n)), {variant: "primary", click: act("rdNext"), disabled: busy, attrs: 'id="rd-next"'})
     + (d.ready ? btn("Prove it again", {size: "small", click: act("rdProve"), disabled: busy, attrs: 'id="rd-prove-again" aria-label="Run the verify command once more in the sandbox"'}) : "");
-  return card("Is it ready?", `${head}${readyItemsHtml(d.items, d)}${run}${err}${how}<div class="btns rd-go">${go}</div><p class="sub" id="rd-next-line">Next: ${esc(n.text)}</p>${n.kind === "hook" ? `<div class="fr-fix"><code class="fr-cmd" tabindex="0">${esc(n.command)}</code></div>` : ""}`,
+  return card("Is it ready?", `${head}${readyItemsHtml(d.items, d)}${run}${err}${how}<div class="btns rd-go">${go}</div><p class="sub" id="rd-next-line" data-calm="hide">Next: ${esc(n.text)}</p>${n.kind === "hook" ? `<div class="fr-fix"><code class="fr-cmd" tabindex="0">${esc(n.command)}</code></div>` : ""}`,
     {kicker: "Ready? · " + project, label: "Is it ready?", cls: "rd-card"});
 }
 function readyLink(project){
@@ -2221,7 +2221,7 @@ function cycleCard(quiet){
   if(p && !p.cycle) return quiet ? "" : `<div class="note-line">${esc(p.name)} has not opted in to full cycles. To allow them, ${optIn}.</div>`;
   if(!p && !ok.length) return quiet ? "" : `<div class="note-line">No project has opted in to full cycles. To allow them, ${optIn}.</div>`;
   const who = p ? p.name : "";
-  return card(null, `<p class="hint">Takes one issue through the whole chain: requirements, a plan, the build, tests written from the requirements alone, the reviewers, and fixes to what they find. It opens a pull request and stops. You read it and merge it.</p>
+  return card(null, `<p class="hint">Takes one issue to a reviewed pull request, then stops for you.</p>
     <div class="btns" style="margin-top:var(--s3)">${btn("Start a full cycle", {variant: "primary", click: act("openCycleDialog", who)})}</div>`,
     {kicker: "Full cycle" + (who ? " · " + who : ""), label: "Start a full cycle", cls: "cycle-card"});
 }
@@ -2536,8 +2536,8 @@ function connCreds(c, a){
 }
 // What one account says about itself: the refresh time, the last error, what it still needs.
 function connFacts(c, a){
-  const last = a.last_at ? `Last refreshed ${esc(ago(a.last_at))}.` : c.local ? "" : "Not refreshed yet.";
-  return `<p class="sub">${last}${c.minutes && !c.local ? ` Checks every ${c.minutes} minutes.` : ""}</p>
+  const last = a.last_at ? `Refreshed ${esc(ago(a.last_at))}.` : c.local ? "" : "Not refreshed yet.";
+  return `<p class="sub">${last}${c.minutes && !c.local ? `<span data-calm="hide"> Checks every ${c.minutes} minutes.</span>` : ""}</p>
       ${a.error ? `<sl-alert variant="danger" open style="margin-top:12px"><sl-icon slot="icon" name="exclamation-octagon"></sl-icon>${esc(a.signin && /_oauth\.py/.test(a.error) ? `Not ${a.signin.kind === "facebook" ? "connected to Facebook" : "signed in with Google"} yet.` : a.error)}</sl-alert>` : ""}
       ${a.state === "needs set-up" ? `<p class="sub">Still needs: ${esc(a.missing.join(", "))}.</p>` : ""}`;
 }
@@ -2607,7 +2607,7 @@ function connRow(c){
   return `<section class="card conn" id="conn-${esc(c.id)}"><div class="conn-h"><h2>${esc(c.label)}</h2>${pill(connCls(c), connWords[c.state] || c.state)}
       <div class="conn-end">${c.local ? "" : slSwitch(c.enabled ? "On" : "Off", {checked: c.enabled, change: actOn("change", "connEnable", c.id, T.checked, ""), attrs: `aria-label="${esc(c.label)} on or off"`})}
       <sl-icon-button name="question-circle" label="How to connect ${esc(c.label)}" ${act("connHelp", c.id)}></sl-icon-button></div></div>
-    <div class="conn-body">${esc(c.what)} ${pill(c.verified ? "good" : "", c.verified ? "Tested" : "Not tested")}${extra.length ? `<p class="sub">This is the default account. The others are below.</p>` : ""}
+    <div class="conn-body">${esc(c.what)} ${pill(c.verified ? "good" : "", c.verified ? "Tested" : "Not tested")}${extra.length ? `<p class="sub">Default account</p>` : ""}
       ${connFacts(c, c)}${connCreds(c, d)}${connSigninBlock(c, d)}
       <div class="btns">${connTestBtn(c, d)}</div>
       ${extra.map(a => connAcct(c, a)).join("")}
@@ -2632,7 +2632,7 @@ function connHelp(id){
 function viewConnections(){
   if(!connData) return `<div class="stack"><sl-skeleton effect="sheen" style="height:120px"></sl-skeleton><sl-skeleton effect="sheen" style="height:120px"></sl-skeleton></div>`;
   const rows = connData.services, on = rows.filter(c => c.state === "ok").length;
-  return `<p class="hint" style="margin-bottom:var(--s4)"><b>${on} of ${rows.length} working.</b> Nothing here is read until you switch a service on.</p>` + storeCard(connData.store) + rows.map(connRow).join("") + agentSourcesCard(connData.agent_sources);
+  return `<p class="hint" style="margin-bottom:var(--s4)"><b>${on} of ${rows.length} working.</b> Off means nothing is read.</p>` + storeCard(connData.store) + rows.map(connRow).join("") + agentSourcesCard(connData.agent_sources);
 }
 // "Add an agent source": a read-only list of agents or tasks from a small JSON API you already have (bin/agentsources.py). The token goes to the same store as the other credentials.
 const AS_FIELDS = [["name", "Name"], ["url", "Address"], ["token", "Token (if it needs one)"], ["list", "Path to the list"], ["f-name", "Field: name"], ["f-status", "Field: status"], ["f-last_run", "Field: last run (optional)"], ["f-detail", "Field: one short detail (optional)"]];
@@ -2827,7 +2827,7 @@ function limitsCard(d){
     const note = (x.value == null ? "No limit is set. " : (x.value === x.default ? `The default, ${usd(x.default)}. ` : `The default is ${usd(x.default)}. `)) + why;
     return `<div class="set-row">${slInput({id: "set-lim-" + k, label: label + ", in dollars", type: "number", value: x.value == null ? "" : x.value, placeholder: x.default == null ? "No limit" : x.default, attrs: 'step="0.01" min="0.01"', help: note})}${loose ? '<span class="pill warn">above the default</span>' : ""}</div>`;
   }).join("");
-  return `<p class="sub">Dollars as the Claude CLI counts them. On a plan, they measure how much of your usage a run takes. Spent today: ${usd(L.spent_today || 0)}. Leave a box empty to use the default.</p>
+  return `<p class="sub">Spent today: ${usd(L.spent_today || 0)}. <span data-calm="hide">Dollars as the Claude CLI counts them; on a plan they measure usage. An empty box uses the default.</span></p>
     <form class="conn-cred" ${actOn("submit", "seq", ["setLimitsSave"], ["preventDefault"])}>${fields}
       <div class="set-row">${slInput({id: "set-capday", label: "Daily cap for the API key, in dollars", type: "number", value: capNow, placeholder: "No cap", attrs: 'step="any" min="0"', help: `Counts only calls billed to the API key (${usd((d.billing && d.billing.api_spent_today) || 0)} today). It is separate from the per-day limit above. Empty means no cap.`})}</div>
       <div class="btns">${btn("Save limits", {size: "small", attrs: 'type="submit"'})}</div></form>`;
@@ -2951,7 +2951,7 @@ function fleetJob(sid, j){
   const jobBtn = a => { const armed = fleetArmed === k + ":" + a;
     return btn(armed ? "Confirm " + lbl[a].toLowerCase() : lbl[a], {size: "small", variant: armed ? "primary" : "", click: act("fleetAct", sid, j.id, a)}); };
   return card(j.name, `<p class="sub">${esc(j.what)}</p>
-      <p class="mono sub">${j.schedule ? esc(j.schedule) + " · " : ""}${j.next ? "next " + esc(j.next) + " · " : ""}last activity ${esc(agoS(j.last_activity_ago))}</p>
+      <p class="mono sub">${j.schedule ? esc(j.schedule) + " · " : ""}${j.next ? "next " + esc(j.next) : ""}<span data-calm="hide">${j.next ? " · " : ""}last activity ${esc(agoS(j.last_activity_ago))}</span></p>
       <div class="btns" style="margin-top:var(--s3)">${(j.actions || []).map(jobBtn).join("")}</div>
       <sl-details summary="Log" data-fk="${esc(k)}" ${fleetOpen.has(k) ? "open" : ""} style="margin-top:var(--s3)"><pre class="fleet-log">${esc((j.log || []).join("\n") || "No log lines yet.")}</pre></sl-details>`,
     {kicker: "Job", actions: pill(j.state === "on" ? "running" : "", j.pill || (j.state === "on" ? "running" : j.state === "paused" ? "paused" : "unknown")), tone: j.state === "on" ? "running" : ""});
@@ -3073,7 +3073,7 @@ function crewRow(r){
     + (can ? btn("Log", {size: "small", variant: "text", click: act("seq", ["go", "log"], ["showLog", `${duty}-${a ? a.project : project}`])}) : "")
     + (project && st !== "off" ? btn("Turn off", {size: "small", variant: "text", click: act("crewDisable", project, duty), attrs: `data-disable="${esc(duty)}" aria-label="Turn off the ${esc(duty)} for ${esc(project)}"`}) : "");
   return `<div class="crew-row tone-${st}">${li({title: `<span class="mono">${esc(duty)}</span>${sel ? "" : ` <span class="crew-proj">${esc(where)}</span>`} ${badge}`,
-    sub: `${esc(crewMod.sentence(duty, r.role))}${line && `<br><span class="crew-last">${line}</span>`}`, end})}</div>`;
+    sub: `${esc(crewMod.sentence(duty, r.role))}${line && `<br><span class="crew-last"${st === "idle" ? ' data-calm="hide"' : ""}>${line}</span>`}`, end})}</div>`;
 }
 const suggestedOf = project => ((S.projects.find(x => x.name === project) || {}).suggested) || [];
 // One line in the folded Available list: the name, what it does, why the scan suggests it (when it does) and, for a chosen project, a button that turns it on.
@@ -3151,7 +3151,7 @@ function ownAgents(){
   if(!sel){
     const rows = names.filter(n => !(ownAg[n] || {}).data || ownAg[n].data.agents.length).map(n => { const o = ownAg[n] || {}, c = o.data ? o.data.agents.length : null;
       return li({title: `<span class="mono">${esc(n)}</span>`, sub: c == null ? (o.bad ? "Could not be read." : "Looking.") : `${c} ${plural(c, "agent")} of its own`}); }).join("") || `<p class="hint">No project has agents of its own.</p>`;
-    return card(title, `${rows}<p class="hint">Choose a project to see its agents and what Quarterdeck's crew covers for it.</p>`, {label: title});
+    return card(title, `${rows}<p class="hint" data-calm="hide">Choose a project to see its agents and what Quarterdeck's crew covers for it.</p>`, {label: title});
   }
   const o = ownAg[sel] || {};
   if(!o.data) return o.bad ? `<p class="hint">This project's agents could not be read.</p>` : "";
@@ -3164,7 +3164,7 @@ function ownAgents(){
     return li({title: esc(g.title), sub: c.fits.length ? `Suggested match, not confirmed: ${c.fits.map(esc).join(", ")}.`
       : `No agent of its own: Quarterdeck's <span class="mono">${esc(g.duties[0])}</span> covers this.`}); }).join("");
   return card(title, `${list}<h3 class="crew-cov">Which jobs are covered</h3>${cov}
-    <p class="hint">Quarterdeck cannot run a project's own agents yet. That would be a later step, and one you switch on yourself.</p>`,
+    <p class="hint" data-calm="hide">Quarterdeck cannot run a project's own agents yet. That would be a later step, and one you switch on yourself.</p>`,
     {count: `${ag.length} ${plural(ag.length, "agent")}`, label: title});
 }
 function runRead(){
@@ -3268,7 +3268,7 @@ function viewSpend(){
     : emptyState({inline: true, title: "No spend recorded yet.", body: "Each model call is counted here once it has run."}), {kicker: "By day", count: "last 7 days", label: "By day"});
   const fixTable = card(null, tbl(["Item", "Tier", "Outcome", "Calls", ["Cost"]], fixes.map(f => `<tr><td class="g">${esc(f.rec ? f.rec.title : f.k)}</td><td>${esc(f.rec && f.rec.tier || "")}</td><td>${esc(f.rec && f.rec.status || "")}</td><td>${f.calls}</td><td class="r">${usd(f.cost)}</td></tr>`).join(""), {none: "No fix has run since spend tracking started."}),
     {kicker: "What each fix cost", count: "filing to verdict", flush: true, label: "What each fix cost"});
-  const settings = card(null, `<p class="hint">Models follow the fleet's policy: mechanical work on Haiku, routine work and review on Sonnet, intricate or hard-to-reverse work on Opus.</p>
+  const settings = card(null, `<p class="hint" data-calm="hide">Models follow the fleet's policy: mechanical work on Haiku, routine work and review on Sonnet, intricate or hard-to-reverse work on Opus.</p>
       <div class="cluster" style="margin-top:var(--s3)">${Object.entries(sp.roles || {}).map(([r, m]) => pill("", `${r}: ${m}`)).join("")}</div>
       <div class="cluster" style="margin-top:var(--s2)">${Object.entries(sp.tiers || {}).map(([r, m]) => pill("running", `fix, ${r}: ${m}`)).join("")}</div>
       <div class="cluster" style="margin-top:var(--s2)">${pill("", "planning: " + sp.planning)}${pill("", "per-call cap: " + (sp.call_budget ? usd(Number(sp.call_budget)) : "off"))}${pill(b ? "" : "warn", "daily budget: " + (b ? usd(b) : "not set"))}</div>
@@ -3667,13 +3667,13 @@ function viewLedger(){
       let j = i;
       while(j < runs.length && routine(runs[j]) && runs[j].duty === r.duty && runs[j].project === r.project) j++;
       if(j - i > 1){
-        rows.push(`<tr class="rollup"><td>${ago(runs[j-1].at)}</td>${sel ? "" : `<td>${esc(r.project)}</td>`}
+        rows.push(`<tr class="rollup" data-calm="hide"><td>${ago(runs[j-1].at)}</td>${sel ? "" : `<td>${esc(r.project)}</td>`}
           <td>${esc(r.duty)}</td><td>${pill("", "routine")}</td><td>${j - i} routine runs, nothing found</td></tr>`);
         i = j; continue;
       }
     }
     const key = ledgerKey(r), open = ledgerOpen.has(key);
-    rows.push(`<tr class="ledger-row" data-lkey="${esc(key)}" tabindex="0" role="button" aria-expanded="${open}" ${act("toggleLedger", key)}
+    rows.push(`<tr class="ledger-row"${rows.length >= 25 && !open ? ' data-calm="hide"' : ""} data-lkey="${esc(key)}" tabindex="0" role="button" aria-expanded="${open}" ${act("toggleLedger", key)}
         ${actOn("keydown", "onActivateKey", "toggleLedger", key)}>
       <td class="nowrap"><span class="caret">${slIcon(open ? "chevron-down" : "chevron-right")}</span>${ago(r.at)}</td>${sel ? "" : `<td class="g mono">${esc(r.project)}</td>`}
       <td class="mono">${esc(r.duty)}</td>
@@ -3750,7 +3750,7 @@ function openShowcase(id){
         ? btn("Unpublish and remove access", {click: act("unpublishShowcase", s.id)})
         : btn("Save changes", {variant: "primary", click: act("saveShowcaseEdit", s.id)}) + btn("Publish and make public", {click: act("publishShowcase", s.id)})}
     </div>
-    ${s.status==='published' ? `<p class="hint" style="margin-top:12px">Published items are edited by unpublishing first. An approval should apply to exactly what was reviewed, not a version quietly changed after.</p>` : ""}
+    ${s.status==='published' ? `<p class="hint" data-calm="hide" style="margin-top:12px">Published items are edited by unpublishing first. An approval should apply to exactly what was reviewed, not a version quietly changed after.</p>` : ""}
     <h2>Public preview</h2>
     <p class="hint">Exactly the fields <code>/api/showcase/public</code> would return once published:</p>
     <pre class="diff" style="padding:12px;color:var(--ink-2)">${esc(JSON.stringify({id:s.id,title:s.title,summary:s.summary,before:s.before,after:s.after,role:s.role,synthetic:s.synthetic,published_at:s.published_at}, null, 2))}</pre>`;
@@ -3815,7 +3815,7 @@ function openMission(id){
     ${slTextarea({id: "mid-objective", label: "Objective", rows: 2, value: m.objective, attrs: dis})}
     <div class="field-row">${slTextarea({id: "mid-constraints", label: "Constraints", rows: 2, value: m.constraints, attrs: dis})}${slTextarea({id: "mid-success", label: "Success criteria", rows: 2, value: m.success_criteria, attrs: dis})}</div>
     ${m.status === "draft" ? `<div class="btns">${btn("Save changes", {variant: "primary", click: act("saveMissionEdit", m.id)})}</div>`
-      : `<p class="hint">Real work has started from this mission. The brief it started from is kept as a read-only record, not edited after the fact.</p>`}
+      : `<p class="hint" data-calm="hide">Real work has started from this mission. The brief it started from is kept as a read-only record, not edited after the fact.</p>`}
     <h2>Evidence</h2>
     ${m.links.panels.length ? m.links.panels.map(pid => missionEvidenceRow(pid)).join("") : `<p class="hint">No evidence linked yet.</p>`}
     ${panels.length ? `<div class="field-row" style="margin-top:var(--s3)">${slSelect({id: "mid-panel", label: "Panel to link", cls: "nolabel", size: "small", value: panels[0].id, options: panels.map(p => [p.id, p.subject || p.headline || p.discipline + " panel"])})}
@@ -3829,7 +3829,7 @@ function openMission(id){
 }
 const PERM_PILL = {"read-only":"", "local-write":"", "github-write":"warn", "unclassified":"bad"};
 function missionPlanBody(m){
-  if(!m.plan) return `<p class="hint">No plan yet. A plan lists which of ${esc(m.project)}'s registered duties would take part, in the order they were registered, what each would actually be allowed to do, and its historical cost where there is one.</p>
+  if(!m.plan) return `<p class="hint">No plan yet. A plan lists who would take part, what each may do and what it has cost before.</p>
     <div class="btns">${btn("Propose a plan", {variant: "primary", click: act("proposeMissionPlan", m.id)})}</div>`;
   const current = m.plan_approved_revision === m.plan_revision;
   const dry = S.system.dry_run;
@@ -3849,9 +3849,9 @@ function missionPlanBody(m){
         ${canStartPanel ? btn("Start with a spec panel", {variant: "primary", click: act("startMissionPanel", m.id)})
           : `<span class="hint">${esc(m.project)} has no panel duty registered, so there is nothing here that can start from an objective alone.</span>`}
       </div>
-      <p class="hint" style="margin-top:var(--s2)">Starts one real thing: a spec panel seeded with this objective, tagged so it shows up below. Nothing chains automatically after it. The rest of the plan is still your call, one step at a time.</p>`
+      <p class="hint" style="margin-top:var(--s2)">Starts one spec panel on this objective. Nothing else follows by itself.</p>`
       : ""}
-    ${!started && !current ? `<p class="hint" style="margin-top:var(--s2)">Editing the objective, constraints or success criteria after approving invalidates it. The approval is tied to this exact revision, not a standing yes.</p>` : ""}`;
+    ${!started && !current ? `<p class="hint" style="margin-top:var(--s2)">Editing it after this cancels the approval.</p>` : ""}`;
 }
 async function startMissionPanel(id){
   if(!await confirmDlg("Start a spec panel from this mission's objective? This is a real, applied run. It spends real usage and the panel's ruling becomes a real document."))
@@ -3958,7 +3958,7 @@ async function openPanel(id){
         <div class="li"><span class="sub">${(r.support || []).length ? `supported by ${esc((r.support || []).join(", "))}` : ""}${(r.overruled || []).length ? ` · <span class="bad-ink">overruled ${esc((r.overruled || []).join(", "))}</span>` : ""}</span>
           <span class="end fixslot" data-panel="${esc(t.id)}" data-item="${i + 1}" data-project="${esc(t.project)}" data-title="${esc(r.title || "")}"></span></div></div></article>`));
   }
-  body.push(`<h2>How they got there</h2><p class="hint">Everything each seat raised and what the others said about it. Items the chair dropped are here too. This is the argument, not the decision.</p>`);
+  body.push(`<h2>How they got there</h2><p class="hint" data-calm="hide">Everything each seat raised and what the others said about it. Items the chair dropped are here too. This is the argument, not the decision.</p>`);
   (t.items || []).forEach(it => body.push(`<article class="item">
     <header class="ih"><span class="id">${esc(it.seat)}</span><b class="it">${esc(it.title)}</b>${pill(sev(it.severity), it.severity)}</header>
     <div class="ib"><p>${esc(it.claim)}</p><p class="mono sub">${esc(it.where)}</p></div>
@@ -4067,7 +4067,7 @@ async function attachLook(){
     + `</section>
     <section class="at-step" aria-labelledby="at-h3"><h3 id="at-h3" tabindex="-1">Step 3 of 5 · Missing docs</h3>
       <p id="at-docs">${esc(j.ready.docs_line.replace(/\s*\(qtdeck docs.*$/, ""))}</p>
-      ${missing.length ? `<p class="hint">After you attach, the scribe can draft what is missing. It costs a few cents, you read the draft first, and nothing is written to your project until you say so. These are the commands:</p>${missing.filter(w => w === "readme" || w === "architecture").map(docCmd).join("")}` : `<p class="hint">Nothing is missing, so there is nothing to draft.</p>`}</section>
+      ${missing.length ? `<p class="hint">The scribe can draft these for a few cents. You read the draft before anything is written:</p>${missing.filter(w => w === "readme" || w === "architecture").map(docCmd).join("")}` : `<p class="hint">Nothing is missing, so there is nothing to draft.</p>`}</section>
     <section class="at-step" aria-labelledby="at-h4"><h3 id="at-h4" tabindex="-1">Step 4 of 5 · Crew</h3>
       <p>${esc(cap(j.proposal.reasons.duties))}.</p>
       <ul><li><b>Repository</b> ${esc(e.repo || "no GitHub address found")}</li>
@@ -4083,15 +4083,15 @@ async function attachLook(){
       ${slInput({id: "at-lint", label: "Lint command", value: e.lint || "", help: cmdHelp("lint", "None was found. Leave it empty if there is none.")})}
       ${e.typecheck ? slInput({id: "at-typecheck", label: "Type check command", value: e.typecheck, help: cmdHelp("typecheck", "")}) : ""}
       ${slTextarea({id: "at-forbid", label: "Paths the crew may not touch, one per line", rows: 6, value: e.forbidden_paths.join("\n")})}
-      <p class="hint">The build, CI and dependency files the harness already protects cannot be removed.</p>
+      <p class="hint" data-calm="hide">The build, CI and dependency files the harness already protects cannot be removed.</p>
       <div class="sec-h">Standing rules</div>
       <div class="focus-rows" style="flex-direction:column;align-items:flex-start;gap:0">${j.guardrail_options.map((g, i) => slCheckbox(esc(g), {attrs: `data-ag="${esc(g)}" checked${i < 3 ? " disabled" : ""}`})).join("")}</div>
       <p class="hint">Never merging, never pushing to ${esc(e.default_branch)} and never touching secrets stay on.</p>
       ${slCheckbox("Also add an AGENTS.md to the project", {id: "at-agents"})}
-      <p class="hint">Off by default. It would be a small new file in the project. An AGENTS.md that is already there is never changed.</p>
+      <p class="hint">Adds a small new file. An existing AGENTS.md is never changed.</p>
       ${slInput({id: "at-name", label: "Name in Quarterdeck", value: j.proposal.name})}</details></section>
     <section class="at-step" id="at-ready" aria-labelledby="at-h5"><h3 id="at-h5" tabindex="-1">Step 5 of 5 · Ready</h3>
-      <p class="hint">Nothing is run. This is the checklist as it would be right after you attach. The verify command is proven once, later, only when you click.</p>
+      <p class="hint">A preview. Nothing is run.</p>
       ${j.ready ? readyItemsHtml(j.ready.items, null) : ""}
       <div class="btns">${reg ? btn("Open " + esc(reg.name), {variant: "primary", click: act("selectProject", reg.name), attrs: 'id="at-open-registered"'}) : btn("Attach this project", {variant: "primary", click: act("attachAdd")})}</div></section>`;
   atSteps(4);
@@ -4141,7 +4141,7 @@ function renderShowcaseForm(){
     ${slTextarea({id: "sc-role", label: "Your role", rows: 2})}
     <div class="field">${slCheckbox("Label as synthetic / concept content", {id: "sc-synthetic"})}</div>
     <div class="btns">${btn("Save draft", {variant: "primary", click: act("saveShowcaseDraft")})}${btn("Cancel", {click: act("toggleShowcaseForm")})}</div>
-    <p class="hint" style="margin-top:12px">Every field here is exactly what could later be public: write nothing you would not want a stranger to read. Saving never publishes; that is a separate, explicit step.</p>`, {kicker: "New case study draft"}));
+    <p class="hint" style="margin-top:12px">These fields could become public later. Saving does not publish them.</p>`, {kicker: "New case study draft"}));
   if(showcaseDraft){
     $("#sc-title").value = showcaseDraft.title; $("#sc-summary").value = showcaseDraft.summary;
     $("#sc-before").value = showcaseDraft.before; $("#sc-after").value = showcaseDraft.after;
@@ -4157,7 +4157,7 @@ function renderMissionForm(){
     ${slTextarea({id: "mi-objective", label: "Objective", rows: 2, placeholder: "Improve onboarding accessibility"})}
     <div class="field-row">${slTextarea({id: "mi-constraints", label: "Constraints", rows: 2, placeholder: "optional"})}${slTextarea({id: "mi-success", label: "Success criteria", rows: 2, placeholder: "optional"})}</div>
     <div class="btns">${btn("Save draft", {variant: "primary", click: act("saveMissionDraft")})}${btn("Cancel", {click: act("toggleMissionForm")})}</div>
-    <p class="hint" style="margin-top:12px">Saved for real: this draft survives a refresh. Nothing runs from it yet. There is no executor behind a mission, so saving or editing never starts an agent or writes to GitHub.</p>`, {kicker: "New mission draft"}));
+    <p class="hint" style="margin-top:12px">Saving a draft starts nothing.</p>`, {kicker: "New mission draft"}));
   if(missionDraft){
     $("#mi-project").value = missionDraft.project; $("#mi-objective").value = missionDraft.objective;
     $("#mi-constraints").value = missionDraft.constraints; $("#mi-success").value = missionDraft.success;
@@ -4201,7 +4201,7 @@ function nwIdeaPaint(msg){
     ${slInput({id: "nw-for", label: "Who is it for?", placeholder: "For example: the people who live on my street"})}
     ${msg ? `<sl-alert variant="danger" open style="margin-top:var(--s3)"><sl-icon slot="icon" name="exclamation-octagon"></sl-icon>${esc(msg)}</sl-alert>` : ""}
     <div class="btns">${btn("Make a brief", {variant: "primary", click: act("nwMakeBrief")})}</div>
-    <p class="hint">It uses model usage on your subscription, usually a minute or two of it. The brief is kept in Quarterdeck's own data folder, linked to ${esc(nwBrief.name || "this project")}, and nothing is written into the new folder unless you ask for that later.</p>`;
+    <p class="hint">This uses a minute or two of model time. Nothing is written into the new folder.</p>`;
 }
 async function nwMakeBrief(){
   const idea = ($("#nw-text").value || "").trim(), aud = ($("#nw-for").value || "").trim();
@@ -4540,7 +4540,7 @@ function viewNotes(){
   const list = rows.length ? rows.map(noteCard).join("")
     : emptyState({inline: true, title: C.total ? "No notes match." : "No notes yet.", body: C.total ? "Change the filters to see more." : "Write one in the box beside this list, or say: Helm, remember to call the dentist."});
   const side = card(null, `<form class="cap-form" ${actOn("submit", "noteAdd", T.ev)}>${slInput({id: "note-new", label: "New note", cls: "nolabel", placeholder: "A thought or a task", attrs: 'maxlength="1000"'})}${btn("Save", {variant: "primary", attrs: 'type="submit"'})}</form>
-      <p class="sub" style="margin-top:var(--s3)">Saved in <code>${esc(C.path || "state/capture.jsonl")}</code> on this Mac. The file is only ever added to, and it is never sent anywhere. ${C.open || 0} open, ${C.total || 0} in all.</p>`, {kicker: "New note", label: "New note"})
+      <p class="sub" style="margin-top:var(--s3)">Stays on this Mac<span data-calm="hide">, in <code>${esc(C.path || "state/capture.jsonl")}</code></span>.</p>`, {kicker: "New note", label: "New note"})
     + card(null, `<div class="stack">${slInput({id: "note-q", type: "search", label: "Search notes", cls: "nolabel", size: "small", clearable: true, placeholder: "Search notes", value: noteUi.q, input: actOn("input", "noteFilter", "q", T.value)})}</div>`, {kicker: "Find", label: "Find notes", attrs: 'data-calm="hide"'});
   return `<div class="split"><div class="stack">${card(null, list, {kicker: "Notes", count: rows.length, label: "Notes",
       actions: `<span class="btns">${seg("open", "Open", C.open || 0)}${seg("done", "Done", (C.done || []).length)}${seg("all", "All", C.total || 0)}</span>`})}</div><div class="stack">${side}</div></div>`;
@@ -5609,7 +5609,7 @@ function showPrivacy(){
 function showSettingsPreview(){
   closeMobileMenu();
   $("#dtitle").textContent = "Settings · current controls";
-  $("#dbody").innerHTML = `<p class="hint">This is a read-only summary. Change operational settings in the Quarterdeck configuration and use the existing controls in their views.</p>
+  $("#dbody").innerHTML = `<p class="hint" data-calm="hide">This is a read-only summary. Change operational settings in the Quarterdeck configuration and use the existing controls in their views.</p>
     <h2>Run defaults</h2><p>Runs: <b>${S.system.dry_run ? 'report only' : 'write automatically'}</b> · Model: <b>${esc(S.system.model)}</b></p>
     ${btn("Understand write permissions", {variant: "primary", click: act("explainWrites")})}
     <h2>Budget</h2><p>Daily API-equivalent budget: <b>${usd(S.spend.daily_budget)}</b>.</p>
@@ -5639,7 +5639,7 @@ function explainWrites(){
       <li>A change that makes one of this project's local checks worse is refused, and nothing is committed.</li>
       <li>Nothing merges a pull request, ever.</li>
     </ul>
-    <p class="hint">Report only is not a lock. The Fix this button, File as issues, and anything you start with Write for real still write. It only stops a run writing because you forgot.</p>`;
+    <p class="hint">Not a lock: Fix this, File as issues and Write for real still write.</p>`;
   openDrawer(drawerFoot(btn("Close", {variant: "primary", click: act("closeDrawer")})));
 }
 function showGuardrails(){

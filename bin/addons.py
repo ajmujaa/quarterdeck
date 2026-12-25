@@ -31,9 +31,9 @@ import home as _home
 NAME = re.compile(r"[a-z0-9][a-z0-9_]{0,31}")        # becomes ext_<name>.py and the module name, so no dash
 STATUS_FILE = "addons-status.json"
 BUILTIN = {
-    "brain": ("Brain", "One map of your projects, agents and notes, with My rhythm. While it is on, the times and titles of your commits, pull requests, notes and meetings are kept on this computer."),
-    "helm": ("Helm", "The voice assistant at the right of the page. Speech is handled on this computer."),
-    "social": ("Social feeds", "Numbers from LinkedIn, Facebook, Instagram, Threads and X, once you connect them."),
+    "brain": ("Brain", "One map of your projects and agents. It keeps the times and titles of your commits, pull requests, notes and meetings on this computer."),
+    "helm": ("Helm", "A voice assistant. Speech stays on this computer."),
+    "social": ("Social feeds", "Numbers from the social accounts you connect."),
 }
 
 

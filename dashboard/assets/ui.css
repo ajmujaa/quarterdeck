@@ -612,7 +612,7 @@ body.hd-sheet #talk-log{min-height:120px;max-height:30vh}
 .calm .stat-row i.on{background:var(--dim)}
 .calm .c-merge,.calm .c-good{--tl:var(--dimmer)}
 .calm .bb-tools,.calm .bb-size{display:none}.calm .bb-more{display:flex}
-.calm-bar{display:flex;align-items:center;justify-content:space-between;gap:var(--s3);flex-wrap:wrap;margin:0 0 var(--s4);padding:var(--s2) var(--s4);border:1px dashed var(--line-2);border-radius:var(--r-sm);color:var(--dim);font-size:13.5px}
+.calm-bar{display:flex;align-items:center;justify-content:flex-end;gap:var(--s3);flex-wrap:wrap;margin:0 0 var(--s4);border-radius:var(--r-sm);color:var(--dim);font-size:13.5px}
 
 /* ---- 9 page layouts built on the section 6 components: stats, split, toolbar, run cards, tables, lists, drawers, Brain chrome ---- */
 .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:var(--s5)}

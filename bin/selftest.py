@@ -302,7 +302,7 @@ check("the Brain's counts are buttons (stats, area labels, legend), disabled at 
       and "—" not in _bl and "document." not in _bl and "fetch(" not in _bl)
 _nj = (ROOT / "dashboard" / "assets" / "notes.js").read_text()
 check("the Notes view is in the rail, the Home card links to it, edits and promotions go through /api/capture, and Helm answers the three note phrases",
-      all(w in _idx_html for w in ('id:"notes", label:"Notes"', "notes:viewNotes", 'act("go", "notes")', 'action: "edit"', 'action: "promote"', "confirm: kind === \"plan\"", 'case "notedone"', 'case "promote"', 'case "notes"', "on this Mac. The file is only ever added to"))
+      all(w in _idx_html for w in ('id:"notes", label:"Notes"', "notes:viewNotes", 'act("go", "notes")', 'action: "edit"', 'action: "promote"', "confirm: kind === \"plan\"", 'case "notedone"', 'case "promote"', 'case "notes"', "Stays on this Mac"))
       and "—" not in _nj and "document." not in _nj and "fetch(" not in _nj)
 _tlj = (ROOT / "dashboard" / "assets" / "timeline.js").read_text()
 check("the Timeline view is in the rail with windows, lanes, legend, filters remembered per browser, hover/focus detail and click to the Ledger; Home shows the same lanes for every project over the last 24 hours",

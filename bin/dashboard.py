@@ -3289,6 +3289,7 @@ import agentsources
 import fleetview
 import livework
 import projagents
+import team as _team
 from integrations import accounts as integrations_accounts
 from integrations import common as integrations_common
 from integrations import manifest as integrations_manifest
@@ -3687,6 +3688,28 @@ def newproject_api(b):
     except OSError as e:
         return 500, {"error": integrations_common.why_not_saved(e)}
     return 200, {"path": str(dest)}
+
+
+def team_view():
+    """GET /api/team: the new screens' whole picture (bin/team.py), with the jobs the Work page lists."""
+    return _team.view(_team.collect(), _work.rows(), hook=_team.hook_state())
+
+
+def demo_team(w, st):
+    """team.collect()'s rows for Demo mode: invented projects with the invented sessions, and nothing read from disk."""
+    src, projects, _ = w.live_inputs(st)
+    by = {s["project"]: s["sessions"] for s in src if s["project"]}
+    full = lambda x: {"state_ago": x["last_ago"], **x, "runs": x.get("runs") or [{"agent": a, "task": "", "running": True, "started_ago": x.get("state_ago", x["last_ago"]), "ended_ago": None} for a in x["running_agents"]]}
+    return [{"id": n, "name": n, "path": "", "about": str(p.get("summary") or ""), "repo": "", "verify": "", "protected": [], "can_build": n in w.cycle_projects(), "own": [], "notes": {},
+             "enabled": True, "sessions": [full(x) for x in by.get(n, [])]} for n, p in projects.items()]
+
+
+def link_api(b):
+    no_demo("save a link")
+    try:
+        return _team.save_link(b, [s["name"] for s in _team.collect()])
+    except OSError as e:
+        return 500, {"error": integrations_common.why_not_saved(e)}
 
 
 def project_agents_api(name):
@@ -5817,6 +5840,14 @@ class Handler(BaseHTTPRequestHandler):
             nonce = secrets.token_urlsafe(16)                                  # this response's scripts, and no one else's, may run
             return self._send(200, html.replace("__QUARTERDECK_NONCE__", nonce), "text/html; charset=utf-8", nonce=nonce)
 
+        if u.path == "/app":                        # the new screens (docs/decisions/0015): one page of its own, beside the old one until the owner switches
+            try:
+                html = (ROOT / "dashboard" / "app.html").read_text()
+            except OSError:
+                return self._send(500, "dashboard/app.html is missing", "text/plain")
+            nonce = secrets.token_urlsafe(16)
+            return self._send(200, html.replace("__QUARTERDECK_NONCE__", nonce), "text/html; charset=utf-8", nonce=nonce)
+
         if u.path == "/api/health":                 # liveness only (no state, no real data), so it answers in Demo mode too
             return self._send(200, json.dumps(health()))
 
@@ -5872,6 +5903,9 @@ class Handler(BaseHTTPRequestHandler):
                 got = _work.page(_work.ordered([_work.row(r) for r in recs]), {n: {"duties": p["duties"], "cycle": n in w.cycle_projects()} for n, p in demo.PROJECTS.items()},
                                  lambda n: {"tickets": w.ticket_list(n), "drafts": w.ticket_drafts(n)}, est)
                 return self._demo_reply((200, {**got, "drafting": [], "draft_errors": {}, "spent": round(w.spend(w.elapsed())["today"], 2), "budget": 25.0, "request_limit": 2000}))
+            if u.path == "/api/team":               # the made-up projects and sessions, composed by the function the real page uses
+                w = DEMO["world"]; st = w.state()
+                return self._demo_reply((200, _team.view(demo_team(w, st), [_work.row(r) for r in w.cycle_records().values()], saved_links=[])))
             if u.path == "/api/project-agents":     # the made-up projects have no folders: none, and nothing is read from disk
                 return self._demo_reply((200, {"project": (q.get("project") or [""])[0], "agents": [], "coverage": projagents.coverage([])}))
             if u.path == "/api/ready":              # invented inputs, the real checklist code
@@ -5961,6 +5995,11 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(400, json.dumps({"error": "n must be a number"}))
             return self._send(200, json.dumps({"lines": f.read_text(errors="replace").splitlines()[-n:]}))
 
+        if u.path == "/api/team":
+            try:
+                return self._send(200, json.dumps(team_view()))
+            except Exception as e:
+                return self._send(500, json.dumps({"error": _why(e)}))
         if u.path == "/api/project-agents":
             code, body = project_agents_api((q.get("project") or [""])[0])
             return self._send(code, json.dumps(body))
@@ -6266,7 +6305,7 @@ class Handler(BaseHTTPRequestHandler):
 
         for path_, fn_ in (("/api/ticket/draft", ticket_draft_api), ("/api/ticket/file", ticket_file_api), ("/api/ticket/discard", ticket_discard_api), ("/api/ticket/start", ticket_start_api), ("/api/job/action", job_action_api), ("/api/repo", repo_api),
                          ("/api/ready/prove", ready_prove_api), ("/api/ready/prove-stop", ready_prove_stop_api), ("/api/docs/draft", docs_draft_api), ("/api/docs/apply", docs_apply_api), ("/api/decisions/suggest", decisions_suggest_api), ("/api/decisions/pick", decisions_pick_api), ("/api/project/duties", project_duties_api), ("/api/project/verify", project_verify_api),
-                         ("/api/project/guardrails", project_guardrails_api), ("/api/addons", addons_api)):
+                         ("/api/project/guardrails", project_guardrails_api), ("/api/addons", addons_api), ("/api/link", link_api)):
             if u.path == path_:
                 code, body = fn_(b)
                 return self._send(code, json.dumps(body))

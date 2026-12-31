@@ -77,6 +77,19 @@ Home has a **Running now** strip: every session and duty working across your pro
 
 Guardrails, the rules every agent is given for a project, are editable on the project page and with `qtdeck guardrail <project> list|add|remove|move`. Three are locked and cannot be removed: never merge, never push to the default branch, never touch secrets.
 
+## One team for every project
+
+Quarterdeck comes with nine agents as a Claude Code plugin: Router, Designer, Builder, Tester, Reviewer, Screen reviewer, Fixer, Security and Infrastructure. In a project's folder:
+
+```bash
+claude plugin marketplace add /path/to/quarterdeck
+claude plugin install team@quarterdeck --scope local
+```
+
+Then, in Claude Code, `/team:run` followed by one sentence starts a piece of work, and `/team:setup` writes the project's own rules to `.claude/team.md`. The agents work on a branch and never merge. A project that has agents of its own keeps using those.
+
+The screens at `/app` on the dashboard's address show every project's agents and what each one works on, how the projects depend on each other, and what finished.
+
 ## Status
 
 Early. Built and used daily on macOS. The Linux sandbox is run in CI only. Read [SECURITY.md](SECURITY.md) before you trust it with anything you care about.

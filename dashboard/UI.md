@@ -1,5 +1,7 @@
 # Dashboard UI kit
 
+This file is about `index.html`. The screens at `/app` are `app.html`: one file with its own small stylesheet, the system font and no components, light and dark from the system setting (decision 0015).
+
 One stylesheet (`assets/ui.css`), one token scheme, Shoelace web components from `assets/vendor/shoelace` (see `assets/vendor/VENDOR.md`).
 No build step, nothing loads from the internet. One font, Space Grotesk, vendored in `assets/vendor/fonts` (the head and mono tokens are aliases of it, so every use is still named for what it is).
 

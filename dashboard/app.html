@@ -1,0 +1,337 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quarterdeck</title>
+<link rel="icon" href="data:,">
+<style>
+:root{color-scheme:light dark;--bg:#fff;--side:#ececef;--ink:#1d1d1f;--soft:#56565b;--line:#e0e0e4;--edge:#8a8a90;--blue:#0a5fd1;--on:#fff;--pick:#d6d6db;--warn:#a03c00;--warnbg:#fff0e4;--bad:#b3140c;--idle:#a5a5aa}
+@media (prefers-color-scheme:dark){:root{--bg:#1c1c1e;--side:#28282b;--ink:#f2f2f4;--soft:#b4b4ba;--line:#3a3a3e;--edge:#7c7c83;--blue:#6cb0ff;--on:#0b1a2c;--pick:#434348;--warn:#ffb27a;--warnbg:#3b2718;--bad:#ff8f86;--idle:#77777d}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",system-ui,sans-serif}
+h1,h2,h3,p,ul,ol{margin:0;padding:0}
+ul,ol{list-style:none}
+a{color:var(--blue)}
+[hidden]{display:none!important}
+:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+button,input,select,textarea{font:inherit;color:inherit}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:36px;padding:0 15px;border:1px solid var(--edge);border-radius:7px;background:var(--bg);color:var(--ink);font-weight:500;font-size:14px;text-decoration:none;cursor:pointer}
+.btn:hover{background:var(--side)}
+.btn.main{background:var(--blue);border-color:var(--blue);color:var(--on);font-weight:600}
+.btn.bad{color:var(--bad)}
+.btn:disabled{opacity:.55;cursor:default}
+.btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+#shell{display:flex;min-height:100vh}
+#nav{flex:none;width:220px;background:var(--side);padding:18px 12px;border-right:1px solid var(--line)}
+#nav h2{margin:20px 10px 4px;font-size:12px;font-weight:600;color:var(--soft)}
+#nav a{display:flex;justify-content:space-between;align-items:center;gap:8px;min-height:34px;padding:0 10px;border-radius:6px;color:var(--ink);text-decoration:none;font-size:14px}
+#nav a:hover{background:var(--line)}
+#nav a[aria-current]{background:var(--pick);font-weight:600}
+#nav a span:first-child{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#nav .n{color:var(--soft);font-variant-numeric:tabular-nums}
+.asks{color:var(--warn)!important;font-weight:600;white-space:nowrap}
+#page{flex:1;min-width:0;display:flex}
+.top{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:60px;padding:0 24px;border-bottom:1px solid var(--line)}
+.top h1{font-size:18px;font-weight:700;overflow-wrap:anywhere}
+main{flex:1;min-width:0}
+.body{max-width:820px;padding:8px 24px 48px}
+.wide{max-width:none}
+.list{flex:none;width:340px;border-right:1px solid var(--line);padding-bottom:20px}
+.list .top{padding:0 14px 0 22px}
+.list h2{margin:18px 22px 6px;font-size:13px;font-weight:600;color:var(--soft)}
+.item{display:block;width:calc(100% - 16px);margin:0 8px;padding:9px 14px;border:0;border-radius:8px;background:none;text-align:left;cursor:pointer}
+.item:hover{background:var(--side)}
+.item[aria-pressed=true]{background:var(--blue);color:var(--on)}
+.item[aria-pressed=true] *{color:var(--on)!important}
+.item .r{display:flex;justify-content:space-between;gap:10px;font-size:14px}
+.item b{font-weight:600}
+.item .t{color:var(--soft);white-space:nowrap;font-variant-numeric:tabular-nums}
+.item .w{display:block;font-size:14px;overflow-wrap:anywhere}
+.item .p{display:block;font-size:13px;color:var(--soft)}
+.aside{flex:none;width:300px;border-left:1px solid var(--line);padding:22px 24px}
+.aside h2{font-size:15px;font-weight:600}
+.aside h3{margin:18px 0 2px;font-size:14px;font-weight:600}
+.aside p{font-size:14px;overflow-wrap:anywhere}
+.sec{margin-top:26px}
+.sec>h2,.sec>.h h2{font-size:15px;font-weight:600}
+.sec>h2{margin-bottom:8px}
+.h{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin-bottom:8px}
+.row{display:flex;align-items:center;gap:14px;min-height:48px;padding:7px 0;border-top:1px solid var(--line)}
+.row .who{flex:none;width:136px;font-weight:600;overflow-wrap:anywhere}
+.row .what{flex:1;min-width:0;overflow-wrap:anywhere}
+.row small,.soft{color:var(--soft);font-size:13px}
+.row small{display:block}
+.row .t{flex:none;color:var(--soft);font-size:14px;font-variant-numeric:tabular-nums}
+.row.on .t{color:var(--blue);font-weight:600}
+.dot{flex:none;width:9px;height:9px;border-radius:50%;background:var(--idle)}
+.on>.dot{background:var(--blue)}
+.off>.dot{background:none;border:1.5px solid var(--idle)}
+.ask{margin:16px 0;padding:18px 20px;border-radius:10px;background:var(--warnbg)}
+.ask h2,.ask h3{font-size:15px;font-weight:600;color:var(--warn)}
+.note{margin:16px 0;padding:14px 18px;border:1px solid var(--line);border-radius:10px}
+.note h2{font-size:15px;font-weight:600}
+pre{margin:8px 0 0;padding:10px 12px;border-radius:7px;background:var(--side);font:13px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;white-space:pre-wrap;overflow-wrap:anywhere}
+.detail{position:sticky;top:0;max-height:100vh;overflow:auto;padding:30px 40px;max-width:800px}
+.detail>h2{font-size:25px;line-height:1.2;font-weight:700;margin:2px 0 6px;overflow-wrap:anywhere}
+.detail .btns{margin-top:18px}
+.note>.btn{margin-top:10px}
+h1:focus,h2:focus{outline:none}
+label{display:block;margin:16px 0 5px;font-size:14px;font-weight:600}
+input[type=text],select,textarea{width:100%;padding:9px 12px;border:1px solid var(--edge);border-radius:8px;background:var(--bg)}
+textarea{min-height:120px;resize:vertical}
+.empty{padding:40px 24px;max-width:520px}
+.empty h2{font-size:18px;margin-bottom:6px}
+details summary{cursor:pointer;font-weight:600;min-height:36px;display:flex;align-items:center;margin-top:18px}
+.map{position:relative;overflow:auto;padding:0}
+.map svg{position:absolute;left:0;top:0}
+.box{position:absolute;width:200px;min-height:72px;padding:12px 16px;border:1px solid var(--edge);border-radius:10px;background:var(--bg);text-align:left;cursor:pointer}
+.box b{display:block;font-size:15px;font-weight:600;overflow-wrap:anywhere}
+.box small{font-size:13px;color:var(--soft)}
+.box.on{border:2px solid var(--blue)}
+.box.need{border:2px solid var(--warn);background:var(--warnbg)}
+.box[aria-pressed=true]{box-shadow:0 0 0 3px var(--pick)}
+.strip{position:relative;height:22px;margin-bottom:8px;border-radius:4px;background:var(--side)}
+.strip i{position:absolute;top:0;height:22px;min-width:3px;border-radius:2px;background:var(--idle)}
+.strip i.on{background:var(--blue)}
+.row .at{width:76px}
+.hours{position:relative;height:28px;border-bottom:1px solid var(--line);font-size:13px;color:var(--soft)}
+.hours span{position:absolute;transform:translateX(-50%)}
+#msg{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);max-width:90vw;padding:11px 18px;border-radius:9px;background:var(--ink);color:var(--bg);font-size:14px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+@media (max-width:1100px){#page.split{flex-direction:column}.aside{width:auto;border-left:0;border-top:1px solid var(--line)}}
+@media (max-width:820px){
+#shell{flex-direction:column}#nav{width:auto;display:flex;overflow-x:auto;padding:8px;gap:2px;border-right:0;border-bottom:1px solid var(--line)}#nav h2{display:none}#nav a{flex:none;min-height:44px}#nav ul{display:flex}
+#page{flex-direction:column}.list{width:auto;border-right:0}.detail{position:static;max-height:none;padding:22px;border-top:1px solid var(--line)}.body,.top{padding-left:16px;padding-right:16px}.row{flex-wrap:wrap;gap:4px 12px}.row .who~.what{order:3;flex-basis:100%;padding-left:21px}.row .who{flex:1;width:auto}.btn,.item{min-height:44px}}
+</style>
+</head>
+<body>
+<div id="shell" hidden><nav id="nav" aria-label="Quarterdeck"></nav><div id="page"></div></div>
+<div id="gate" class="empty" hidden><h1 style="font-size:22px">Open Quarterdeck from its link</h1><p id="gate-why" style="margin:8px 0"></p><p>In a terminal, run:</p><pre>qtdeck dashboard</pre></div>
+<div id="msg" role="status" aria-live="polite" hidden></div>
+<script nonce="__QUARTERDECK_NONCE__">
+"use strict";
+// The new screens (docs/decisions/0015). One page, no library. It reads GET /api/team (bin/team.py) and GET /api/jobs, and every write is one click on an
+// address the old page already used, plus /api/link. Everything that came from a file, a model or a hook goes through esc(): it is text, never markup.
+const $ = s => document.querySelector(s), esc = v => String(v ?? "").replace(/[&<>"']/g, c => "&#" + c.charCodeAt(0) + ";");
+let TOKEN = "", D = null, J = null, sel = "", mapSel = "", failed = "", draftFor = "", draftSeen = [], timer = 0, all = {};
+const form = {};                                                     // what is typed, by field id, so a redraw never loses it
+const mins = s => s < 60 ? "now" : s < 3600 ? Math.floor(s / 60) + " min" : s < 86400 ? Math.floor(s / 3600) + " h" : Math.floor(s / 86400) + (s < 172800 ? " day" : " days");
+const took = s => s < 60 ? Math.max(1, Math.round(s)) + " sec" : mins(s), ago = s => s < 60 ? "just now" : mins(s) + " ago", clock = s => new Date(Date.now() - s * 1000).toLocaleTimeString([], {hour: "2-digit", minute: "2-digit"});
+const money = v => "$" + Number(v || 0).toFixed(2), btn = (t, a, c = "", x = "") => `<button type="button" class="btn ${c}" data-do="${esc(a)}" ${x}>${esc(t)}</button>`;
+const route = () => { const [v, ...r] = decodeURIComponent(location.hash.slice(1) || "live").split("/"); return [v, r.join("/")]; };
+const to = (v, x) => "#" + v + (x ? "/" + encodeURIComponent(x) : "");
+const project = n => D.projects.find(p => p.name === n), jobs = g => J ? J.jobs.filter(j => j.group === g) : [];
+const reviewUrl = id => "/#/work/job/" + encodeURIComponent(id);
+const first = t => (String(t).match(/^.*?[.!?](?=\s|$)/) || [t])[0];              // the rest of a description tells Claude when to use the agent
+const NOTASK = "Task not recorded";
+let msgT; const say = t => { const m = $("#msg"); m.textContent = t; m.hidden = false; clearTimeout(msgT); msgT = setTimeout(() => { m.hidden = true; }, 6000); };
+
+function gate(why){ clearInterval(timer); $("#shell").hidden = true; $("#gate").hidden = false; $("#gate-why").textContent = why || "This tab is not connected to your dashboard."; }
+async function get(path){
+  const r = await fetch(path); if(r.status === 401){ gate(); throw new Error("unpaired"); }
+  const j = await r.json(); if(!r.ok) throw new Error(j.error || "it could not be read"); return j;
+}
+async function post(path, body){
+  const r = await fetch(path, {method: "POST", headers: {"Content-Type": "application/json", "X-Quarterdeck-Token": TOKEN}, body: JSON.stringify({...body, confirm: true})}).catch(() => null);
+  const j = r ? await r.json().catch(() => ({})) : {};
+  if(r && r.status === 401){ gate(); return null; }
+  if(!r || !r.ok){ say(j.error === "forbidden" ? "This tab was disconnected. Open Quarterdeck from its link again." : j.error || "Quarterdeck did not answer. Nothing was changed."); return null; }
+  return j;
+}
+async function load(){
+  try{
+    [D, J] = await Promise.all([get("/api/team"), get("/api/jobs")]); failed = "";
+    if(draftFor && !J.drafting.includes(draftFor)){
+      const p = draftFor, fresh = J.drafts.some(d => d.project === p && !draftSeen.includes(d.id)); draftFor = "";
+      if(fresh) form["n-ask"] = ""; say(fresh ? "The draft is ready. Nothing has been built." : J.draft_errors[p] || "No draft came back. Try again with a little more detail.");
+    }
+  }catch(e){ if(e.message === "unpaired") return; failed = e.message; }
+  draw();
+}
+
+/* ---- shared parts ---- */
+function nav(){
+  const [v, x] = route(), a = (h, t, n = "", cur) => `<li><a href="${esc(h)}" ${cur ? 'aria-current="page"' : ""}><span>${esc(t)}</span>${n}</a></li>`, need = jobs("needs").length, live = D.working.length + jobs("progress").length;
+  const num = c => c ? `<span class="n">${c}</span>` : "", side = (n, asks) => (n ? num(n) : "") + (asks ? '<span class="asks">asks you</span>' : "");
+  return `<ul>${a("#live", "Live", side(live, need), v === "live")}${a("#map", "Map", "", v === "map")}${a("#history", "History", "", v === "history")}</ul>
+    <h2>Projects</h2><ul>${D.projects.map(p => a(to("project", p.name), p.name, side(p.working, p.needs), v === "project" && x === p.name)).join("")}</ul>
+    <h2>Quarterdeck</h2><ul>${a("#team", "Shared team", "", v === "team")}${a("/#/settings/settings", "Settings")}${a("/", "Old dashboard")}</ul>`;
+}
+const hook = () => !D.hook.installed ? `<div class="note"><h2>Live work is not switched on</h2><p>Claude Code has to tell Quarterdeck when an agent starts. Run this once in a terminal:</p><pre id="h-cmd">${esc(D.hook.command)}</pre>${btn("Select", "select|h-cmd")}</div>`
+  : !D.hook.labels ? `<div class="note"><h2>See what each agent is working on</h2><p>Names and times are recorded now. This also records the short task label. It never records your prompts or replies.</p><pre id="h-cmd">${esc(D.hook.command)}</pre>${btn("Select", "select|h-cmd")}</div>` : "";
+const what = r => r.task || (r.main ? "Answering you" : D.hook.labels ? NOTASK : "");      // with labels off, one note says so once; a list does not repeat it
+
+/* ---- Live ---- */
+function live(){
+  const need = jobs("needs"), prog = jobs("progress");
+  const it = (id, who, task, proj, t) => `<li><button type="button" class="item" data-do="pick|${esc(id)}" id="i-${esc(id)}" aria-pressed="${sel === id}"><span class="r"><b>${esc(who)}</b><span class="t">${esc(t)}</span></span>${task ? `<span class="w">${esc(task)}</span>` : ""}<span class="p">${esc(proj)}</span></button></li>`;
+  const J2 = j => it("j:" + j.id, j.title, j.says === "Needs you" ? "" : j.says, j.project, ""), keep = D.finished.findIndex(r => "r:" + r.id === sel);      // the one being read stays on the list when it finishes
+  const rows = [...D.working, ...D.finished.filter((r, i) => i < 5 || i === keep)].map(r => ["r:" + r.id, r]);
+  const ids = [...need.map(j => "j:" + j.id), ...prog.map(j => "j:" + j.id), ...rows.map(r => r[0])];
+  if(!ids.includes(sel)) sel = ids[0] || "";
+  const w = rows.filter(r => r[1].running), f = rows.filter(r => !r[1].running), job = J.jobs.find(j => "j:" + j.id === sel), run = (rows.find(r => r[0] === sel) || [])[1];
+  return ["", `<section class="list" aria-label="Work"><header class="top"><h1>Live</h1><a class="btn" href="#new">New work</a></header>
+    ${need.length ? `<h2>Needs you</h2><ul>${need.map(J2).join("")}</ul>` : ""}
+    <h2>Working</h2><ul>${prog.map(J2).join("")}${w.map(([id, r]) => it(id, r.who, what(r), r.project, mins(r.started_ago))).join("") || (prog.length ? "" : `<li class="soft" style="padding:4px 22px">Nothing is running.</li>`)}</ul>
+    ${D.waiting.length ? `<h2>Your turn in Claude Code</h2><ul>${D.waiting.map(x => `<li style="padding:5px 22px"><b style="font-weight:600">${esc(x.project)}</b> <span class="soft">finished ${esc(ago(x.ago))}</span></li>`).join("")}</ul>` : ""}
+    ${f.length ? `<h2>Just finished</h2><ul>${f.map(([id, r]) => it(id, r.who, what(r), r.project, clock(r.ended_ago))).join("")}</ul>` : ""}</section>
+    <main><div class="detail">${job ? jobDetail(job) : run ? runDetail(run) : `<h2>Nothing is running</h2><p>${D.waiting.length ? "Claude Code is waiting for your next message." : "No job needs you."}</p><div class="btns"><a class="btn main" href="#new">New work</a></div>`}${hook()}</div></main>`];
+}
+function runDetail(r){
+  const p = project(r.project), a = p && [...p.agents, ...D.shared].find(x => x.key === r.key || "team:" + x.key === r.key);
+  return `<p class="soft">${esc(r.project)}</p><h2 tabindex="-1">${esc(r.task || r.who)}</h2><p>${r.main ? "Claude is answering you in its own window." : esc(r.who) + (r.running ? " is working on this." : r.lost ? " stopped reporting. It may have been closed." : " finished this.")}</p>
+    <section class="sec"><h2>Details</h2><div class="row"><span class="who">Started</span><span class="what">${esc(clock(r.started_ago))}, ${esc(ago(r.started_ago))}</span></div>
+    ${r.running ? "" : `<div class="row"><span class="who">${r.lost ? "Last seen" : "Finished"}</span><span class="what">${esc(clock(r.ended_ago))}</span></div>`}
+    ${r.task || r.main ? "" : `<div class="row"><span class="who">Task</span><span class="what">Not recorded</span></div>`}
+    ${a ? `<div class="row"><span class="who">Its job</span><span class="what">${esc(first(a.what))}</span></div>` : ""}</section>
+    <div class="btns"><a class="btn" href="${esc(to("project", r.project))}">Open ${esc(r.project)}</a></div>${r.running ? `<p class="soft" style="margin-top:14px">To answer or stop it, use the Claude Code window it runs in.</p>` : ""}`;
+}
+function jobDetail(j){
+  const asks = j.actions.includes("answer"), plan = j.plan.length > 0, id = "a-" + j.id;
+  return `<p class="soft">${esc(j.project)}</p><h2 tabindex="-1">${esc(j.title)}</h2>
+    ${asks ? `<div class="ask"><h3>${esc(j.says)}</h3><p>${esc(j.detail)}</p>${plan ? `<ol style="list-style:decimal;padding-left:20px;margin-top:8px">${j.plan.map(x => `<li>${esc(x.title)}</li>`).join("")}</ol>` : ""}
+      <label for="${esc(id)}">${plan ? "Anything to do differently? You can leave this empty." : "Your answer"}</label><textarea id="${esc(id)}" maxlength="2000" style="min-height:70px">${esc(form[id])}</textarea><div class="btns">${btn(plan ? "Build it" : "Send", "answer|" + j.id, "main")}</div></div>`
+    : `<p><b>${esc(j.says)}.</b> ${esc(j.detail)}</p>`}
+    <p class="soft" style="margin-top:10px">Cost so far ${esc(money(j.cost) + (j.limit ? " of " + money(j.limit) : ""))}</p>
+    <div class="btns">${j.group === "progress" ? btn("Stop this job", "stop|" + j.id, "bad") : j.pr || j.branch ? `<a class="btn ${asks ? "" : "main"}" href="${esc(reviewUrl(j.id))}">See the change in the old dashboard</a>` : `<a class="btn" href="${esc(reviewUrl(j.id))}">Open the job in the old dashboard</a>`}${!asks && j.actions.includes("continue") && j.status !== "stopped-ceiling" ? btn("Continue", "cont|" + j.id) : ""}${j.actions.includes("hide") ? btn("Put away", "hide|" + j.id) : ""}</div>`;
+}
+
+/* ---- One project and its team ---- */
+function agentRow(a, extra = ""){
+  const l = a.last;
+  return `<li class="row ${a.working ? "on" : l ? "" : "off"}"><span class="dot"></span><span class="who">${esc(a.name)}</span><span class="what">${l ? esc(what(l)) || `<span class="soft">${a.working ? "Working" : "Finished"}</span>` : `<span class="soft">Has not worked here this week</span>`}${a.note ? `<small>Here: ${esc(a.note)}</small>` : ""}${extra ? `<small>${esc(extra)}</small>` : ""}</span>
+    <span class="t">${a.working ? `<span class="sr">Working, </span>${esc(mins(l.started_ago))}` : l ? esc(ago(l.ended_ago)) : ""}</span></li>`;
+}
+function projectPage(name){
+  const p = project(name); if(!p) return ["", `<main><div class="empty"><h2>There is no project called ${esc(name)}</h2><a href="#live">Back to Live</a></div></main>`];
+  const mine = J.jobs.filter(j => j.project === name && j.group === "needs"), n = [...p.agents, ...p.other].filter(a => a.working).length, used = p.agents.filter(a => a.last || a.note), rest = p.agents.filter(a => !used.includes(a)), ready = p.own || p.enabled || p.agents.some(a => a.last), rel = [...D.links.filter(l => l.from === name).map(l => [l.to, l.why || "this uses it"]), ...D.links.filter(l => l.to === name).map(l => [l.from, l.why || "it uses this"])];
+  const main = D.working.filter(r => r.project === name && r.main).length, team = `<ul>${used.map(a => agentRow(a)).join("")}</ul>${rest.length ? `<p class="soft" style="border-top:1px solid var(--line);padding-top:12px">Not used here this week: ${rest.map(a => esc(a.name)).join(", ")}</p>` : ""}`;
+  const other = p.other.length ? `<section class="sec"><h2>${ready ? "Also ran here this week" : "Agents that ran here this week"}</h2><ul>${p.other.map(a => agentRow(a, a.count > 1 ? `${a.count} times this week` : "")).join("")}</ul></section>` : "";
+  return ["split", `<main><header class="top"><h1>${esc(p.name)}</h1><a class="btn" href="${esc(to("new", p.name))}">New work</a></header><div class="body">
+    ${mine.length ? `<section class="sec"><h2>Needs you</h2>${mine.map(j => `<div class="row"><span class="what"><b>${esc(j.title)}</b><small>${esc(j.says)}</small></span>${btn("Open", "job|" + j.id, "main", `aria-label="Open: ${esc(j.title)}"`)}</div>`).join("")}</section>` : ""}
+    ${main ? `<section class="sec"><h2>Now</h2><div class="row on"><span class="dot"></span><span class="who">Claude</span><span class="what">Answering you in ${main > 1 ? main + " windows" : "its own window"}</span></div></section>` : ""}
+    ${ready ? `<section class="sec"><div class="h"><h2>${p.own ? "Its own team" : "Team"}: ${n ? n + " working" : "nobody working now"}</h2><a href="#history">Everything they did</a></div>${team}</section>${other}`
+      : `${other}<div class="note"><h2>Set up the shared team here</h2><p>It has nine agents: ${D.shared.map(a => esc(a.name)).join(", ")}. In a terminal, in the ${esc(name)} folder, run:</p><pre id="p-cmd">${esc(D.plugin.add)}\n${esc(D.plugin.install)}</pre>${btn("Select", "select|p-cmd")}
+         <p style="margin-top:12px">Then open Claude Code there and type <b>/team:setup</b>.</p></div>`}
+    </div></main><aside class="aside" aria-label="About ${esc(p.name)}"><h2>What the team knows</h2>${p.about ? `<h3>What it is</h3><p>${esc(p.about)}</p>` : ""}${p.everyone ? `<h3>For everyone</h3><p>${esc(p.everyone)}</p>` : ""}
+      ${p.verify ? `<h3>Check before review</h3><p>${esc(p.verify)}</p>` : ""}${p.protected.length ? `<h3>Files agents never touch</h3><p>${p.protected.map(esc).join("<br>")}</p>` : ""}
+      <h3>Linked to</h3><p>${rel.length ? rel.map(([o, w]) => `<a href="${esc(to("project", o))}">${esc(o)}</a>: ${esc(w)}`).join("<br>") : `Nothing yet. <a href="#map">Open the map</a>`}</p>${p.own ? `<h3>Agents</h3><p>This project has its own. The shared team is not used here.</p>` : ""}</aside>`];
+}
+
+/* ---- Map ---- */
+function map(){
+  const L = [...D.links.map(l => ({...l, sure: true})), ...D.maybe], W = 200, H = 76, GX = 80, GY = 40, pos = {}, done = new Set();
+  const linked = D.projects.filter(p => L.some(l => l.from === p.name || l.to === p.name)).map(p => p.name), depth = {};
+  const deep = (n, seen = []) => seen.includes(n) ? 0 : depth[n] ??= Math.max(0, ...L.filter(l => l.from === n).map(l => 1 + deep(l.to, [...seen, n])));
+  linked.forEach(n => deep(n));
+  let y = 30, width = 0;
+  for(const n of linked){                                            // one group of linked projects after another; what others depend on stands to the left
+    if(done.has(n)) continue;
+    const g = [], q = [n]; while(q.length){ const x = q.pop(); if(done.has(x)) continue; done.add(x); g.push(x); L.forEach(l => { if(l.from === x) q.push(l.to); if(l.to === x) q.push(l.from); }); }
+    const col = {}; g.forEach(x => { const c = depth[x], r = col[c] = (col[c] ?? -1) + 1; pos[x] = [30 + c * (W + GX), y + r * (H + GY)]; width = Math.max(width, pos[x][0] + W); });
+    y += (Math.max(...Object.values(col)) + 1) * (H + GY) + 20;
+  }
+  const rest = D.projects.map(p => p.name).filter(n => !linked.includes(n)), per = 3;
+  rest.forEach((n, i) => { pos[n] = [30 + (i % per) * (W + 30), y + Math.floor(i / per) * (H + 24)]; width = Math.max(width, pos[n][0] + W); }); y += Math.ceil(rest.length / per) * (H + 24);
+  if(!project(mapSel)) mapSel = (D.projects.find(p => p.working) || D.projects[0] || {}).name || "";
+  const p = project(mapSel), ask = D.maybe[0], uses = D.links.filter(l => l.from === mapSel), by = D.links.filter(l => l.to === mapSel);
+  // what a project depends on stands to its left. Lines run in the gaps between boxes, so none passes behind a box it has nothing to do with.
+  const line = l => { const a = pos[l.from], b = pos[l.to], g = GX / 2, x1 = a[0], x2 = b[0] + W, y1 = a[1] + H / 2, y2 = b[1] + H / 2, far = x1 - x2 !== GX;
+    return `<path d="M${x1} ${y1}H${x1 - g}${far ? `V${a[1] - GY / 2}H${x2 + g}` : ""}V${y2}H${x2 + 9}" fill="none" stroke="var(--soft)" stroke-width="2" ${l.sure ? "" : 'stroke-dasharray="6 5"'} marker-end="url(#ar)"/>`; };
+  const opts = v => D.projects.map(x => `<option ${x.name === v ? "selected" : ""}>${esc(x.name)}</option>`).join("");
+  return ["split", `<main><header class="top"><h1>Map</h1></header><div class="map" style="height:${y + 20}px"><svg width="${width + 30}" height="${y}" aria-hidden="true"><defs><marker id="ar" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" fill="var(--soft)"/></marker></defs>${L.map(line).join("")}</svg>
+    ${D.projects.map(x => `<button type="button" class="box ${x.needs ? "need" : x.working ? "on" : ""}" id="m-${esc(x.name)}" style="left:${pos[x.name][0]}px;top:${pos[x.name][1]}px;height:${H}px" data-do="map|${esc(x.name)}" aria-pressed="${x.name === mapSel}"><b>${esc(x.name)}</b><small>${x.needs ? "Needs you" + (x.working ? `, ${x.working} working` : "") : x.working ? x.working + " working" : x.last_ago == null ? "No agents this week" : "Last worked " + ago(x.last_ago)}</small></button>`).join("")}</div>${L.length ? `<p class="soft" style="padding:0 30px 24px">An arrow points to what a project depends on.${D.maybe.length ? " A dashed line is a question for you." : ""}</p>` : ""}</main>
+    <aside class="aside" aria-label="Details">${ask ? `<div class="ask" style="margin-top:0"><h2>Are these linked?</h2><p><b>${esc(ask.from)}</b> mentions <b>${esc(ask.to)}</b>:</p><p class="soft" style="margin-top:6px">${esc(ask.why)}</p><label for="k-why">How? A few words</label><input type="text" id="k-why" maxlength="80" value="${esc(form["k-why"])}" placeholder="copies its features"><div class="btns">${btn("Yes, link them", `link|${ask.from}|${ask.to}|1`, "main")}${btn("No", `link|${ask.from}|${ask.to}|0`)}</div></div>` : ""}
+    ${p ? `<h2>${esc(p.name)}</h2><p>${esc(p.about)}</p>${by.length ? `<h3>If you change it, also check</h3><p>${by.map(l => esc(l.from) + (l.why ? ": " + esc(l.why) : "")).join("<br>")}</p>` : ""}${uses.length ? `<h3>It depends on</h3><p>${uses.map(l => esc(l.to) + (l.why ? ": " + esc(l.why) : "")).join("<br>")}</p>` : ""}
+      <div class="btns"><a class="btn main" href="${esc(to("project", p.name))}">Open project</a></div>` : ""}
+    <details ${form.kopen ? "open" : ""}><summary data-do="kopen">Add or remove a link</summary><label for="k-from">This project</label><select id="k-from">${opts(form["k-from"] || mapSel)}</select><label for="k-to">depends on</label><select id="k-to">${opts(form["k-to"])}</select><label for="k-how">How? A few words</label><input type="text" id="k-how" maxlength="80" value="${esc(form["k-how"])}"><div class="btns">${btn("Link them", "linkform|1", "main")}${btn("Remove link", "linkform|0")}</div></details></aside>`];
+}
+
+/* ---- History ---- */
+function history_(){
+  const mid = (Date.now() - new Date().setHours(0, 0, 0, 0)) / 1000, runs = D.history.filter(r => (r.ended_ago ?? 0) < mid), start = Math.min(mid, Math.max(3600, ...runs.map(r => r.started_ago)) * 1.04), at = s => 100 * (start - Math.min(s, start)) / start;
+  const step = start > 36000 ? 3 : start > 14400 ? 2 : 1, now = Date.now(), hrs = []; for(let t = new Date(now - start * 1000).setMinutes(60, 0, 0); t < now - start * 30; t += step * 36e5) hrs.push(t);
+  const fin = runs.filter(r => !r.running).length, on = runs.length - fin, by = D.projects.map(p => [p.name, runs.filter(r => r.project === p.name).sort((a, b) => a.started_ago - b.started_ago)]).filter(x => x[1].length);
+  const strip = rs => `<div class="strip" aria-hidden="true">${rs.map(r => { const l = at(r.started_ago); return `<i class="${r.running ? "on" : ""}" style="left:${l}%;width:${Math.max(.3, at(r.ended_ago ?? 0) - l)}%"></i>`; }).join("")}</div>`;
+  const one = r => `<li class="row ${r.running ? "on" : ""}"><span class="t at">${esc(clock(r.started_ago))}</span><span class="who">${esc(r.who)}</span><span class="what">${esc(what(r))}</span><span class="t">${r.running ? "working, " + esc(mins(r.started_ago)) : r.lost ? "stopped reporting" : took(r.started_ago - r.ended_ago)}</span></li>`;
+  return ["", `<main><header class="top"><h1>Today</h1></header><div class="body"><section class="sec"><h2 style="font-size:20px">${fin} finished, ${on} working</h2><p class="soft">${esc(money(J.spent))}${J.budget == null ? "" : " of " + esc(money(J.budget))} spent today by jobs started from Quarterdeck</p></section>
+    ${by.length ? `<div class="hours" aria-hidden="true" style="margin-top:14px">${hrs.map(t => `<span style="left:${at((now - t) / 1000)}%">${esc(new Date(t).toLocaleTimeString([], {hour: "2-digit", minute: "2-digit"}))}</span>`).join("")}</div>
+    ${by.map(([n, rs]) => `<section style="padding:16px 0 6px"><div class="h"><h2 style="font-size:15px;font-weight:600"><a href="${esc(to("project", n))}" style="color:inherit">${esc(n)}</a></h2><span class="soft">${rs.length} ${rs.length === 1 ? "run" : "runs"}</span></div>${strip(rs)}<ul>${(all[n] ? rs : rs.slice(0, 5)).map(one).join("")}</ul>${rs.length > 5 ? btn(all[n] ? "Show 5" : `Show all ${rs.length}`, "all|" + n) : ""}</section>`).join("")}` : `<p style="margin-top:20px">No agent has worked yet today.</p>`}
+    <p style="margin-top:18px"><a href="/#/history/history">Finished jobs and what they cost</a></p>${hook()}</div></main>`];
+}
+
+/* ---- New work ---- */
+function newWork(name){
+  const on = J.projects.filter(p => p.on), pick = form["n-project"] || name || (on[0] || {}).name || "", p = project(pick), can = on.some(x => x.name === pick), busy = draftFor || J.drafting[0], typed = (form["n-ask"] || "").trim(), cmd = p && p.own ? "" : "/team:run " + (form["n-ask"] || "").trim();
+  return ["", `<main><header class="top"><h1>New work</h1></header><div class="body"><label for="n-project">Project</label><select id="n-project">${D.projects.map(x => `<option ${x.name === pick ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</select>
+    <label for="n-ask">What do you want?</label><textarea id="n-ask" maxlength="${J.request_limit}" placeholder="Let me sort the expense list by amount, biggest first">${esc(form["n-ask"])}</textarea>
+    ${can ? `<div class="btns">${btn(busy ? "Drafting…" : "Draft it", "draft|" + pick, "main", busy ? "disabled" : "")}</div><p class="soft" style="margin-top:8px">A draft takes about a minute, costs a few cents and builds nothing.</p>`
+      : `<div class="note"><h2>${p && p.own ? "Use this project's own agents" : "Hand it to the team in Claude Code"}</h2><p>${p && p.own ? `Open Claude Code in ${esc(pick)} and ask there. Its agents show up on Live.` : `Open Claude Code in ${esc(pick)} and paste this. The work shows up on Live.`}</p>${cmd ? `<pre id="n-cmd">${esc(typed ? cmd : cmd + "<what you want>")}</pre>${btn("Select", "select|n-cmd", "main", `id="n-copy" ${typed ? "" : "disabled"}`)}` : ""}
+      ${p && !p.own && !p.enabled ? `<p style="margin-top:12px">The team is not set up there yet. <a href="${esc(to("project", pick))}">Set it up first</a></p>` : ""}<p class="soft" style="margin-top:12px">Quarterdeck can also run it by itself once you allow that for ${esc(pick)} in the <a href="/">old dashboard</a>.</p></div>`}
+    ${J.drafts.some(d => d.project !== pick) ? `<p style="margin-top:14px">Drafts are waiting in ${[...new Set(J.drafts.filter(d => d.project !== pick).map(d => d.project))].map(n => `<a href="${esc(to("new", n))}">${esc(n)}</a>`).join(", ")}.</p>` : ""}
+    ${J.drafts.filter(d => d.project === pick).map(d => { const t = d.tickets[0], id = "c-" + d.project + "-" + d.id; return `<section class="note" aria-label="Draft: ${esc(t.title)}"><p class="soft">${esc(d.project)}. Nothing has been built yet.</p><h2 style="font-size:20px;margin:2px 0 6px">${esc(t.title)}</h2><p>${esc(first(t.body))}</p>${first(t.body) === t.body ? "" : `<details><summary>Read all of it</summary><p>${esc(t.body)}</p></details>`}<label for="${esc(id)}">It is done when (one check per line)</label><textarea id="${esc(id)}">${esc(form[id] ?? t.acceptance.join("\n"))}</textarea><div class="btns">${btn("Start work", `start|${d.project}|${d.id}`, "main")}${btn("Discard", `discard|${d.project}|${d.id}`)}</div><p class="soft" style="margin-top:8px">Stops at ${esc(money(d.estimate.ceiling))}. Nothing is pushed or merged.</p></section>`; }).join("")}</div></main>`];
+}
+
+/* ---- Shared team ---- */
+function teamPage(){
+  const on = D.projects.filter(p => !p.own && p.enabled).map(p => p.name), own = D.projects.filter(p => p.own).map(p => p.name), can = a => a.tools.includes("Edit") ? "Can change files" : a.tools.includes("Write") ? "Can write a sketch" : a.key === "screen-reviewer" ? "Can open the app, cannot edit files" : a.tools.includes("Bash") ? "Reads, and can run the checks" : "Reads only";
+  return ["split", `<main><header class="top"><h1>Shared team</h1></header><div class="body">${["Plan", "Build", "Check"].map(g => `<section class="sec"><h2>${g}</h2><ul>${D.shared.filter(a => a.group === g).map(a => `<li class="row"><span class="who">${esc(a.name)}</span><span class="what">${esc(first(a.what))}<small>${can(a)}</small></span></li>`).join("")}</ul></section>`).join("")}</div></main>
+    <aside class="aside" aria-label="Where it is used"><h2>One team, every project</h2><p>Each agent reads the project's own notes first, so the same Reviewer knows what is special in each project.</p><h3>Set up in</h3><p>${on.length ? on.map(n => `<a href="${esc(to("project", n))}">${esc(n)}</a>`).join("<br>") : "No project yet"}</p>${own.length ? `<h3>Use their own agents</h3><p>${own.map(n => `<a href="${esc(to("project", n))}">${esc(n)}</a>`).join("<br>")}</p>` : ""}
+    <h3>Give it work</h3><p>In Claude Code, type <b>/team:run</b> and what you want.</p></aside>`];
+}
+
+/* ---- drawing and clicks ---- */
+function draw(force){
+  if(!D){ if(failed){ $("#shell").hidden = false; $("#page").innerHTML = `<main><div class="empty"><h1>Quarterdeck could not be read</h1><p>${esc(failed)}</p><div class="btns">${btn("Try again", "reload", "main")}</div></div></main>`; } return; }
+  const el = document.activeElement, id = el && el.id, typing = el && el.matches("#page :is(input, textarea, select)");
+  const at = el && (id ? "#" + CSS.escape(id) : el.dataset.do ? `[data-do="${CSS.escape(el.dataset.do)}"]` : el.matches("a[href]") ? `a[href="${CSS.escape(el.getAttribute("href"))}"]` : ""), box = el && el.closest("#nav") ? "#nav " : "#page ";
+  if($("#nav")._h !== nav()) $("#nav").innerHTML = $("#nav")._h = nav();
+  if(!force && (typing || String(getSelection()))) return;      // nor does it drop text you selected        // never redraw under someone's hands
+  const [v, x] = route(), f = {live, map, history: history_, new: () => newWork(x), team: teamPage, project: () => projectPage(x)}[v] || live, [cls, html] = f(), y = scrollY;
+  $("#shell").hidden = false; $("#page").className = cls; if($("#page")._h !== html){ $("#page").innerHTML = $("#page")._h = html; }
+  if(failed) say("The last update failed: " + failed);
+  document.title = (jobs("needs").length ? "Asks you · " : "") + "Quarterdeck"; scrollTo(0, y);
+  if(at && !el.isConnected){ const e = document.querySelector(box + at); if(e) e.focus({preventScroll: true}); }      // a redraw never takes the keyboard's place away
+}
+const again = async () => { document.activeElement.blur(); await load(); };
+const acts = {
+  pick: id => { sel = id; draw(true); const d = $(".detail"); d.scrollTop = 0; d.querySelector("h2").focus({preventScroll: innerWidth >= 820}); }, job: id => { sel = "j:" + id; location.hash = "live"; },
+  map: n => { mapSel = n; delete form["k-from"]; draw(true); }, all: n => { all[n] = !all[n]; draw(true); }, reload: () => load(), kopen: () => { form.kopen = !form.kopen; },
+  select: id => { getSelection().selectAllChildren(document.getElementById(id)); say("Selected. Press Command C to copy it."); },      // the page has no clipboard code: see bin/forbidden_signals.py
+  answer: async id => { const j = J.jobs.find(x => x.id === id), t = (form["a-" + id] || "").trim() || (j.plan.length ? "Yes, build this plan." : ""); if(!t) return say("Write an answer first."); if(await post("/api/cycle/answer", {id, answer: t})){ delete form["a-" + id]; say("Sent. The work goes on."); await again(); } },
+  cont: async id => { if(confirm("Continue this job? It spends money again, within the same limit.") && await post("/api/cycle/continue", {id})){ say("The job goes on."); await again(); } },
+  hide: async id => { if(confirm("Put this job away? Its branch and its ticket stay.") && await post("/api/mission/action", {id: "cycle:" + id, action: "dismiss"})){ say("Put away."); await again(); } },
+  stop: async id => { if(confirm("Stop this job? You can continue it later.") && await post("/api/cycle/stop", {id})){ say("Stopped."); await again(); } },
+  draft: async p => { const t = (form["n-ask"] || "").trim(); if(!t) return say("Write what you want first."); draftSeen = J.drafts.filter(d => d.project === p).map(d => d.id); if(await post("/api/ticket/draft", {project: p, request: t})){ draftFor = p; say("Drafting. Nothing has started."); await again(); } },
+  start: async (p, id) => { const d = J.drafts.find(x => x.project === p && x.id === id), k = "c-" + p + "-" + id, checks = (form[k] ?? d.tickets[0].acceptance.join("\n")).split("\n").map(x => x.trim()).filter(Boolean); if(!checks.length) return say("Write at least one check."); if(await post("/api/ticket/start", {project: p, draft: id, size: "quick", checks})){ say("Work has started."); location.hash = "live"; await again(); } },
+  discard: async (p, id) => { if(confirm("Discard this draft? Asking again costs a few cents.") && await post("/api/ticket/discard", {project: p, draft: id})) await again(); },
+  link: async (a, b, on) => { if(await post("/api/link", {from: a, to: b, why: form["k-why"] || "", on: on === "1"})){ delete form["k-why"]; say(on === "1" ? "Linked." : "Not linked. It will not ask again."); await again(); } },
+  linkform: async on => { const a = $("#k-from").value, b = $("#k-to").value; if(await post("/api/link", {from: a, to: b, why: form["k-how"] || "", on: on === "1"})){ delete form["k-how"]; say(on === "1" ? "Linked." : "Link removed."); await again(); } },
+};
+let busy = false;
+document.addEventListener("click", async e => {
+  const b = e.target.closest("[data-do]"); if(!b || busy) return;
+  const [n, ...a] = b.dataset.do.split("|"); busy = true; try{ await acts[n](...a); }finally{ busy = false; }
+});
+document.addEventListener("input", e => { if(e.target.id){ form[e.target.id] = e.target.value; const c = $("#n-cmd"); if(c && e.target.id === "n-ask"){ const t = e.target.value.trim(); c.textContent = "/team:run " + (t || "<what you want>"); $("#n-copy").disabled = !t; } } });
+document.addEventListener("change", e => { if(e.target.id === "n-project") draw(true); });
+addEventListener("hashchange", () => { if(/^#pair=/.test(location.hash)) return location.reload(); delete form["n-project"]; if(D){ draw(true); scrollTo(0, 0); const h = $("#page h1"); if(h){ h.tabIndex = -1; h.focus({preventScroll: true}); } } });
+
+// Pairing, as on the old page (dashboard/index.html, pairUp): a one-time link, then this tab's own token in sessionStorage. Both pages share it.
+(async () => {
+  const m = /^#pair=([A-Za-z0-9_-]{16,128})$/.exec(location.hash);
+  if(m){
+    history.replaceState(null, "", location.pathname);
+    const r = await fetch("/api/pair", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({nonce: m[1]})});
+    if(!r.ok) return gate("That link has already been used or has expired.");
+    TOKEN = (await r.json()).token; try{ sessionStorage.setItem("qd_token", TOKEN); }catch(e){}
+  } else {
+    try{ TOKEN = sessionStorage.getItem("qd_token") || ""; }catch(e){}
+    if(!TOKEN || !(await fetch("/api/session", {headers: {"X-Quarterdeck-Token": TOKEN}})).ok) return gate();
+  }
+  await load(); if($("#gate").hidden) timer = setInterval(() => { if(!document.hidden) load(); }, 5000);
+})().catch(() => gate("Quarterdeck did not answer. Is it running?"));
+</script>
+</body>
+</html>

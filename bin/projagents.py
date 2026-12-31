@@ -162,6 +162,11 @@ def agents_of(path):
     return sorted(out, key=lambda a: (a["name"].lower(), a["file"]))
 
 
+def agents_in(folder):
+    """The agent files of one of Quarterdeck's own folders (team/agents), read the same way."""
+    return [{**parse(f.read_text(errors="replace")[:MAX_READ], f.stem), "file": f.name} for f in sorted(Path(folder).glob("*.md"))]
+
+
 def coverage(agents):
     """One entry per job: the agents whose name or description plausibly fit it (a suggestion, not confirmed), else none."""
     out = []

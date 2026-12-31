@@ -27,6 +27,7 @@ def paint(code, s):
 
 # what each suite checks, for the summary line; a suite missing here is shown by its file name
 LABELS = {
+    "selftest-team.sh": "the shared team: nine agents, task labels, background agents, a team and links per project, and the pages at /app",
     "selftest.py": "logic", "selftest.sh": "commit gate", "selftest-fix.sh": "fix pipeline", "selftest-panel.sh": "panel prompts",
     "selftest-harbourmaster.sh": "board notes stay local", "selftest-portable.sh": "scripts run on macOS bash 3.2 and BSD tools",
     "selftest-purser.sh": "requirements reach the issue body only", "selftest-planner.sh": "the planner: validated plans, no card moves before approval",

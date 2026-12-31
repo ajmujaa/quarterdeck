@@ -2693,8 +2693,8 @@ _hs = str(_hk / "bin" / "fleet-hook.sh")
 _i1 = _sp.run(["bash", _hs, "install"], capture_output=True, text=True, env=_env); _sp.run(["bash", _hs, "install"], capture_output=True, text=True, env=_env)
 _cfg = _fj.loads(_st.read_text())
 _ours = lambda c: sum(1 for k, v in c["hooks"].items() for e in v for h in e["hooks"] if h["command"] == _hs)
-check("hook install: it adds itself to the six events once (repeating changes nothing), keeps every other hook and setting, marks it async, and makes a backup first",
-      _i1.returncode == 0 and _ours(_cfg) == 6 and set(_cfg["hooks"]) >= {"SessionStart", "SessionEnd", "UserPromptSubmit", "Stop", "SubagentStart", "SubagentStop", "PreToolUse"}
+check("hook install: it adds itself to the six events and to the start of an agent once (repeating changes nothing), keeps every other hook and setting, marks it async, and makes a backup first",
+      _i1.returncode == 0 and _ours(_cfg) == 7 and set(_cfg["hooks"]) >= {"SessionStart", "SessionEnd", "UserPromptSubmit", "Stop", "SubagentStart", "SubagentStop", "PreToolUse"}
       and any(h["command"] == "/other/hook.sh" for e in _cfg["hooks"]["SessionStart"] for h in e["hooks"]) and _cfg["hooks"]["PreToolUse"][0]["matcher"] == "Bash" and _cfg["model"] == "x"
       and all(h.get("async") is True for v in _cfg["hooks"].values() for e in v for h in e["hooks"] if h["command"] == _hs) and len(list((_home / ".claude").glob("settings.json.quarterdeck-bak-*"))) >= 1
       and _sp.run(["bash", _hs, "status"], capture_output=True, text=True, env=_env).stdout.strip() == "installed", (_ours(_cfg), _i1.stderr))

@@ -1,0 +1,6 @@
+{
+  "name": "quarterdeck",
+  "owner": {"name": "Quarterdeck contributors"},
+  "description": "The Quarterdeck team: nine agents that work on any project.",
+  "plugins": [{"name": "team", "source": "./team", "description": "Router, Designer, Builder, Tester, Reviewer, Screen reviewer, Fixer, Security and Infrastructure."}]
+}

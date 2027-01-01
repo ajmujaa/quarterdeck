@@ -126,8 +126,8 @@ _css = re.sub(r"@font-face\{[^}]*\}", "", html[html.index("<style>"):html.index(
 _fams = set(re.findall(r'@font-face\{font-family:"([^"]+)"', html)); _files = re.findall(r'(?:url\("|rel="preload" href=")(/assets/vendor/fonts/[^"]+)"', html)
 _named = [m.strip() for m in re.findall(r"(?<![-\w])font(?:-family)?\s*:\s*([^;}]+)", _css) if not re.search(r"var\(--(?:font|mono)\)$|^inherit$", m.strip())]
 _sizes = [float(x) for x in re.findall(r"(?<![-\w])font(?:-size)?\s*:[^;}]*?(\d+(?:\.\d+)?)px", _css)]
-ck("the new screens are set in one font, the computer's own: no font file is loaded, the computer's monospace is for what is typed or pasted, no other family is named, and no text is under 12px",
-   not _fams and not _files and "--font:system-ui," in html and not _named and _sizes and min(_sizes) >= 12, (_fams, _named[:3], _files[:2], sorted(set(_sizes))))
+ck("the new screens are set in one font, Geist, from one file that ships with the page and is asked for before it is drawn: the computer's monospace is for what is typed or pasted, no other family is named, and no text is under 12px",
+   _fams == {"Geist"} and _files == ["/assets/vendor/fonts/geist-variable.woff2"] * 2 and (R / "dashboard" / _files[0][1:]).is_file() and '--font:"Geist",system-ui,' in html and not _named and _sizes and min(_sizes) >= 12, (_fams, _named[:3], _files[:2], sorted(set(_sizes))))
 ck("a review with no diff to show keeps no room for one in the stylesheet: every rule that makes that room leaves it out", not re.search(r"main\.wide(?!:not\(\.lone\))(\{--blk|>\.body\{(max-width:calc\(1160|display:grid))", html) and html.count("main.wide:not(.lone)") >= 6, html.count("main.wide:not(.lone)"))
 ck("/api/team needs a paired tab", get("/api/team", False)[0] == 401 and get("/api/team")[0] == 200)
 d.demo_set(True)

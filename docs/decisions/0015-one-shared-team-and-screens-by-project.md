@@ -3,7 +3,7 @@
 Status: accepted
 Date: 2026-12-31
 Paths: team/, .claude-plugin/, bin/team.py, bin/fleetview.py, bin/work.py, dashboard/app.html, dashboard/index.html, dashboard/assets/brain.js, bin/dashboard.py, bin/forbidden_signals.py
-Keywords: team, plugin, agents, live, map, project page, /app, team.md, links, review, settings, copy button, clipboard, theme, brain, history, font, system font, monospace, wide screen, sign-in
+Keywords: team, plugin, agents, live, map, project page, /app, team.md, links, review, settings, copy button, clipboard, theme, brain, history, font, Geist, system font, monospace, wide screen, sign-in
 
 ## What was chosen
 
@@ -35,7 +35,7 @@ Keywords: team, plugin, agents, live, map, project page, /app, team.md, links, r
 
 **The look was chosen from three.** Three designers each restyled the same page, and three judges scored them: one for the owner's eye, one by measurement, one as a developer. Two judges preferred the denser design. The calmer one was kept, because the owner asked for calm and literal screens, and every defect the judges measured in it was then fixed (state shown beside each title, one main button on a job that needs you, labels cut to two lines, a narrower list on small windows).
 
-- One font family, the computer's own (`system-ui`: San Francisco on a Mac). The owner saw the screens in Space Grotesk and in the system font and chose to change (2027-01-01). It is the face of the Mac apps these screens are modelled on, it is drawn best at 12 and 14px, it pairs with the computer's monospace, and no font file loads, so the page never redraws its text. What you would type or paste (a command, a branch, a file path, a diff) is in the computer's own monospace.
+- One font family, Geist. The owner saw the same page in five fonts (the computer's own, Inter, Geist, IBM Plex Sans, Space Grotesk) and picked it on 2027-01-01. It was drawn for developer tools, its capitals stand exactly in the middle of a line, its figures can be set at one width for the columns of times, and it looks the same on every computer. It ships as one variable file of 70 KB, which also holds the Latin letters of Polish or Turkish names and Cyrillic. What you would type or paste (a command, a branch, a file path, a diff) is in the computer's own monospace.
 - Four sizes (12, 14, 16, 20) and three weights. Every cell of a row starts on the first line of text, and one line of a row is bold. Figures are tabular only where they stand in a column. A long path or command breaks after a slash, never inside a name.
 - Colour says status: blue is working, orange needs you, red failed or destructive, grey is idle or finished. Blue is also a link and the one filled button on a screen, and nothing else is coloured. A selected row is grey where its details are beside the list; on a narrow window a row opens a page of its own and none is marked. The Brain uses the same colours and the same words for the same states: a working dot has a blue ring set apart from it, because the blue alone was too close to the colours of the dots to be seen.
 - Text is at most 800px wide (a diff may take more). On a wide window a side pane sits beside the page it belongs to; on a narrow one it goes under it, the menu becomes a strip on top, and every control is at least 44px high for a finger (the buttons on the Brain's picture stay 28px, so a name is never pressed in place of its neighbour).
@@ -75,7 +75,8 @@ Keywords: team, plugin, agents, live, map, project page, /app, team.md, links, r
 - **A drawn timeline of labelled bars for History:** with 70 short runs in a day the bars were too thin to read. A strip per project and a list replaced it.
 - **The denser design:** more rows per screen and the measurement judge's favourite. It put boxes inside boxes and used three sizes of small type, which is what the owner called confusing in the old page.
 - **A "Working now" list above the team on a project's page:** built first. A working agent was then on the page twice, in the same words, one row under the other.
-- **Space Grotesk on the new screens:** built second, because the website and the old page use it. The owner looked at both and asked for the change. Its letters are wide and have a voice of their own, which suits a headline more than rows of names and times. Cost of the system font, accepted: text widths differ a little from one computer to the next, and until the old page is gone the two pages are in different typefaces.
+- **Space Grotesk on the new screens:** built second, because the website and the old page use it. The owner looked at both and asked for the change. Its letters are wide and have a voice of their own, which suits a headline more than rows of names and times. Cost of any other font, accepted: until the old page is gone the two pages are in different typefaces.
+- **The computer's own font on the new screens:** built third. No file to load, and the face of the Mac apps these screens are modelled on. It looks different on each system.
 - **Filling a wide window edge to edge:** rows 3,000px long are hard to follow from a name to its time, and a sentence that long is hard to read.
 - **One narrow column in the middle of the whole window, menu included:** it looks like a website, not an app, and moves the menu away from the edge where the pointer finds it.
 - **Commands in the text font:** the old page does this under its one-font rule. A command set like a sentence is easy to misread and looks like prose to a developer.
@@ -96,7 +97,7 @@ Keywords: team, plugin, agents, live, map, project page, /app, team.md, links, r
 - A name on the Brain can cover a small dot beside it. Names are placed from the top down, so each stays by its own dot, and they are kept clear of each other and of the count buttons. A name at the right edge goes left of its dot; it is placed last and steps up when another name is in its way.
 - On the Brain of the new screens a connected service with unread items has no rim. It was counted as "Just finished", which it is not; its details still say how many are unread.
 - Jobs still name their steps after the ship (Purser, Shipwright, Surveyor) while the shared team uses plain names. The Steps list says what each one does; renaming them everywhere is its own change.
-- The text looks a little different on each system (San Francisco, Segoe UI, or what a Linux desktop sets), and so do text widths. Nothing on the page depends on an exact width.
+- A character Geist does not have (Arabic, Chinese, a symbol such as ⌘) is drawn in the computer's own font. Nothing on the page depends on an exact width.
 - On a wide window pages have different left edges (a single column, a page with a side pane, Settings, Live, a review), because each is centred in its own pane. Inside one page, and from job to job on Live, the edge does not move.
 
 ## What would make this wrong

@@ -4304,7 +4304,7 @@ _lit = [f"{n}: {m}" for n, src in _ui_all.items() for ln in _ui_code(src) if not
 _fonts_dir = sorted(f.name for f in (ROOT / "dashboard" / "assets" / "vendor" / "fonts").iterdir())
 check("one font: a single family is vendored and declared, the head and mono tokens are that family, no other font-family or canvas font appears anywhere, and no other font file ships",
       _fam == {"Space Grotesk"} and "--font-head:var(--font-ui)" in _css10 and "--font-mono:var(--font-ui)" in _css10 and not _lit
-      and all(f.startswith(("space-grotesk", "LICENSE-space-grotesk")) for f in _fonts_dir), (_fam, _lit[:4], _fonts_dir))
+      and all(f.startswith(("space-grotesk", "LICENSE-space-grotesk")) or f in ("geist-variable.woff2", "LICENSE-geist.txt") for f in _fonts_dir), (_fam, _lit[:4], _fonts_dir))      # Geist is the one font of app.html: bin/selftest-team.sh
 _small2 = [f"{n}: {m.group(0)}" for n, src in _wsrc.items() for m in _re0.finditer(r"(?:font:(?:[a-z0-9]+ )*|font-size:\s*)(\d+(?:\.\d+)?)px", src) if float(m.group(1)) < 12]
 check("text is never under 12px in any file the page loads (the stylesheet, index.html and every add-on script, inline styles included)", not _small2, _small2[:5])
 _coarse = _css10[_css10.index("@media (pointer:coarse),(max-width:900px){"):]

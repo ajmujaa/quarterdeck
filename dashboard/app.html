@@ -6,12 +6,14 @@
 <title>Quarterdeck</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230a5fd1'/%3E%3Ctext x='16' y='23' font-family='sans-serif' font-size='20' font-weight='700' text-anchor='middle' fill='%23fff'%3EQ%3C/text%3E%3C/svg%3E">
 <script nonce="__QUARTERDECK_NONCE__">try{var t=localStorage.getItem("quarterdeck.theme")}catch(e){}document.documentElement.dataset.theme=t==="light"||t==="dark"?t:matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light";</script>
+<link rel="preload" href="/assets/vendor/fonts/geist-variable.woff2" as="font" type="font/woff2" crossorigin>
 <style>
-/* Type: one family, the computer's own (San Francisco on a Mac; on Windows its interface font, Segoe UI on an English system), so no font file is loaded. What you would type or paste (a command, a branch, a file path, a diff) is in the
+/* Type: one family, Geist, from one vendored file that holds every weight; the computer's own font until it is there. What you would type or paste (a command, a branch, a file path, a diff) is in the
    computer's own monospace, one step smaller because it runs large. Sizes 12, 14, 16, 20 on a 4px line grid (16, 20, 24, 28). Figures are tabular only where they stand in a column (.t .hours and the counts in the sidebar). */
 /* One system. 4px grid (4 8 12 16 24 32 48). Sizes 12, 14, 16, 20. Weights 400, 600, 700. Radii --r and --r2. Every pane: a --bar high top, --pad inset.
    Every table row: state | name | what | time, in one --col wide column. */
-:root{color-scheme:light;--font:system-ui,-apple-system,"Segoe UI",sans-serif;--mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;--bar:48px;--pad:24px;--ctl:32px;--row:40px;--r:6px;--r2:8px;--col:800px;--side-w:220px;--list-w:clamp(340px,18vw,440px);--aside-w:300px;--state:8px;--gap:12px;--who:176px;--time:160px;
+@font-face{font-family:"Geist";font-weight:100 900;font-display:swap;src:url("/assets/vendor/fonts/geist-variable.woff2") format("woff2")}
+:root{color-scheme:light;--font:"Geist",system-ui,-apple-system,"Segoe UI",sans-serif;--mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;--bar:48px;--pad:24px;--ctl:32px;--row:40px;--r:6px;--r2:8px;--col:800px;--side-w:220px;--list-w:clamp(340px,18vw,440px);--aside-w:300px;--state:8px;--gap:12px;--who:176px;--time:160px;
 --bg:#fff;--side:#ececef;--ink:#1d1d1f;--soft:#56565b;--line:#e0e0e4;--edge:#85858b;--blue:#0a5fd1;--fill:#0a5fd1;--on:#fff;--pick:#d4d4da;--hover:rgba(0,0,0,.05);--press:rgba(0,0,0,.1);--warn:#a03c00;--warnbg:#fff0e4;--bad:#b3140c;--idle:#85858b;--toast:#2c2c2e;--toast-bad:#8c1d17;--addbg:#e2f3e5;--delbg:#fde9e7;
 --r-code:#4b4fb5;--r-ops:#1a7f37;--r-agents:#7d6200;--r-world:#8250df;--r-thinking:#0b7078;--r-system:#5c646d}
 :root[data-theme=dark]{color-scheme:dark;--bg:#1c1c1e;--side:#28282b;--ink:#e6e6e9;--soft:#b4b4ba;--line:#3a3a3e;--edge:#7c7c83;--blue:#74b3fb;--fill:#0a6ad6;--pick:#46464c;--hover:rgba(255,255,255,.06);--press:rgba(255,255,255,.12);--warn:#f2a770;--warnbg:#35261b;--bad:#f58a82;--idle:#85858c;--toast:#434348;--addbg:#17301f;--delbg:#3b1f1c;

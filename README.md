@@ -88,7 +88,7 @@ claude plugin install team@quarterdeck --scope local
 
 Then, in Claude Code, `/team:run` followed by one sentence starts a piece of work, and `/team:setup` writes the project's own rules to `.claude/team.md`. The agents work on a branch and never merge. A project that has agents of its own keeps using those.
 
-The screens at `/app` on the dashboard's address show every project's agents and what each one works on, how the projects depend on each other, and what finished.
+The screens at `/app` on the dashboard's address show every project's agents and what each one works on, what needs you, and what finished on each day. A finished job is reviewed and merged there, and Settings holds the spending limits. Light and dark follow your computer.
 
 ## Status
 

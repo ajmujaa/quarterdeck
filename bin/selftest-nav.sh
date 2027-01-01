@@ -94,7 +94,7 @@ ck "an unpaired request for the state is refused" '[ "$(code "${HOME_URL}api/sta
 # launches the way bin/a11y-check.mjs does, so it is asked as well. When neither can start a browser the page checks are skipped, saying so.
 page_run() { # page_run <mode>: the driver prints "ok ...", "FAIL ..." or "skip ..." lines; each is one check
   local out rc nf
-  out=$(QD_LINK="$(newlink)" QD_MODE="$1" QD_SHOTS="$T/shots" QD_T="$T" node "$REAL/bin/nav-page.mjs" 2>&1 | tee -a "${QD_PAGE_LOG:-/dev/null}"); rc=${PIPESTATUS[0]}
+  out=$(QD_LINK="$(newlink)" QD_LINK2="$(newlink)" QD_MODE="$1" QD_SHOTS="$T/shots" QD_T="$T" node "$REAL/bin/nav-page.mjs" 2>&1 | tee -a "${QD_PAGE_LOG:-/dev/null}"); rc=${PIPESTATUS[0]}
   printf '%s\n' "$out" | while IFS= read -r line; do
     case "$line" in
       "ok "*) printf '  ok    %s\n' "${line#ok }" ;;

@@ -4147,8 +4147,9 @@ _page_js = _wsrc["index.html"]
 check("every inline <script> in the page carries the per-response nonce, and the page names its actions in one table",
       all('nonce="__QUARTERDECK_NONCE__"' in x for x in _re0.findall(r"<script(?![^>]*\bsrc=)[^>]*>", _page_js)) and "const ACTIONS = {" in _page_js and "Object.hasOwn(ACTIONS, name)" in _page_js)
 check("the page is served with no token: TOKEN starts empty, only /api/pair gives one, and it is kept per tab in sessionStorage (never localStorage or a cookie)",
-      'let TOKEN = ""' in _page_js and "__QUARTERDECK_TOKEN__" not in _page_js and "localStorage" not in _page_js.split("// ---- Pairing")[1] and "document.cookie" not in _page_js
-      and "sessionStorage.setItem" in _page_js)
+      'let TOKEN = ""' in _page_js and "__QUARTERDECK_TOKEN__" not in _page_js and "document.cookie" not in _page_js and "sessionStorage.setItem" in _page_js
+      # the sign-in code writes nothing to localStorage. It reads and removes one key, quarterdeck.return: the time and the page that /app noted when it had no link (decision 0015)
+      and _re0.findall(r"localStorage\s*(?:\.\s*(\w+)\s*\(\s*([^)]*)\)|.)", _page_js.split("// ---- Pairing")[1]) == [("getItem", '"quarterdeck.return"'), ("removeItem", '"quarterdeck.return"')])
 _pair_js = _page_js.split("// ---- Pairing")[1]
 check("M1 a reload proves itself with the tab's own token (/api/session is asked with X-Quarterdeck-Token and gives no token back), and a new tab is told to run `qtdeck dashboard link`",
       _re0.search(r'fetch\("/api/session", *\{[^}]*X-Quarterdeck-Token', _pair_js) is not None and ".token" not in _pair_js.split('fetch("/api/session"')[1].split("\n}")[0]

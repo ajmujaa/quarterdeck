@@ -24,6 +24,7 @@ ROOT = Path(__file__).resolve().parent.parent
 GROUPS = (("Plan", ("router", "designer")), ("Build", ("builder", "tester", "fixer", "infrastructure")), ("Check", ("reviewer", "screen-reviewer", "security")))
 PLUGIN = "team@quarterdeck"
 WEEK, DAY, MAX_RUNS = 7 * 86400, 86400, 400
+TURN_KEPT = 8 * 3600          # a window that waits for you stays listed for a working day: silence is not an end
 _cache = {}
 
 
@@ -40,7 +41,7 @@ def text(s, n=80):
 def roster():
     """The shared nine, in the order they work."""
     have = {a["name"]: a for a in projagents.agents_in(ROOT / "team" / "agents")}
-    return [{"key": k, "name": label(k), "group": g, "what": have[k]["description"], "tools": have[k]["tools"]} for g, ks in GROUPS for k in ks if k in have]
+    return [{"key": k, "name": label(k), "group": g, "what": have[k]["description"], "tools": have[k]["tools"], "model": have[k].get("model", "")} for g, ks in GROUPS for k in ks if k in have]
 
 
 def _json(path):
@@ -106,13 +107,19 @@ def collect(now=None):
     return out
 
 
+def _back(src, s):
+    """The session's full id, when `claude --resume` in the project's folder would find it: its window is over or silent, and it began in that folder."""
+    return s.get("sid", "") if s["state"] in ("ended", "quiet") and s.get("home") and s["home"] == Path(src.get("path") or "").name else ""
+
+
 def _runs(src):
-    """Every agent run of the week in one project, newest first. ended is None while it runs."""
+    """Every agent run of the week in one project, newest first. ended is None while it runs. branch: the one its window was on when it started."""
     out = []
     for s in src["sessions"]:
         for r in s["runs"]:
             out.append({"id": s["id"] + "-" + r.get("id", r["agent"]), "key": r["agent"], "who": label(r["agent"]), "task": text(r.get("task")), "started_ago": r["started_ago"],
-                        "ended_ago": s["last_ago"] if r.get("lost") else r["ended_ago"], "running": r["running"], "lost": bool(r.get("lost")), "project": src["name"], "session": s["id"]})
+                        "ended_ago": s["last_ago"] if r.get("lost") else r["ended_ago"], "running": r["running"], "lost": bool(r.get("lost")), "lost_why": r.get("lost_why", ""), "project": src["name"],
+                        "session": s["id"], "sid": _back(src, s), "branch": text(r.get("branch") or s.get("home_branch") or s.get("branch")), "took": r.get("took")})
     return sorted(out, key=lambda r: r["started_ago"])
 
 
@@ -121,9 +128,9 @@ def _agents(src, runs, shared):
     last = {}
     for r in runs:
         cur = last.get(r["key"])
-        last[r["key"]] = {**(r if cur is None or (r["running"] and not cur["running"]) else cur), "count": (cur["count"] if cur else 0) + 1}
-    team = [{"key": a["name"], "name": label(a["name"]), "what": text(a["what"], 260), "id": a["name"]} for a in src["own"]] or \
-           [{**{k: a[k] for k in ("key", "name", "what")}, "id": "team:" + a["key"]} for a in shared]
+        last[r["key"]] = {**(r if cur is None or (r["running"] and not cur["running"]) else cur), "count": (cur["count"] if cur else 0) + 1, "live": (cur["live"] if cur else 0) + r["running"]}
+    team = [{"key": a["name"], "name": label(a["name"]), "what": text(a["what"], 260), "id": a["name"], "model": text(a.get("model"), 40)} for a in src["own"]] or \
+           [{**{k: a[k] for k in ("key", "name", "what", "model")}, "id": "team:" + a["key"]} for a in shared]
     when = lambda r: (not r["running"], r["started_ago"] if r["running"] else r["ended_ago"])
     rows = [{**a, "note": "" if src["own"] else src["notes"].get(a["key"], ""), "last": last.get(a["id"]), "working": bool(last.get(a["id"], {}).get("running"))} for a in team]
     rows.sort(key=lambda a: when(a["last"]) if a["last"] else (True, 1e12))
@@ -178,8 +185,9 @@ def save_link(b, names, path=None):
     return 200, {"ok": True}
 
 
-def view(srcs, jobs, hook=None, saved_links=None):
-    """The whole of /app in one answer. jobs: the rows of bin/work.py."""
+def view(srcs, jobs, hook=None, saved_links=None, days=1, now=None):
+    """The whole of /app in one answer. jobs: the rows of bin/work.py. days: how far back `history` goes (0: none; it is the long list, and one page reads it).
+    One meaning each: working = the runs with no end yet, Claude answering, and the jobs in progress; needs = the jobs that wait for the owner; finished = a stop was received."""
     shared, projects, working, finished, history, waiting = roster(), [], [], [], [], []
     for s in srcs:
         runs = _runs(s)
@@ -190,17 +198,18 @@ def view(srcs, jobs, hook=None, saved_links=None):
         for x in s["sessions"]:
             if x["state"] == "working" and not any(r["session"] == x["id"] for r in busy):
                 busy.append({"id": x["id"], "key": "", "who": "Claude", "task": "", "started_ago": x["state_ago"], "ended_ago": None, "running": True, "lost": False, "project": s["name"], "session": x["id"], "main": True})
-            elif x["state"] == "idle" and x["turns"]:                             # a window whose turn ended lately: the next move is the owner's
-                waiting.append({"id": x["id"], "project": s["name"], "ago": x["state_ago"]})
+            elif x["turns"] and x["state_ago"] < TURN_KEPT and (x["state"] == "idle" or x["state"] == "quiet" and not x.get("turn_open")):      # a window whose turn ended: the next move is the owner's
+                waiting.append({"id": x["id"], "project": s["name"], "ago": x["state_ago"], "branch": text(x.get("home_branch") or x.get("branch")), "sid": _back(s, x)})
         working += busy
         finished += [r for r in runs if not r["running"] and not r["lost"]]
-        history += [r for r in runs if r["running"] or r["ended_ago"] < DAY]
+        history += [r for r in runs if days and (r["running"] or r["ended_ago"] < DAY * days)]
         projects.append({**{k: s[k] for k in ("name", "about", "repo", "verify", "protected", "can_build", "enabled")}, "own": bool(s["own"]), "agents": team, "other": other,
+                         "path": s.get("path") or "", "cd": "cd " + shlex.quote(s["path"]) if s.get("path") else "",
                          "working": len(busy) + sum(j["group"] == "progress" for j in mine), "needs": sum(j["group"] == "needs" for j in mine), "everyone": s["notes"].get("everyone", ""),
                          "last_ago": min([x["last_ago"] for x in s["sessions"]], default=None)})
     sure, maybe = links(srcs, saved_links)
     return {"shared": shared, "projects": sorted(projects, key=lambda p: p["name"]), "working": sorted(working, key=lambda r: r["started_ago"]), "finished": sorted(finished, key=lambda r: r["ended_ago"])[:30],
-            "history": history[:MAX_RUNS], "waiting": sorted(waiting, key=lambda x: x["ago"]), "links": sure, "maybe": maybe, "hook": hook or {"installed": True, "labels": True, "command": ""},
+            "history": sorted(history, key=lambda r: r["started_ago"])[:MAX_RUNS * max(1, days)], "at": int(now or time.time()), "waiting": sorted(waiting, key=lambda x: x["ago"]), "links": sure, "maybe": maybe, "hook": hook or {"installed": True, "labels": True, "command": ""},
             "plugin": {"add": f"claude plugin marketplace add {shlex.quote(str(ROOT))}", "install": f"claude plugin install {PLUGIN} --scope local"}}
 
 

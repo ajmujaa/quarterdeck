@@ -3690,9 +3690,16 @@ def newproject_api(b):
     return 200, {"path": str(dest)}
 
 
-def team_view():
-    """GET /api/team: the new screens' whole picture (bin/team.py), with the jobs the Work page lists."""
-    return _team.view(_team.collect(), _work.rows(), hook=_team.hook_state())
+def team_view(days=1):
+    """GET /api/team: the new screens' whole picture (bin/team.py), with the jobs the Work page lists. days: how far back its history goes."""
+    now = time.time()
+    return _team.view(_team.collect(now), _work.rows(), hook=_team.hook_state(), days=days, now=now)
+
+
+def team_days(q):
+    """?days= of GET /api/team: 0 (no history: every page but one), 1 or 7."""
+    d = (q.get("days") or ["1"])[0]
+    return int(d) if d in ("0", "1", "7") else 1
 
 
 def demo_team(w, st):
@@ -4068,7 +4075,7 @@ def job_view(cid):
         why = "GitHub did not answer in time. Open the pull request there, or try again."
     except (OSError, KeyError, ValueError, _safegit.Untrusted) as e:
         why = str(e) if type(e) in (ValueError, _safegit.Untrusted) else "The change could not be read."
-    return {**_work.decide(r, text, head, acc, pr, ent.get("repo") or ""), "why": why}
+    return {**_work.decide(r, text, head, acc, pr, ent.get("repo") or "", _work.settled(r)), "why": why}
 
 
 def job_action_api(b):
@@ -5905,7 +5912,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self._demo_reply((200, {**got, "drafting": [], "draft_errors": {}, "spent": round(w.spend(w.elapsed())["today"], 2), "budget": 25.0, "request_limit": 2000}))
             if u.path == "/api/team":               # the made-up projects and sessions, composed by the function the real page uses
                 w = DEMO["world"]; st = w.state()
-                return self._demo_reply((200, _team.view(demo_team(w, st), [_work.row(r) for r in w.cycle_records().values()], saved_links=[])))
+                return self._demo_reply((200, {**_team.view(demo_team(w, st), [_work.row(r) for r in w.cycle_records().values()], saved_links=[], days=team_days(q)), "brain": addon_on("brain")}))
             if u.path == "/api/project-agents":     # the made-up projects have no folders: none, and nothing is read from disk
                 return self._demo_reply((200, {"project": (q.get("project") or [""])[0], "agents": [], "coverage": projagents.coverage([])}))
             if u.path == "/api/ready":              # invented inputs, the real checklist code
@@ -5997,7 +6004,7 @@ class Handler(BaseHTTPRequestHandler):
 
         if u.path == "/api/team":
             try:
-                return self._send(200, json.dumps(team_view()))
+                return self._send(200, json.dumps({**team_view(team_days(q)), "brain": addon_on("brain")}))
             except Exception as e:
                 return self._send(500, json.dumps({"error": _why(e)}))
         if u.path == "/api/project-agents":
@@ -6202,6 +6209,7 @@ class Handler(BaseHTTPRequestHandler):
 
     # ---- writes ----
     def do_POST(self):
+        _work._git_said.clear()                        # something is about to change: the next list asks git again
         try:
             return self._post()
         except BodyError as e:
@@ -6687,6 +6695,7 @@ def main():
     # ponytail: no per-key locking on the in-memory BOARD_CACHE/PR_CACHE dicts;
     # add it if a real race ever shows up as more than a stale read.
     srv = make_server(PORT)
+    _work.GIT_TTL = 15.0                           # the open pages ask for the job list every 5 seconds: what git said of a branch is good for 15, and a POST clears it
     print(f"qtdeck dashboard on http://127.0.0.1:{PORT}", flush=True)
     if not demo_on() and fleetview.projects():       # read the registered fleets once now, so the first look at Fleet is not a wait
         threading.Thread(target=fleet_view, kwargs={"force": True}, daemon=True).start()

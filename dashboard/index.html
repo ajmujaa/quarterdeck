@@ -33,6 +33,7 @@ setBasePath("/assets/vendor/shoelace");
 <nav class="rail" id="rail" aria-label="Places">
   <a class="rail-logo" href="#" data-on-click="dockHome" aria-label="Quarterdeck, go to Home">Q</a>
   <div class="rail-links" id="dock-links"></div>
+  <a class="rail-btn" href="/app" title="Your projects and agents, in the new screens"><sl-icon name="layout-sidebar-inset"></sl-icon><span>New look</span></a>
 </nav>
 
 <div class="main">
@@ -904,7 +905,7 @@ function railBtn(label, ic, on, click, extra = "", badge = 0){
 function renderMore(){
   const cur = groupOf(view), items = NAV_GROUPS.filter(inMenu).map(g => [g.label, g.ic, !atPlace && cur && cur.id === g.id, ["dockGo", lastTab(g)]])
     .concat(EXT.places.map(pl => [pl.label, pl.ic, atPlace === pl.id, ["selectPlace", pl.id]]));
-  setHtml($("#more-links"), items.map(([l, ic, on, call]) => `<button class="${on ? "on" : ""}" ${on ? 'aria-current="page"' : ""} ${act("seq", ["closeMobileMenu"], call)}>${slIcon(ic)}${esc(l)}</button>`).join(""));
+  setHtml($("#more-links"), items.map(([l, ic, on, call]) => `<button class="${on ? "on" : ""}" ${on ? 'aria-current="page"' : ""} ${act("seq", ["closeMobileMenu"], call)}>${slIcon(ic)}${esc(l)}</button>`).join("") + `<a href="/app">${slIcon("layout-sidebar-inset")}New look</a>`);      // the rail is hidden on a narrow window: its link to the new screens is here too
 }
 const inMenu = g => g.id !== "brain" || ON.brain;
 const inRail = g => inMenu(g) && (!EXT.rail || EXT.rail.includes(g.id));          // the simple pages keep a short rail; every other place is under More tools
@@ -5301,7 +5302,7 @@ function brainGraph(){
   const running = (S.agents || []).filter(a => a.status === "running");
   const fixing = Object.entries(S.fixes || {}).filter(([, r]) => r.status === "running");
   const fixruns = new Set(fixing.map(([, r]) => r.fixrun).filter(Boolean));
-  const busy = new Set([...running.map(a => a.project), ...fixing.map(([, r]) => r.project)]);
+  const busy = new Set([...running.map(a => a.project), ...fixing.map(([, r]) => r.project), ...liveOf().items.filter(i => i.state === "working").map(i => i.project)]);      // a Claude Code session at work lights its project too
 
   for(const p of S.projects || []){
     add("p:" + p.name, p.name, "code", "project", {hub: true, state: busy.has(p.name) ? "live" : "idle",
@@ -5761,6 +5762,10 @@ async function pairUp(){
     if(!r.ok) return "expired";
     TOKEN = (await r.json()).token;
     try{ sessionStorage.setItem("qd_token", TOKEN); }catch(e){}   // this tab only; a reload finds it, another tab or port does not
+    try{                                             // the new screens showed "run qtdeck dashboard" in the last ten minutes: go back to them, and to the page that was asked for, once
+      const kept = localStorage.getItem("quarterdeck.return") || "", asked = parseInt(kept, 10), at = kept.slice(String(asked).length); localStorage.removeItem("quarterdeck.return");
+      if(Date.now() - asked < 600000){ location.replace("/app" + (/^#(?!pair=)/.test(at) ? at : "")); return new Promise(() => {}); }
+    }catch(e){}
     return true;
   }
   try{ TOKEN = sessionStorage.getItem("qd_token") || ""; }catch(e){ TOKEN = ""; }

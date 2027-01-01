@@ -191,6 +191,15 @@ function init(){
   });
   canvas.addEventListener("dblclick", e => { const n = pick(e); if(n && opts.onOpen) opts.onOpen(n); });
   canvas.addEventListener("contextmenu", e => { e.preventDefault(); camera.position.set(...CAM0); controls.target.set(...TARGET0); });
+  // A pinch or a scroll anywhere on the picture, also over its buttons and labels, zooms the picture and never the page.
+  const zoom = o => canvas.dispatchEvent(new WheelEvent("wheel", {cancelable: true, clientX: o.clientX, clientY: o.clientY, deltaMode: o.deltaMode, deltaY: o.deltaY, ctrlKey: o.ctrlKey}));
+  stage.addEventListener("wheel", e => {
+    if(e.target === canvas || !e.ctrlKey && Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;      // sideways is for the row of areas, which scrolls on a narrow window
+    e.preventDefault(); zoom(e);
+  }, {passive: false});
+  let scale = 1;      // Safari sends a pinch as gesture events, not as a wheel: 195 undoes the step of OrbitControls, so the picture follows the fingers
+  stage.addEventListener("gesturestart", e => { e.preventDefault(); scale = e.scale; });
+  stage.addEventListener("gesturechange", e => { e.preventDefault(); zoom({ctrlKey: true, deltaY: -195*Math.log(e.scale/scale)}); scale = e.scale; });
   ro = new ResizeObserver(resize); ro.observe(stage);
   buildLegend(); paintFocus();
   setInterval(tickFocus, 1000);

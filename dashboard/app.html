@@ -379,7 +379,7 @@ async function post(path, body){
 }
 function need(path, every){      /* asked once a visit, and again after `every` ms while the page stays open: {v: the answer} or {e: why not} */
   const x = X[path] ||= {};
-  if(!x.p || every && Date.now() - x.at > every){ const none = !x.v; x.at = Date.now(); x.p = get(path).then(v => { x.v = v; x.e = ""; }, e => { x.e = e.message; }).then(() => { if(X[path] === x) draw(none && document.activeElement?.id === "h-day"); }); }      /* a first answer is drawn also while History's day picker has the keyboard: the page never goes on saying that it is reading. A later one waits, like every update */
+  if(!x.p || every && Date.now() - x.at > every){ const none = !x.v, was = x.e; x.at = Date.now(); x.p = get(path).then(v => { x.v = v; x.e = ""; }, e => { x.e = e.message; }).then(() => { if(X[path] === x) draw(none && x.e !== was && document.activeElement?.id === "h-day"); }); }      /* a first answer is drawn also while History's day picker has the keyboard: the page never goes on saying that it is reading. A later one waits, like every update, and so does a second try that fails the same way */
   return x;
 }
 const want = () => { const [v, x] = route(); return v === "history" ? (+x.split("/")[0] ? 7 : 1) : 0; };      /* how many days of runs the page in front of you shows */
@@ -393,7 +393,7 @@ async function reload(){
       if(fresh) form["n-ask"] = ""; say(fresh ? "The draft is ready. Nothing has been built." : J.draft_errors[p] || "No draft came back. Try again with a little more detail.", !fresh);
     }
   }catch(e){ if(e.message === "unpaired") return; if(D && !failed) say("Quarterdeck stopped answering. What you see may be old.", true); failed = e.message; }
-  if(had && !failed && X["/api/history"]?.e){ X["/api/history"].p = null; if(route()[0] === "history") need("/api/history"); }      /* the jobs that ended are asked for again once Quarterdeck answers, and an answer kept stays */
+  if(!failed && X["/api/history"]?.e && (had || Date.now() - X["/api/history"].at > 60000)){ X["/api/history"].p = null; if(route()[0] === "history") need("/api/history"); }      /* the jobs that ended are asked for again once Quarterdeck answers after an outage, or after a minute when only their own read failed. Here and not in a draw, which the day picker may hold back. An answer kept stays */
   draw(!!had && !failed && D.days > days && route()[0] === "history");      /* the day that could not be read is drawn once Quarterdeck answers again, also while the day picker has the keyboard. An outage that took nothing off the page redraws nothing under your hands */
   if(D && !failed && D.days !== want()) return reload();
 }
@@ -726,7 +726,7 @@ const opened = id => (X[jobAt(id)] || {}).v, job1 = id => J.jobs.find(x => x.id 
 const acts = {
   pick: id => { const page = innerWidth <= 820 && !picked; if(!picked) listY = $("#page").scrollTop; if(page){ keep(location.hash); trail.push(to("live", id)); } sel = id; picked = true; history[page ? "pushState" : "replaceState"](page ? {list: 1} : history.state, "", to("live", id)); draw(true); $(".detail").scrollTop = 0; if(innerWidth <= 820) $("#page").scrollTop = 0; $(".detail h2").focus({preventScroll: true}); },
   back: () => { if(history.state?.list) return history.back(); picked = false; history.replaceState(null, "", "#live"); draw(true); $("#page").scrollTop = listY; const i = document.getElementById("i-" + sel); if(i) i.focus({preventScroll: true}); },
-  all: n => { all[n] = !all[n]; draw(true); }, reload: () => { for(const k in X) if(X[k].e) delete X[k]; return load(); }, fresh: () => { for(const k in X) delete X[k]; draw(true); }, copy: id => copyCommand(id),
+  all: n => { all[n] = !all[n]; draw(true); }, reload: () => { for(const k in X) if(X[k].e){ if(X[k].v) X[k].p = null; else delete X[k]; } return load(); }, fresh: () => { for(const k in X) delete X[k]; draw(true); }, copy: id => copyCommand(id),
   bnode: (...id) => { B.mod.focusNode(id.join("|")); }, bclose: () => { B.pick = B.list = null; B.mod?.closePanel(); brainSync(); }, bfull: () => $("#page").requestFullscreen(), bretry: () => { B.err = ""; B.mod = null; brainSync(); },
   bstill: () => { try{ localStorage.setItem("quarterdeck.brain.still", still() ? "0" : "1"); }catch(e){} if(B.opts) B.opts.still = still(); draw(true); },
   bon: async on => { if(await post("/api/addons", {id: "brain", on: on === "1"})){ say(on === "1" ? "The Brain is on." : "The Brain is off."); await again(); } },

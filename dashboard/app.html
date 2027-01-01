@@ -612,7 +612,7 @@ async function brainSync(){
   const g = brainGraph(), n = B.pick && g.nodes.find(x => x.id === B.pick), w = g.nodes.filter(x => x.kind === "Project" && (project(x.label) || {}).working);
   const failure = () => panel("The picture could not start", `<p>${esc(B.err)}</p><div class="btns">${btn("Try again", "bretry", "main")}</div>`);
   const put = html => { if(side._h === html) return; const had = side.contains?.(document.activeElement); side.innerHTML = side._h = html; if(had){ const h = side.querySelector("h2"); h.tabIndex = -1; h.focus(); } };      /* a keyboard that was in the panel stays in it */
-  put(B.err ? failure() : n ? brainNode(n, g) : B.list ? brainList(B.list, g) : panel("Everything in one picture", `${w.length ? "<h3>Working now</h3>" : '<p class="soft">Nothing is running.</p>'}${w.map(x => lk({...x, state: "idle"})).join("")}<p class="soft gap2">Click a dot to see what it is. Drag to turn it.</p>`));
+  put(B.err ? failure() : n ? brainNode(n, g) : B.list ? brainList(B.list, g) : panel("Everything in one picture", `${w.length ? "<h3>Working now</h3>" : '<p class="soft">Nothing is running.</p>'}${w.map(x => lk({...x, state: "idle"})).join("")}<p class="soft gap2">Click a dot to see what it is. Drag to turn it, scroll or pinch to zoom.</p>`));
   if(B.busy || B.err) return; B.busy = true;
   try{
     if(!B.mod){ B.mod = await import("/assets/brain.js"); B.mod.setTheme(brainTheme()); }

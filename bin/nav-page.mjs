@@ -352,6 +352,11 @@ try {
     }
     ok("the new screens: every page draws in Geist from the one file that ships with it, only in its sizes (12, 14, 16, 20, and 12 or 13 for what is typed) and its weights (400, 600, 700), nothing scrolls sideways at 1280, 390 and 2560 wide, and on the wide one each page sits in the middle of its pane (against its side pane where it has one) with its bar on the same edge, and the sections of Settings and of a job on Live stand side by side", off.length === 0, off.join(" | "));
     ok("the new screens: no console error, no page error, no failed request", problems.console.length === 0 && problems.page.length === 0 && problems.requests.length === 0, JSON.stringify(problems));
+    // the Brain comes last: without a graphics card it cannot start, and then this says so
+    await p2.setViewportSize({width: 1280, height: 900}); await p2.evaluate(() => { location.hash = "brain"; });
+    const drew = await p2.waitForSelector(".brain-stats button", {timeout: 15000}).then(() => true, () => false);
+    const kept = drew && await p2.evaluate(() => Object.fromEntries([".brain-canvas", ".brain-stats", ".brain-legend", "#brain-side"].map(s => [s, !document.querySelector(s).dispatchEvent(new WheelEvent("wheel", {bubbles: true, cancelable: true, ctrlKey: true, deltaY: 5}))])));
+    ok("the Brain: a pinch over the picture, its counts or its areas zooms the picture and not the page; over the side panel it is the browser's" + (drew ? "" : " (NOT TRIED: the Brain could not start on this machine)"), !drew || JSON.stringify(Object.values(kept)) === "[true,true,true,false]", JSON.stringify(kept));
     await c2.close();
   }
 } catch (e) {

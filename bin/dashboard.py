@@ -3289,6 +3289,7 @@ import agentsources
 import fleetview
 import livework
 import projagents
+import team as _team
 from integrations import accounts as integrations_accounts
 from integrations import common as integrations_common
 from integrations import manifest as integrations_manifest
@@ -3689,6 +3690,35 @@ def newproject_api(b):
     return 200, {"path": str(dest)}
 
 
+def team_view(days=1):
+    """GET /api/team: the new screens' whole picture (bin/team.py), with the jobs the Work page lists. days: how far back its history goes."""
+    now = time.time()
+    return _team.view(_team.collect(now), _work.rows(), hook=_team.hook_state(), days=days, now=now)
+
+
+def team_days(q):
+    """?days= of GET /api/team: 0 (no history: every page but one), 1 or 7."""
+    d = (q.get("days") or ["1"])[0]
+    return int(d) if d in ("0", "1", "7") else 1
+
+
+def demo_team(w, st):
+    """team.collect()'s rows for Demo mode: invented projects with the invented sessions, and nothing read from disk."""
+    src, projects, _ = w.live_inputs(st)
+    by = {s["project"]: s["sessions"] for s in src if s["project"]}
+    full = lambda x: {"state_ago": x["last_ago"], **x, "runs": x.get("runs") or [{"agent": a, "task": "", "running": True, "started_ago": x.get("state_ago", x["last_ago"]), "ended_ago": None} for a in x["running_agents"]]}
+    return [{"id": n, "name": n, "path": "", "about": str(p.get("summary") or ""), "repo": "", "verify": "", "protected": [], "can_build": n in w.cycle_projects(), "own": [], "notes": {},
+             "enabled": True, "sessions": [full(x) for x in by.get(n, [])]} for n, p in projects.items()]
+
+
+def link_api(b):
+    no_demo("save a link")
+    try:
+        return _team.save_link(b, [s["name"] for s in _team.collect()])
+    except OSError as e:
+        return 500, {"error": integrations_common.why_not_saved(e)}
+
+
 def project_agents_api(name):
     """(status, body) for GET /api/project-agents?project=NAME: the agents that registered project defines for itself, plus the coverage table.
     Only a name in the registry is read, and only inside its own folder; nothing is written."""
@@ -4045,7 +4075,7 @@ def job_view(cid):
         why = "GitHub did not answer in time. Open the pull request there, or try again."
     except (OSError, KeyError, ValueError, _safegit.Untrusted) as e:
         why = str(e) if type(e) in (ValueError, _safegit.Untrusted) else "The change could not be read."
-    return {**_work.decide(r, text, head, acc, pr, ent.get("repo") or ""), "why": why}
+    return {**_work.decide(r, text, head, acc, pr, ent.get("repo") or "", _work.settled(r)), "why": why}
 
 
 def job_action_api(b):
@@ -5817,6 +5847,14 @@ class Handler(BaseHTTPRequestHandler):
             nonce = secrets.token_urlsafe(16)                                  # this response's scripts, and no one else's, may run
             return self._send(200, html.replace("__QUARTERDECK_NONCE__", nonce), "text/html; charset=utf-8", nonce=nonce)
 
+        if u.path == "/app":                        # the new screens (docs/decisions/0015): one page of its own, beside the old one until the owner switches
+            try:
+                html = (ROOT / "dashboard" / "app.html").read_text()
+            except OSError:
+                return self._send(500, "dashboard/app.html is missing", "text/plain")
+            nonce = secrets.token_urlsafe(16)
+            return self._send(200, html.replace("__QUARTERDECK_NONCE__", nonce), "text/html; charset=utf-8", nonce=nonce)
+
         if u.path == "/api/health":                 # liveness only (no state, no real data), so it answers in Demo mode too
             return self._send(200, json.dumps(health()))
 
@@ -5872,6 +5910,9 @@ class Handler(BaseHTTPRequestHandler):
                 got = _work.page(_work.ordered([_work.row(r) for r in recs]), {n: {"duties": p["duties"], "cycle": n in w.cycle_projects()} for n, p in demo.PROJECTS.items()},
                                  lambda n: {"tickets": w.ticket_list(n), "drafts": w.ticket_drafts(n)}, est)
                 return self._demo_reply((200, {**got, "drafting": [], "draft_errors": {}, "spent": round(w.spend(w.elapsed())["today"], 2), "budget": 25.0, "request_limit": 2000}))
+            if u.path == "/api/team":               # the made-up projects and sessions, composed by the function the real page uses
+                w = DEMO["world"]; st = w.state()
+                return self._demo_reply((200, {**_team.view(demo_team(w, st), [_work.row(r) for r in w.cycle_records().values()], saved_links=[], days=team_days(q)), "brain": addon_on("brain")}))
             if u.path == "/api/project-agents":     # the made-up projects have no folders: none, and nothing is read from disk
                 return self._demo_reply((200, {"project": (q.get("project") or [""])[0], "agents": [], "coverage": projagents.coverage([])}))
             if u.path == "/api/ready":              # invented inputs, the real checklist code
@@ -5961,6 +6002,11 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(400, json.dumps({"error": "n must be a number"}))
             return self._send(200, json.dumps({"lines": f.read_text(errors="replace").splitlines()[-n:]}))
 
+        if u.path == "/api/team":
+            try:
+                return self._send(200, json.dumps({**team_view(team_days(q)), "brain": addon_on("brain")}))
+            except Exception as e:
+                return self._send(500, json.dumps({"error": _why(e)}))
         if u.path == "/api/project-agents":
             code, body = project_agents_api((q.get("project") or [""])[0])
             return self._send(code, json.dumps(body))
@@ -6163,6 +6209,7 @@ class Handler(BaseHTTPRequestHandler):
 
     # ---- writes ----
     def do_POST(self):
+        _work._git_said.clear()                        # something is about to change: the next list asks git again
         try:
             return self._post()
         except BodyError as e:
@@ -6266,7 +6313,7 @@ class Handler(BaseHTTPRequestHandler):
 
         for path_, fn_ in (("/api/ticket/draft", ticket_draft_api), ("/api/ticket/file", ticket_file_api), ("/api/ticket/discard", ticket_discard_api), ("/api/ticket/start", ticket_start_api), ("/api/job/action", job_action_api), ("/api/repo", repo_api),
                          ("/api/ready/prove", ready_prove_api), ("/api/ready/prove-stop", ready_prove_stop_api), ("/api/docs/draft", docs_draft_api), ("/api/docs/apply", docs_apply_api), ("/api/decisions/suggest", decisions_suggest_api), ("/api/decisions/pick", decisions_pick_api), ("/api/project/duties", project_duties_api), ("/api/project/verify", project_verify_api),
-                         ("/api/project/guardrails", project_guardrails_api), ("/api/addons", addons_api)):
+                         ("/api/project/guardrails", project_guardrails_api), ("/api/addons", addons_api), ("/api/link", link_api)):
             if u.path == path_:
                 code, body = fn_(b)
                 return self._send(code, json.dumps(body))
@@ -6648,6 +6695,7 @@ def main():
     # ponytail: no per-key locking on the in-memory BOARD_CACHE/PR_CACHE dicts;
     # add it if a real race ever shows up as more than a stale read.
     srv = make_server(PORT)
+    _work.GIT_TTL = 15.0                           # the open pages ask for the job list every 5 seconds: what git said of a branch is good for 15, and a POST clears it
     print(f"qtdeck dashboard on http://127.0.0.1:{PORT}", flush=True)
     if not demo_on() and fleetview.projects():       # read the registered fleets once now, so the first look at Fleet is not a wait
         threading.Thread(target=fleet_view, kwargs={"force": True}, daemon=True).start()

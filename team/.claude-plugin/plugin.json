@@ -1,0 +1,6 @@
+{
+  "name": "team",
+  "version": "0.1.0",
+  "description": "Nine agents that work on any project. Start with /team:setup once, then /team:run and say what you want.",
+  "license": "Apache-2.0"
+}

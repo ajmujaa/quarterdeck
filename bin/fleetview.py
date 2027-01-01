@@ -33,6 +33,7 @@ from pathlib import Path
 
 import agentsources
 import home as _home
+import outscan as _outscan
 import safegit as _safegit
 CONFIG = _home.resolve() / "config" / "fleet.local.json"
 SAFE_ID = re.compile(r"^[a-z0-9][a-z0-9_-]{0,30}$")
@@ -541,8 +542,9 @@ def repo_status(src, runner=subprocess.run):
 # ---- live sessions: events a Claude Code hook writes into Quarterdeck's own state/ (bin/fleet-hook.sh) ----------------------------------
 
 EVENTS_DIR = _home.resolve() / "state" / "fleet-events"
-EVENT_KINDS = ("session_start", "session_end", "prompt", "stop", "agent_start", "agent_stop")
+EVENT_KINDS = ("session_start", "session_end", "prompt", "stop", "agent_start", "agent_stop", "agent_task")
 SESSION_KEEP, SESSION_QUIET = 86400, 1800
+AGENT_MAX = 3 * 3600        # an agent whose stop never came is given up after this. Measured on 1,081 real ones: 99 in 100 end within 75 minutes, 5 never report an end
 
 
 def read_events(source_id, directory=None, limit=6000):
@@ -562,21 +564,24 @@ def read_events(source_id, directory=None, limit=6000):
             continue
         if isinstance(e, dict) and e.get("event") in EVENT_KINDS and isinstance(e.get("t"), (int, float)) and re.fullmatch(r"[\w-]{1,80}", str(e.get("session", ""))):
             out.append({"t": float(e["t"]), "event": e["event"], "session": e["session"], "worktree": str(e.get("worktree", ""))[:60],
-                        "branch": str(e.get("branch", ""))[:80], "agent": str(e.get("agent", ""))[:40],
-                        "aid": str(e.get("aid", "")) if re.fullmatch(r"[A-Za-z0-9_-]{1,40}", str(e.get("aid", ""))) else ""})
+                        "branch": str(e.get("branch", ""))[:80], "agent": str(e.get("agent", ""))[:80],
+                        "aid": str(e.get("aid", "")) if re.fullmatch(r"[A-Za-z0-9_-]{1,40}", str(e.get("aid", ""))) else "",
+                        **({"task": _outscan.redact(" ".join(str(e.get("task", "")).split()))[:80]} if e["event"] == "agent_task" else {})})
     return out
 
 
-def build_sessions(events, now=None):
+def build_sessions(events, now=None, keep=SESSION_KEEP, max_runs=12):
     """Sessions seen in the last day, newest activity first within each state. working: a prompt or an agent started after the last stop;
-    idle: the turn finished; quiet: nothing for half an hour without an end; ended: it closed. Only what the events say, nothing guessed."""
+    idle: the turn finished; quiet: nothing for half an hour without an end; ended: it closed. Only what the events say, nothing guessed.
+    An agent can outlive the turn that started it (a background agent): with an id its own stop ends it, so the session works until then.
+    A run's id holds its start time, because a resumed agent keeps its agent id: two runs never share an id."""
     now = now or time.time()
     by = {}
     for e in events or []:
-        if now - e["t"] > SESSION_KEEP:
+        if now - e["t"] > keep:
             continue
-        s = by.setdefault(e["session"], {"id": e["session"][:8], "first": e["t"], "last": e["t"], "worktree": "", "branch": "", "home": "", "home_branch": "", "state": "idle",
-                                           "open": {}, "used": {}, "runs": [], "unnamed": 0, "turns": 0, "state_t": e["t"]})
+        s = by.setdefault(e["session"], {"id": e["session"][:8], "sid": e["session"], "first": e["t"], "last": e["t"], "worktree": "", "branch": "", "home": "", "home_branch": "", "state": "idle",
+                                           "open": {}, "used": {}, "runs": [], "unnamed": 0, "turns": 0, "turn": False, "tasks": [], "state_t": e["t"]})
         s["last"] = max(s["last"], e["t"])
         before = s["state"]
         if e["worktree"]:
@@ -587,11 +592,17 @@ def build_sessions(events, now=None):
                 s["home_branch"] = e["branch"]      # the branch that folder is on now: a release session checks out several in the same folder
         k = e["event"]
         if k == "prompt":
-            s["state"], s["turns"] = "working", s["turns"] + 1
+            s["state"], s["turns"], s["turn"], s["tasks"] = "working", s["turns"] + 1, True, []      # a label whose agent never started (refused) goes with its turn
         elif k == "stop":
-            s["state"], s["open"] = "idle", {}
+            s["turn"], s["open"], s["tasks"] = False, {}, []
             for r in s["runs"]:
-                if r["t1"] is None: r["t1"] = e["t"]
+                if r["t1"] is None and r["aid"]: s["open"][r["agent"]] = s["open"].get(r["agent"], 0) + 1
+                elif r["t1"] is None: r["t1"] = e["t"]
+            s["state"] = "working" if s["open"] else "idle"
+        elif k == "agent_task":
+            r = next((r for r in s["runs"] if r["agent"] == e["agent"] and not r["task"] and r["t1"] is None and 0 <= e["t"] - r["t0"] < 3), None)
+            if r: r["task"] = e.get("task", "")                     # the two hooks run side by side, so the label can land just after the start
+            else: s["tasks"].append((e["agent"], e.get("task", "")))      # else the start that follows takes it: the two carry no shared id
         elif k == "session_end":
             s["state"], s["open"] = "ended", {}
             for r in s["runs"]:
@@ -602,7 +613,8 @@ def build_sessions(events, now=None):
             s["state"] = "working" if s["state"] != "ended" else "ended"
             s["open"][e["agent"]] = s["open"].get(e["agent"], 0) + 1
             s["used"][e["agent"]] = s["used"].get(e["agent"], 0) + 1
-            s["runs"].append({"agent": e["agent"], "aid": e.get("aid", ""), "t0": e["t"], "t1": None})
+            i = next((i for i, x in enumerate(s["tasks"]) if x[0] == e["agent"]), None)
+            s["runs"].append({"agent": e["agent"], "aid": e.get("aid", ""), "t0": e["t"], "t1": None, "branch": e["branch"], "task": s["tasks"].pop(i)[1] if i is not None else ""})
         elif k == "agent_stop" and e.get("aid") and any(r["aid"] == e["aid"] and r["t1"] is None for r in s["runs"]):
             r = next(r for r in s["runs"] if r["aid"] == e["aid"] and r["t1"] is None)       # an id pairs this stop with its own start, named or not
             r["t1"] = e["t"]
@@ -618,16 +630,25 @@ def build_sessions(events, now=None):
                     r["t1"] = e["t"]; break
         elif k == "agent_stop" and not e["agent"]:
             s["unnamed"] += 1                      # Claude Code names no agent here and sent no start: counted, never shown as running
+        if k == "agent_stop" and s["state"] == "working" and not s["open"] and not s["turn"] and s["turns"]:
+            s["state"] = "idle"                    # the last background agent ended after its turn had
         if s["state"] != before:
             s["state_t"] = e["t"]
     out = []
     for s in by.values():
-        age = now - s["last"]
-        if s["state"] in ("working", "idle") and age > SESSION_QUIET:
+        age, busy = now - s["last"], False
+        for r in s["runs"]:
+            if r["t1"] is None and (now - r["t0"] > AGENT_MAX or not r["aid"] and age > SESSION_QUIET):
+                r["lost"] = "3h" if now - r["t0"] > AGENT_MAX else "quiet"      # no end was reported: neither working nor finished. The rule that said so is kept
+            busy = busy or (r["t1"] is None and not r.get("lost"))
+        s["open"] = {r["agent"]: 1 for r in s["runs"] if r["t1"] is None and not r.get("lost")}
+        if s["state"] == "working" and not s["turn"] and s["turns"] and not busy:
+            s["state"] = "idle"
+        if s["state"] in ("working", "idle") and age > SESSION_QUIET and not busy:      # a long agent says nothing while it works
             s["state"] = "quiet"
-        out.append({"id": s["id"], "state": s["state"], "worktree": s["worktree"], "branch": s["branch"], "home": s["home"], "home_branch": s["home_branch"], "turns": s["turns"],
+        out.append({"id": s["id"], "sid": s["sid"], "state": s["state"], "worktree": s["worktree"], "branch": s["branch"], "home": s["home"], "home_branch": s["home_branch"], "turns": s["turns"], "turn_open": s["turn"],
                     "running_agents": sorted(s["open"]), "unnamed_stops": s["unnamed"],
-                    "runs": [{"agent": r["agent"], "running": r["t1"] is None, "started_ago": int(now - r["t0"]), "ended_ago": None if r["t1"] is None else int(now - r["t1"]), "took": None if r["t1"] is None else int(r["t1"] - r["t0"])} for r in s["runs"][-12:]][::-1], "agents_used": dict(sorted(s["used"].items(), key=lambda kv: -kv[1])),
+                    "runs": [{"id": (r["aid"] + "." if r["aid"] else "") + str(int(r["t0"] * 1000)), "agent": r["agent"], "task": r["task"], "running": r["t1"] is None and not r.get("lost"), "lost": bool(r.get("lost")), "lost_why": r.get("lost") or "", "branch": r["branch"], "started_ago": int(now - r["t0"]), "ended_ago": None if r["t1"] is None else int(now - r["t1"]), "took": None if r["t1"] is None else int(r["t1"] - r["t0"])} for r in s["runs"][-max_runs:]][::-1], "agents_used": dict(sorted(s["used"].items(), key=lambda kv: -kv[1])),
                     "started_ago": int(now - s["first"]), "last_ago": int(age), "state_ago": int(now - s["state_t"])})
     rank = {"working": 0, "idle": 1, "quiet": 2, "ended": 3}
     return sorted(out, key=lambda x: (rank[x["state"]], x["last_ago"]))

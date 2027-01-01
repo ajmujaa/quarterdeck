@@ -324,6 +324,36 @@ try {
   const ents = await entries();
   ok("the browser's history holds only this app's addresses (and the blank page): Back never leaves for anything else, and no entry is a pairing link", ents.every(u => u === "about:blank" || u.startsWith(BASE)) && !ents.some(u => u.includes("pair=")), ents.join(" "));
   ok("no console error, no page error, no failed request", problems.console.length === 0 && problems.page.length === 0 && problems.requests.length === 0, JSON.stringify(problems));
+
+  // ---- a tab that asked for a page of the new screens (/app) without a link is sent back to that page by the next sign-in, once ----
+  if (process.env.QD_LINK2) {
+    const c2 = await browser.newContext({viewport: {width: 1280, height: 900}}), p2 = await c2.newPage(); watch(p2);
+    await p2.goto(BASE + "app#history"); await p2.waitForSelector("#gate:not([hidden])", {timeout: 15000});
+    await p2.goto(process.env.QD_LINK2); await p2.waitForURL(u => u.pathname === "/app", {timeout: 15000}).catch(() => null);
+    const shown = await p2.waitForSelector("#shell:not([hidden])", {timeout: 15000}).then(() => true, () => false);
+    ok("a tab that asked for a page of the new screens without a link lands on that page after signing in, and the note that asked is gone", p2.url().endsWith("/app#history") && shown && await p2.evaluate(() => localStorage.getItem("quarterdeck.return") === null), p2.url());
+
+    // ---- the new screens in a real browser, at a desk width, a phone width and a wide screen. The Brain is left out: it needs a graphics card, which a test machine may not have ----
+    const off = [];
+    for (const width of [1280, 390, 2560]) {
+      await p2.setViewportSize({width, height: 900});
+      for (const at of ["live", "projects", "project", "history", "team", "settings", "new"]) {
+        await p2.evaluate(a => { location.hash = a === "project" ? (document.querySelector('#nav a[href^="#project/"]') || {hash: "#projects"}).hash : a; }, at); await sleep(500);
+        const got = await p2.evaluate(async () => {
+          await document.fonts.ready;
+          return {side: [document.scrollingElement, ...document.querySelectorAll("#shell *")].filter(e => e.scrollWidth > e.clientWidth + 1 && (e === document.scrollingElement || ["auto", "scroll"].includes(getComputedStyle(e).overflowX)) && !e.closest("pre, #nav")).map(e => e.tagName + "." + e.className),
+            title: (document.querySelector("#page h1") || {}).textContent || "", family: getComputedStyle(document.body).fontFamily, files: document.fonts.size,
+            odd: [...new Set([...document.querySelectorAll("#shell *")].filter(e => e.checkVisibility() && [...e.childNodes].some(n => n.nodeType === 3 && n.textContent.trim())).map(e => { const s = getComputedStyle(e); return (s.fontFamily.startsWith("ui-monospace") ? "typed " : "") + parseFloat(s.fontSize) + "px " + s.fontWeight; }).filter(k => !/^((12|14|16|20)px|typed (12|13)px) (400|600|700)$/.test(k)))],
+            wide: innerWidth < 1680 ? "" : (() => { const pane = document.querySelector(".detail") || document.querySelector("#page>main"), body = pane.querySelector(":scope>.pad,:scope>.body"), b = getComputedStyle(body), l = parseFloat(b.paddingLeft), r = parseFloat(b.paddingRight), tops = [...body.querySelectorAll(":scope>.sec")].map(e => Math.round(e.getBoundingClientRect().top)), split = document.querySelector("#page.split"), two = pane.matches(".detail") || body.querySelector(":scope>.sec.form");
+              return l < 100 ? "the page hugs the left, " + l + "px from it" : split && Math.abs(r - 24) > 1 ? "not against its side pane: " + r + "px from it" : !split && Math.abs(l - r) > 1 ? "not in the middle: " + l + "px and " + r + "px" : getComputedStyle(pane.querySelector(":scope>.top")).paddingLeft !== b.paddingLeft ? "the bar and the page start on different edges" : two && (b.display !== "grid" || tops.length > 1 && tops[0] !== tops[1]) ? "its sections are not side by side" : ""; })()};
+        });
+        if (got.side.length || !got.title || got.files || got.odd.length || got.wide || !got.family.startsWith("system-ui")) off.push(width + " " + at + " " + JSON.stringify(got));
+      }
+    }
+    ok("the new screens: every page draws in the computer's own font with no font file, only in its sizes (12, 14, 16, 20, and 12 or 13 for what is typed) and its weights (400, 600, 700), nothing scrolls sideways at 1280, 390 and 2560 wide, and on the wide one each page sits in the middle of its pane (against its side pane where it has one) with its bar on the same edge, and the sections of Settings and of a job on Live stand side by side", off.length === 0, off.join(" | "));
+    ok("the new screens: no console error, no page error, no failed request", problems.console.length === 0 && problems.page.length === 0 && problems.requests.length === 0, JSON.stringify(problems));
+    await c2.close();
+  }
 } catch (e) {
   bad++; console.log("FAIL " + TAG + "the page test crashed | " + String(e && e.stack || e).split("\n").slice(0, 4).join(" / "));
 }

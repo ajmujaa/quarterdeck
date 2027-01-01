@@ -8,8 +8,9 @@
 #   bin/fleet-hook.sh status       says whether it is installed
 #
 # What it records, and nothing else: the time, the kind of event (session started or ended, a prompt was sent, the turn finished, an agent
-# started or stopped), the session id, the worktree folder name, the branch and the agent's name. It never reads or writes the prompt, the
-# reply, a tool's input or output, a file name or a transcript: those fields are in the input and are simply never looked at.
+# started or stopped), the session id, the worktree folder name, the branch, the agent's name, and the short label the session gave that
+# agent's task ("Review the sign-in change", 80 characters at most, docs/decisions/0014). It never reads or writes the prompt, the reply,
+# any other tool input or output, a file name or a transcript: those fields are in the input and are simply never looked at.
 # A session in any folder that is not one of the registered repositories leaves no trace at all. It is quiet, quick and can never block,
 # change or slow a session (async, always exits 0). Standing owner rule: no keystrokes, screens, apps, clipboard or location.
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -51,7 +52,9 @@ case "${1:-}" in
       | reduce ("SessionStart", "SessionEnd", "UserPromptSubmit", "Stop", "SubagentStart", "SubagentStop") as $k (.;
           .hooks[$k] = ((.hooks[$k] // [])
             | map(.hooks = ((.hooks // []) | map(select((.command // "") != $cmd)))) | map(select((.hooks | length) > 0))
-            + [{"hooks": [{"type": "command", "command": $cmd, "async": true, "timeout": 10}]}]))' \
+            + [{"hooks": [{"type": "command", "command": $cmd, "async": true, "timeout": 10}]}]))
+      | .hooks.PreToolUse = ((.hooks.PreToolUse // []) | map(.hooks = ((.hooks // []) | map(select((.command // "") != $cmd)))) | map(select((.hooks | length) > 0))
+            + [{"matcher": "Agent|Task", "hooks": [{"type": "command", "command": $cmd, "async": true, "timeout": 10}]}])' \
       && echo "installed: Claude Code now tells Quarterdeck when a session starts, stops and which agent runs, for the registered repositories only. Backup beside $SETTINGS" ;;
   uninstall)
     settings_edit '
@@ -67,10 +70,14 @@ case "${1:-}" in
     umask 077
     in="$(cat 2>/dev/null)" || exit 0
     kind=""
-    IFS=$'\x1f' read -r name sess cwd agent aid < <(printf '%s' "$in" | jq -r '[(.hook_event_name // ""), (.session_id // ""), (.cwd // ""), (.agent_type // ""), (.agent_id // "")] | map(tostring | gsub("\n"; " ") | gsub("\r"; " ") | gsub("\u001f"; " ")) | join("\u001f")' 2>/dev/null) || exit 0
+    IFS=$'\x1f' read -r name sess cwd agent aid tool label < <(printf '%s' "$in" | jq -r '[(.hook_event_name // ""), (.session_id // ""), (.cwd // ""), (.agent_type // ""), (.agent_id // ""), (.tool_name // ""),
+      (if .hook_event_name == "PreToolUse" and (.tool_name == "Agent" or .tool_name == "Task") then (.tool_input.description // "" | tostring | .[0:200]) else "" end)] | map(tostring | gsub("\n"; " ") | gsub("\r"; " ") | gsub("\u001f"; " ")) | join("\u001f")' 2>/dev/null) || exit 0
     case "$name" in
       SessionStart) kind=session_start ;; SessionEnd) kind=session_end ;; UserPromptSubmit) kind=prompt ;; Stop) kind=stop ;;
-      SubagentStart) kind=agent_start ;; SubagentStop) kind=agent_stop ;; *) exit 0 ;;
+      SubagentStart) kind=agent_start ;; SubagentStop) kind=agent_stop ;;
+      PreToolUse) case "$tool" in Agent|Task) ;; *) exit 0 ;; esac; [ -n "$label" ] || exit 0
+        kind=agent_task; aid=""; agent="$(printf '%s' "$in" | jq -r '.tool_input.subagent_type // "general-purpose" | tostring | .[0:80] | gsub("[\n\r]"; " ")' 2>/dev/null)" ;;
+      *) exit 0 ;;
     esac
     case "$sess" in ""|*[!A-Za-z0-9_-]*) exit 0 ;; esac
     case "$aid" in *[!A-Za-z0-9_-]*) aid="" ;; esac; aid="${aid:0:40}"     # the agent's own id, so a stop can be paired with its start
@@ -91,8 +98,8 @@ case "${1:-}" in
     branch="$("${GITSAFE[@]}" -C "$cwd" rev-parse --abbrev-ref HEAD 2>/dev/null)"
     mkdir -p "$EVENTS" && chmod 700 "$EVENTS" 2>/dev/null
     f="$EVENTS/$src.jsonl"
-    jq -nc --arg e "$kind" --arg s "$sess" --arg w "$(basename "${top:-$cwd}")" --arg b "$branch" --arg a "$agent" --arg i "$aid" \
-      '{t: now, event: $e, session: $s, worktree: $w, branch: $b, agent: (if ($e | startswith("agent_")) then $a else "" end)} + (if ($e | startswith("agent_")) and $i != "" then {aid: $i} else {} end)' >> "$f" 2>/dev/null
+    jq -nc --arg e "$kind" --arg s "$sess" --arg w "$(basename "${top:-$cwd}")" --arg b "$branch" --arg a "$agent" --arg i "$aid" --arg l "$label" \
+      '{t: now, event: $e, session: $s, worktree: $w, branch: $b, agent: (if ($e | startswith("agent_")) then $a else "" end)} + (if ($e | startswith("agent_")) and $i != "" then {aid: $i} else {} end) + (if $e == "agent_task" then {task: ($l | gsub("(?<k>(sk-|gh[pousr]_|github_pat_|xox[abprs]-|AKIA|ASIA|AIza|eyJ)[A-Za-z0-9._-]{8,})"; "[hidden]") | .[0:80])} else {} end)' >> "$f" 2>/dev/null
     chmod 600 "$f" 2>/dev/null
     # keep the file small: past two megabytes keep the newest three thousand events
     sz="$(stat -f%z "$f" 2>/dev/null || stat -c%s "$f" 2>/dev/null || echo 0)"

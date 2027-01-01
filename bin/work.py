@@ -50,6 +50,7 @@ def card(r):
     status, cost = r.get("status"), float(r.get("cost") or 0)
     final = re.split(r"\s*(?:Resume with:|To go on, |After the cap resets )", str(r.get("final") or ""))[0]          # the command: the buttons and keys do that
     final = re.sub(r"^stopped at the (?:cycle ceiling|cap): (.)", lambda m: m[1].upper(), final)                                          # the title says that
+    final = re.sub(r"^no local branch: ", "Nothing was built: ", final)                                                                     # what happened, before who said what
     if status == "awaiting-review" and r.get("branch"):
         found = r.get("findings")
         final = ("" if found is None else "The surveyor found nothing wrong. " if not found else f"The surveyor has {len(found)} {'finding' if len(found) == 1 else 'findings'}. ")
@@ -91,6 +92,12 @@ def plain(text):
     return outscan.redact("".join(c for c in text if c == "\n" or unicodedata.category(c)[0] != "C"))
 
 
+def shown(text):
+    """A diff for a person to judge, with every line of it. A control or direction character is written out as <U+001B> and never dropped:
+    dropping a terminal escape once hid every line after it from the review, while the merge still took them. A credential is still replaced."""
+    return outscan.redact("".join(c if c in "\n\t" or unicodedata.category(c)[0] != "C" else f"<U+{ord(c):04X}>" for c in str(text).replace("\r\n", "\n")))
+
+
 def one_line(text):
     return " ".join(plain(text).split())
 
@@ -104,7 +111,9 @@ def row(r):
     return {"id": r.get("id"), "project": r.get("project"), "ticket": r.get("ticket"), "issue": r.get("issue"), "title": one_line(r.get("title") or job(r)), "status": r.get("status"),
             "group": c["group"], "says": one_line(c["title"]), "detail": one_line(c["body"]), "short": one_line(short(r)), "actions": c["actions"] + (["diff"] + ([] if r.get("pr") else ["remove"]) if r.get("status") == "awaiting-review" and r.get("branch") else []) + (["hide"] if c["group"] == "needs" and r.get("status") != "awaiting-review" else []), "cost": round(float(r.get("cost") or 0), 2),
             "limit": (r.get("budget") or {}).get("ceiling"), "started": r.get("started"), "branch": r.get("branch"), "pr": r.get("pr"),
-            "plan": [{k: one_line(x.get(k) or "") for k in ("title", "do")} for x in ((r.get("question") or {}).get("plan") or [])[:20]] if "answer" in c["actions"] else []}
+            "plan": [{k: one_line(x.get(k) or "") for k in ("title", "do")} for x in ((r.get("question") or {}).get("plan") or [])[:20]] if "answer" in c["actions"] else [],
+            "steps": [{"title": one_line(s.get("title") or ""), "state": one_line(s.get("state") or ""), "says": one_line(s.get("verdict") or s.get("state") or ""), "cost": round(float(s.get("cost") or 0), 2)}
+                      for s in (r.get("stages") or [])[:30] if isinstance(s, dict) and s.get("state") not in ("skipped", "would")]}
 
 
 def dash():
@@ -120,20 +129,30 @@ def settled(r):
         return ""
     if r.get("discarded"):
         return "Discarded"
-    import safegit
     ent = dash().read_json(dash().PROJECTS_FILE, {}).get(r.get("project")) or {}
-    path, branch = os.path.expanduser(str(ent.get("path") or "")), "refs/heads/" + r["branch"]
+    key = (os.path.expanduser(str(ent.get("path") or "")), "refs/heads/" + r["branch"], str(ent.get("default_branch") or "main"))
+    at, how = _git_said.get(key, (0.0, ""))
+    if time.time() - at >= GIT_TTL:
+        how = _git_says(*key)
+        _git_said[key] = (time.time(), how)
+    return how
+
+
+def _git_says(path, branch, base):
+    import safegit
     try:
         if safegit.run(path, "rev-parse", "--git-dir", capture_output=True).returncode:
             return ""
         if safegit.run(path, "show-ref", "--verify", "-q", branch, capture_output=True).returncode == 1:
             return "Branch removed"
-        return "Merged" if safegit.run(path, "merge-base", "--is-ancestor", branch, str(ent.get("default_branch") or "main"), capture_output=True).returncode == 0 else ""
+        return "Merged" if safegit.run(path, "merge-base", "--is-ancestor", branch, base, capture_output=True).returncode == 0 else ""
     except (OSError, safegit.Untrusted, subprocess.SubprocessError):
         return ""
 
 
 HISTORY_MAX = 100
+GIT_TTL = 0.0          # how many seconds what git said of a branch may be used again. The dashboard sets 15: its pages ask every 5 seconds, and one answer is up to three git processes
+_git_said = {}
 
 
 def history():
@@ -343,14 +362,14 @@ def diff_text(r, head=None, *more):
 def see(r):
     """The change, in git's own pager."""
     text = diff_text(r)
-    subprocess.run(shlex.split(os.environ.get("PAGER") or "less"), input=plain(text) or "The branch holds no change.\n", text=True, env={**os.environ, "LESS": "-S"})
+    subprocess.run(shlex.split(os.environ.get("PAGER") or "less"), input=shown(text) or "The branch holds no change.\n", text=True, env={**os.environ, "LESS": "-S"})
 
 
 FILES_MAX, PATCH_MAX = 100, 40_000
 
 
 def files(text):
-    """A diff, file by file: [{path, add, del, patch, cut}] and how many more there are. Plain text only: no escape codes, and nothing that looks like a key."""
+    """A diff, file by file: [{path, add, del, patch, cut}] and how many more there are. Plain text only: an escape code is written out, not obeyed and not dropped, and nothing that looks like a key."""
     parts = re.split(r"^(?=diff --git )", text, flags=re.M)[1:]
     out = []
     for p in parts[:FILES_MAX]:
@@ -359,7 +378,7 @@ def files(text):
         lines = (at[1:] + body).splitlines()
         patch = (at[1:] + body if at else "\n".join(head.splitlines()[1:])).rstrip("\n").expandtabs(4)
         out.append({"path": one_line(name[1]) if name else "a file", "add": sum(x[:1] == "+" for x in lines), "del": sum(x[:1] == "-" for x in lines),
-                    "patch": plain(patch[:PATCH_MAX]), "cut": len(patch) > PATCH_MAX})
+                    "patch": shown(patch[:PATCH_MAX]), "cut": len(patch) > PATCH_MAX})
     return out, max(0, len(parts) - FILES_MAX)
 
 
@@ -371,12 +390,14 @@ def checks(r):
              "refused": c.get("refused") is True} for c in r.get("checks") or [] if isinstance(c, dict)]
 
 
-def decide(r, text="", head="", acceptance=(), pr=None, repo=""):
-    """Everything the Decide view shows of one job, as plain data. `text`: the diff at `head`. `pr`: what GitHub says of its pull request. Pure."""
+def decide(r, text="", head="", acceptance=(), pr=None, repo="", outcome=""):
+    """Everything the Decide view shows of one job, as plain data. `text`: the diff at `head`. `pr`: what GitHub says of its pull request.
+    `outcome`: how it was decided already (settled()), or "": a job that is merged, discarded or whose branch is gone is shown, and nothing is offered for it. Pure."""
     import tickets
     got, more = files(text)
-    local = bool(r.get("branch")) and not r.get("pr") and r.get("status") == "awaiting-review"
-    return {**row(r), "files": got, "more_files": more, "head": head, "moved": bool(local and r.get("head") and head and head != r["head"]), "checks": checks(r),
+    local = bool(head and r.get("branch")) and not r.get("pr") and r.get("status") == "awaiting-review" and not outcome          # no commit to show: the branch is gone, and nothing is offered for it
+    v = {**row(r), **({"group": "done", "says": one_line(outcome), "detail": "This job is decided. Nothing waits for you.", "actions": []} if outcome else {})}
+    return {**v, "outcome": one_line(outcome), "files": got, "more_files": more, "head": head, "moved": bool(local and r.get("head") and head and head != r["head"]), "checks": checks(r),
             "acceptance": [one_line(a) for a in acceptance], "pr_info": pr, "can_open_pr": bool(local and repo), "no_repo": bool(local and not repo),
             "merge": one_line(tickets.review_command(r["project"], r["branch"], "merge")) if local else "",
             "findings": [{**{k: one_line(f.get(k)) for k in ("severity", "file", "line", "title")}, "body": plain(f.get("body") or "")[:4000]} for f in r.get("findings") or [] if isinstance(f, dict)]}

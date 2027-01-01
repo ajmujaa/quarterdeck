@@ -44,10 +44,11 @@ ALLOW = {
         '_fbad = "x = pb" + "paste\\n"',                                           # the B1b sample file body, written to a temp folder
     ],
 }
-# The one narrow allowance, for a Copy button: the page may WRITE one command the person just chose to copy, by one write-only call, inside one named function.
+# The one narrow allowance, for a Copy button: a page may WRITE one command the person just chose to copy, by one write-only call, inside one named function.
+# It holds for the two pages the dashboard serves (the old one and the new screens), each with its own one function, and for no other file.
 # Nothing in the clipboard rule is relaxed except that single call in that single function: every read form (readText, read(, clipboardData, paste and copy
 # listeners, execCommand paste or copy) is still a hit everywhere, and so is the same write call anywhere else, or a second one in that function.
-COPY_FILE, COPY_FUNC, COPY_CALL, COPY_MAX = "dashboard/index.html", "function copyCommand(", "navigator.clipboard.writeText(", 800
+COPY_FILES, COPY_FUNC, COPY_CALL, COPY_MAX = ("dashboard/index.html", "dashboard/app.html"), "function copyCommand(", "navigator.clipboard.writeText(", 800
 
 
 def _without_copy_call(text):
@@ -136,7 +137,7 @@ def scan(root=ROOT):
             if allowed not in text:
                 hits.append(("allow-list", str(rel), 0, f"stale entry, no longer in the file: {allowed[:80]}"))
             text = text.replace(allowed, "")
-        if rel.as_posix() == COPY_FILE:
+        if rel.as_posix() in COPY_FILES:
             text = _without_copy_call(text)
         for n, line in enumerate(normalise(text).splitlines(), 1):
             for kind, rx in COMPILED.items():

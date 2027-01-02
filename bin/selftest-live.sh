@@ -1,6 +1,5 @@
 #!/bin/bash
-# Live work on the dashboard: Home's Running now strip, a project's Live work card and the Crew page (enabled agents first, the rest folded in Available (N) with an
-# Enable button). The data is a throwaway Quarterdeck: two registered projects (alpha-app and beta-api, real git repositories, alpha with an extra worktree that
+# Live work, as the dashboard reads it. The data is a throwaway Quarterdeck: two registered projects (alpha-app and beta-api, real git repositories, alpha with an extra worktree that
 # carries a draft pull request and another with changes nobody works in), a repository that is no project (the Relay scratch source), fleet events written the way
 # bin/fleet-hook.sh writes them (a session working, one waiting for the owner, one with no detail, one finished, one in a worktree of no project, one with hostile
 # text), a duty that is running (a live lock), and a stack scan record that suggests three duties. gh is a stand-in that serves pull request fixtures; the model is never
@@ -10,9 +9,7 @@
 #   2  /api/state carries S.live with the same shape; the hook install and uninstall change hook_installed, not the sessions
 #   3  the Enable path (POST /api/project/duties): confirm required, refusals like the other writes, only the duties list changes, one log line
 #   4  Demo mode serves invented Relay data through the same function, and its writes stay untouched
-#   5  the page under node, without a browser (bin/selftest-live.mjs)
-#   6  the page in a headless browser (skipped, saying so, when this machine has none): bin/live-page.mjs
-# QD_KEEP=1 keeps the throwaway folder; QD_KEEP_SHOTS=<folder> copies the pictures.
+# QD_KEEP=1 keeps the throwaway folder.
 source "$(dirname "${BASH_SOURCE[0]}")/selftest-lib.sh"
 st_init
 cp -R "$REAL"/bin/. "$T/bin/"; rm -rf "$T/bin/__pycache__" "$T/bin/integrations/__pycache__"
@@ -278,45 +275,5 @@ st, body, _ = raw("POST", "/api/demo", H, {"on": False})
 chk("Demo mode is off again and the real live data is back", st == 200 and any(i["project"] == "alpha-app" for i in get("/api/state")[1]["live"]["items"]))
 PY
 report < <(python3 "$T/demo-check.py" 2>&1)
-
-# ---- 5. the page under node ----
-if command -v node >/dev/null 2>&1; then
-  out=$(node "$REAL/bin/selftest-live.mjs" 2>&1); rc=$?
-  ck "the page under node: lines, escaping, empty and no-hook wording, Available (N), sessions and duties counted apart ($(printf '%s' "$out" | tail -1 | cut -c1-100))" '[ "$rc" = 0 ]'
-else
-  st_skip "the page under node: node is not installed"
-fi
-
-# ---- 6. the page in a browser ----
-page_run() { # page_run <mode>
-  local out rc nf
-  out=$(QD_LINK="$(newlink)" QD_MODE="$1" QD_SHOTS="$T/shots" QD_T="$T" node "$REAL/bin/live-page.mjs" 2>&1 | tee -a "${QD_PAGE_LOG:-/dev/null}"); rc=${PIPESTATUS[0]}
-  printf '%s\n' "$out" | while IFS= read -r line; do
-    case "$line" in
-      "ok "*) printf '  ok    %s\n' "${line#ok }" ;;
-      "FAIL "*) printf '  FAIL  %s\n' "${line#FAIL }" ;;
-      "skip "*) printf '  skip  %s\n' "${line#skip }" ;;
-    esac
-  done
-  passed=$((passed + $(printf '%s\n' "$out" | grep -c '^ok ')))
-  nf=$(printf '%s\n' "$out" | grep -c '^FAIL '); fails=$((fails + nf))
-  if [ "$rc" != 0 ] && [ "$nf" = 0 ]; then printf '  FAIL  the page test crashed (exit %s): %s\n' "$rc" "$(printf '%s\n' "$out" | tail -3 | tr '\n' ' ')"; fails=$((fails + 1)); fi
-}
-if command -v node >/dev/null 2>&1 && { st_have_browser || node "$REAL/bin/live-page.mjs" probe >/dev/null 2>&1; }; then
-  mkdir -p "$T/shots"
-  page_run real
-  page_run demo
-  cat > "$T/demo-off.py" <<'PY'      # a file: bash 3.2 expands the braces of a here-document inside <( )
-import os
-exec(open(os.environ["T"] + "/api-lib.py").read())
-H = {"Cookie": COOKIE, "X-Quarterdeck-Token": TOK, "Origin": "http://127.0.0.1:%d" % PORT}
-st, body, _ = raw("POST", "/api/demo", H, {"on": False})
-print("ok" if st == 200 else "FAIL", "(Demo mode is switched off again)")
-PY
-  report < <(python3 "$T/demo-off.py" 2>&1)
-  [ -z "${QD_KEEP_SHOTS:-}" ] || cp -R "$T/shots" "$QD_KEEP_SHOTS"
-else
-  st_skip_browser "the page checks (the Running now strip, a project's Live work, the Crew page with Available and Enable, Calm, a phone width) are not run"
-fi
 
 st_done

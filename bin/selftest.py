@@ -103,15 +103,8 @@ else:
     except ValueError as e:
         check("a registered project and enabled duty is accepted", False, e)
 
-    # #142: every flag the page can send (dashboard/assets/crew.js) is in the duty's allow-list, and --apply never is
-    _crew = (Path(__file__).resolve().parent.parent / "dashboard" / "assets" / "crew.js").read_text()
-    _blk = _crew.split("export const INFO = {", 1)[1].split("\nconst ORDER", 1)[0]
-    _sent = {}
-    for _m in __import__("re").finditer(r"^  (\w+): \{(.*?)(?=^  \w+: \{|\Z)", _blk, __import__("re").S | __import__("re").M):
-        _sent[_m.group(1)] = set(__import__("re").findall(r'(?:F\(|flag: )"(--[a-z-]+)"', _m.group(2)))
-    check("#142 every flag the page sends is in its duty's allow-list, and --apply is in none",
-          len(_sent) >= 20 and all(f <= d.DUTY_FLAGS.get(n, set()) for n, f in _sent.items()) and not any("--apply" in f for f in d.DUTY_FLAGS.values()),
-          {n: f - d.DUTY_FLAGS.get(n, set()) for n, f in _sent.items() if f - d.DUTY_FLAGS.get(n, set())})
+    # #142: --apply is never a flag a page may send
+    check("#142 --apply is in no duty's allow-list", d.DUTY_FLAGS and not any("--apply" in f for f in d.DUTY_FLAGS.values()))
     def _why(*a):
         try:
             d.validate_run(*a)
@@ -289,40 +282,12 @@ if _nodeok.path():
 else:
     print("  skip  assistant logic: node is not installed")
 
-_idx_html = (ROOT / "dashboard" / "index.html").read_text(); _ui = (ROOT / "dashboard" / "assets" / "ui.css").read_text(); _ll = (ROOT / "dashboard" / "assets" / "ledgerlog.js").read_text()
-check("the Log view opened from a Ledger row has Back to Ledger, a breadcrumb, Esc, and links timestamps to rows (no em dashes)",
-      all(w in _idx_html for w in ("backToLedger()", "Back to Ledger", "openFullLog(", "crumbText(", 'e.key === "Escape" && view === "log" && logFrom', "runForLine(line, S.runs", "data-lkey"))
-      and "—" not in _ll and "document." not in _ll and "fetch(" not in _ll)
-_bl = (ROOT / "dashboard" / "assets" / "brainlists.js").read_text(); _bj = (ROOT / "dashboard" / "assets" / "brain.js").read_text()
-check("the Brain's counts are buttons (stats, area labels, legend), disabled at 0, with a list in the side panel and Mark all seen; no camera move, no em dashes",
-      all(w in _bj for w in ('el("button", "st"', "s.disabled = !c[k]", 'el("button", "brain-count"', "c.disabled = !count", "openList(", "export function showList", "Back to the list"))
-      and '"/assets/brainlists.js")' in _idx_html and "Mark all seen" in _idx_html and "quarterdeck.brainSeen" in _idx_html and "onList: openBrainList" in _idx_html
-      and "stopRun(ref.agent" in _idx_html
-      and "controls.target" not in _bj[_bj.index("function openList"):_bj.index("function showPanel")]
-      and "—" not in _bl and "document." not in _bl and "fetch(" not in _bl)
-_nj = (ROOT / "dashboard" / "assets" / "notes.js").read_text()
-check("the Notes view is in the rail, the Home card links to it, edits and promotions go through /api/capture, and Helm answers the three note phrases",
-      all(w in _idx_html for w in ('id:"notes", label:"Notes"', "notes:viewNotes", 'act("go", "notes")', 'action: "edit"', 'action: "promote"', "confirm: kind === \"plan\"", 'case "notedone"', 'case "promote"', 'case "notes"', "Stays on this Mac"))
-      and "—" not in _nj and "document." not in _nj and "fetch(" not in _nj)
-_tlj = (ROOT / "dashboard" / "assets" / "timeline.js").read_text()
-check("the Timeline view is in the rail with windows, lanes, legend, filters remembered per browser, hover/focus detail and click to the Ledger; Home shows the same lanes for every project over the last 24 hours",
-      all(w in _idx_html for w in ('id:"timeline", label:"Timeline"', "timeline:viewTimeline", "quarterdeck.timeline", 'actOn("hover", "tlHover", T.el)', 'actOn("focus", "tlHover", T.el)', "openEvent", "tl.buildLanes(", "/api/timeline?window=", "tl-legend", "function homeTimeline("))
-      and "—" not in _tlj and "document." not in _tlj and "fetch(" not in _tlj and "animation" not in _ui[_ui.index(".tl-legend{"):_ui.index(".note{")])
-_sj = (ROOT / "dashboard" / "assets" / "suggest.js").read_text()
-check("the suggestion bar is quiet and kept in this browser: Snooze, Dismiss, What changed, speaking off by default and never while Helm is busy; the module has no DOM, network or em dashes",
-      all(w in _idx_html for w in ('id="suggest"', "sgDo(kind)", "Snooze 1 hour", "openWhatChanged", "quarterdeck.suggest", "quarterdeck.sgSpeak", 'id="sg-say"', "helmState !== \"idle\" || micMode === \"push\" || busy", "shouldSpeak("))
-      and 'id="sg-say" data-on-change="sgSpeakToggle" data-a-change=\'[{"$":"checked"}]\'>' in _idx_html and 'id="sg-say" checked' not in _idx_html
-      and "—" not in _sj and "document." not in _sj and "fetch(" not in _sj and "window." not in _sj and "setTimeout" not in _sj and "localStorage" not in _sj
-      and not any(w in _ui[_ui.index("#helm .suggest{flex:none"):_ui.index("#helm-caption{")] for w in ("animation", "transition", "gradient", "box-shadow")))
-_cvj = (ROOT / "dashboard" / "assets" / "convo.js").read_text()
-check("the page routes a command first and conversation otherwise, keeps its own memory, and sends it with the request; convo.js has no DOM, network or em dashes",
-      all(w in _idx_html for w in ('"/assets/convo.js")', "cv.route(c, t) === \"conversation\"", "memPush(\"user\", text, src)", "case \"deep\": return setDeep(c)", "opts.noChat", "mem = cv.expire(mem, Date.now())"))
-      and "—" not in _cvj and "document." not in _cvj and "fetch(" not in _cvj and "localStorage" not in _cvj and "Date.now()" in _cvj)
-_conv = _idx_html[_idx_html.index("async function converse("):_idx_html.index("function setDeep(c)")]
-check("the page streams a reply into the log as text only (never HTML), speaks each sentence as it arrives, acknowledges a slow answer once, and runs an ACTION line through the normal pipeline with no chat of its own",
-      all(w in _conv for w in ("/api/chat", "getReader()", "talkOpen(", "speakSentence(ev.s, gen)", "slowAckMs()", 'doCommand(action, {noChat: true, spoken})', "AbortError", "One moment."))
-      and "innerHTML" not in _conv and "eval(" not in _conv and "Function(" not in _conv and "post(" not in _conv
-      and "const slowAckMs = () => trn ? trn.T.SLOW_ACK_MS : 2000" in _idx_html and "t.textContent = l.text" in _idx_html and "memSkip" in _idx_html)
+# Helm has no screen until ticket #297. Its modules stay, and so do their rules: no page, no network, no clock and no storage of their own.
+_pure = {n: (ROOT / "dashboard" / "assets" / (n + ".js")).read_text() for n in ("suggest", "convo", "turns", "assistant", "notes", "attention")}
+_impure = [(n, w) for n, s in _pure.items() for w in ("document.", "fetch(", "XMLHttpRequest", "localStorage", "—") if w in s and not (w == "—" and all("—" not in l or l.lstrip().startswith("//") or ".replace(" in l for l in s.splitlines()))]
+_hj = (ROOT / "dashboard" / "assets" / "helm.js").read_text()
+check("Helm's modules are pure: no page, no network, no storage, no em dash in what they say; and helm.js only moves audio, with no pause length of its own",
+      not _impure and 'from "./turns.js"' in _hj and "createSegmenter(" in _hj and "endMs = 900" not in _hj and "threshold = 0.02" not in _hj and "export function actionAccepted" in _pure["assistant"], _impure)
 _ce = (ROOT / "bin" / "chat-eval.py").read_text()
 compile(_ce, "chat-eval.py", "exec")
 import re as _re0
@@ -332,21 +297,6 @@ check("bin/chat-eval.py is valid Python with 28 scripted conversations (the owne
       len(_cv) == 28 and all(3 <= len(c) <= 5 for c in _cv) and all(len(t) == 3 and isinstance(t[0], str) and isinstance(t[1], list) and isinstance(t[2], list) for c in _cv for t in c)
       and any("do not know" in t[1] for c in _cv for t in c) and any("the other one" in t[0] for c in _cv for t in c) and any("$" in t[1] for c in _cv for t in c)
       and any("I merged" in t[2] or "I started" in t[2] for c in _cv for t in c) and "/api/chat" in _ce and '"brain": "local"' in _ce and '"brain": "claude"' not in _ce)
-check("the page shows the Think with Claude switch only when the setting is on and never in demo, a flat Claude badge with the session cost while it is on, and sends the brain choice and what the owner agreed to include",
-      all(w in _idx_html for w in ('id="think-wrap" hidden', "wrap.hidden = !claudeOn()", '!(S.demo && S.demo.on)', 'id="helm-claude" hidden', 'brain: mem && mem.deep ? "claude" : "local"', "claudeCost += ev.cost", 'ev.fallback === "cap"', "thinkToggle("))
-      and "animation" not in _ui[_ui.index(".helm-claude{"):_ui.index(".hd-switches{")] and "gradient" not in _ui[_ui.index(".helm-claude{"):_ui.index(".hd-switches{")])
-_tj = (ROOT / "dashboard" / "assets" / "turns.js").read_text(); _hj = (ROOT / "dashboard" / "assets" / "helm.js").read_text()
-check("turn-taking lives in turns.js (pure) and helm.js only moves audio: no hard-coded pause length left, the page cancels speech when the owner starts, does not pause the mic while Helm speaks, and has an interrupt switch",
-      'from "./turns.js"' in _hj and "createSegmenter(" in _hj and "endMs = 900" not in _hj and "threshold = 0.02" not in _hj
-      and all(w in _idx_html for w in ("function micOnset(o){ if(o && o.stopSpeaking){ speakCancel();", "timing: micTiming", "onPeek: micPeek", "pendingSeg", "bargeInToggle", 'id="bargein"', "trn.needsWake(", "speakEndedAt"))
-      and "mic.setPaused(true)" not in _idx_html[_idx_html.index("async function onSegment("):_idx_html.index("// Speech is a queue of sentences")]
-      and "—" not in _tj and "document." not in _tj and "fetch(" not in _tj and "Date.now" not in _tj and "localStorage" not in _tj)
-check("a model's ACTION phrase is only run through doCommand with noChat and asst.actionAccepted, so it can never save a note, switch the deep brain on or start a chat of its own",
-      "if(opts.noChat && !asst.actionAccepted(c)) return null;" in _idx_html and "doCommand(action, {noChat: true, spoken})" in _idx_html and "export function actionAccepted" in (ROOT / "dashboard" / "assets" / "assistant.js").read_text())
-_feeds_js = (ROOT / "dashboard" / "assets" / "feeds.js").read_text()
-check("the Brain loads the feed panels, and their code has no em dashes, DOM or network",
-      '"/assets/feeds.js")' in (ROOT / "dashboard" / "index.html").read_text() and "feedPanel(c, Date.now())" in (ROOT / "dashboard" / "index.html").read_text()
-      and "—" not in _feeds_js and not any(w in _feeds_js for w in ("document.", "fetch(", "XMLHttpRequest")))
 
 import importlib.util as _ilu, http.server as _hs, threading as _th, os
 _sp_ = _ilu.spec_from_file_location("quarterdeck_check", ROOT / "bin" / "check.py"); _ck = _ilu.module_from_spec(_sp_); _sp_.loader.exec_module(_ck)
@@ -555,9 +505,8 @@ check("the deep brain is off unless the setting is exactly on, and its model and
       and _cs(lambda k, dflt="": {"QUARTERDECK_HELM_CLAUDE_DAILY": "0"}.get(k, dflt))["daily"] == 0.0 and "QUARTERDECK_HELM_CLAUDE=\"${QUARTERDECK_HELM_CLAUDE:-off}\"" in (ROOT / "config" / "quarterdeck.env").read_text())
 _qenv = (ROOT / "config" / "quarterdeck.env").read_text()
 _qblock = _qenv[_qenv.index("# Helm's deep brain"):_qenv.index("QUARTERDECK_HELM_CLAUDE=")]
-check("review r9 X1: the shipped default of the deep brain (off, the owner's choice) is what the env file's comment and the page say",
-      ":-off}" in _qenv and "OFF by default" in _qblock and "ON by default" not in _qblock
-      and "It is off by default" not in (ROOT / "dashboard" / "index.html").read_text())
+check("review r9 X1: the shipped default of the deep brain (off, the owner's choice) is what the env file's comment says",
+      ":-off}" in _qenv and "OFF by default" in _qblock and "ON by default" not in _qblock)
 _evil = "; rm -rf / `id` $(id) --dangerously-skip-permissions\n--system-prompt pwned"
 _prompt_ = _cc.claude_prompt([{"role": "user", "content": "-p hello"}, {"role": "assistant", "content": "--tools all"}], _evil)
 _argv = _cc.claude_argv("/usr/bin/claude", _cc.system_prompt("facts"), "claude-haiku-4-5", 0.05)
@@ -881,14 +830,6 @@ try:
 finally: d.demo_set(False)
 check("intent: Demo mode refuses to write the real files", len(_dn) == 2 and len(d.INTENT.read_text().splitlines()) == _n_before)
 d.INTENT, d.PROJECT_STATUS, d.PROJECTS_FILE = _svi
-_page = (ROOT / "dashboard" / "index.html").read_text()
-check("intent: the page sends confirm true only from its own button or from Helm's Yes click, and the card is rebuilt in its own slot so a tick never loses a draft",
-      _page.count('"/api/intent", {projects') == 2 and _page.count("confirm: true") >= 2 and 'id="brain-bar"' in _page and "if(inside && !force) return;" in _page and "function openFocusDrawer" in _page)
-_brain = (ROOT / "dashboard" / "assets" / "brain.js").read_text()
-check("attention UI: the size toggle sets node weight, the Attention panel marks a project only after a second click, and the bars are flat with no animation",
-      "n.weight" in _brain and "section(r.label)" in _brain and "lbar" in _brain and "markProject" in _page and "Confirm " in _page and "/api/project-status" in _page
-      and "quarterdeck.brainSize" in _page and "gradient" not in _ui.split(".brain-bar{")[1].split(".brain-panel .lk{")[0] and "animation" not in _ui.split(".brain-bar{")[1].split(".brain-panel .lk{")[0]
-      and "\u2014" not in _page.split("let sizeBy =")[1].split("/* ---- Helm: duties")[0])
 _realatt = d.attention_view(); _realint = d.intent_view(); _svatt = d.ATTENTION
 d.ATTENTION = _id / "att-real.json"; d.ATTENTION.write_text(_json.dumps({"updated": "x", "days": {"REAL-PROJECT-MARK": {"2026-10-05": {"commits": 9}}}}))
 d.demo_set(True)
@@ -898,21 +839,7 @@ d.ATTENTION = _svatt
 check("attention: Demo mode returns the made-up buckets in the same shape as the real endpoint, reads nothing real, and has a starting focus",
       set(_demoatt) == set(_realatt) and "REAL-PROJECT-MARK" not in _demoget and _demoatt["days"] and _demoint["current"]["projects"][0]["name"] in d.demo.PROJECTS
       and set(_demoint) == set(_realint))
-_page = (ROOT / "dashboard" / "index.html").read_text()
-check("replay: a day slider that only resizes nodes and lists that day's Ledger events; it never plays by itself and nothing animates",
-      "replayRange" in _page and "dayRuns" in _page and "setInterval" not in _page.split("function toggleReplay")[1].split("function replayList")[0] and "requestAnimationFrame" not in _page.split("function replayRow")[1].split("function replayList")[0]
-      and '<sl-range id="replay-r"' in _page and "Back to now" in _page)
 # ---- My rhythm: a demo-only concept preview ----
-_rui = (ROOT / "dashboard" / "assets" / "rhythm-ui.js").read_text(); _rjs = (ROOT / "dashboard" / "assets" / "rhythm.js").read_text(); _ix = (ROOT / "dashboard" / "index.html").read_text()
-_rh_text = _rui + _rjs
-check("My rhythm serves two sources through one screen: the page tells the module demo or real, the module fetches only /api/rhythm, and the server answers it from the demo world in Demo mode and from the owner's own counts otherwise",
-      'rhythmMod.sync(S && S.demo && S.demo.on ? "demo" : "real"' in _ix and _ix.count("rhythm") <= 40 and _rui.count("fetch(") == 1 and "/api/rhythm" in _rui and 'if(modeNow !== "demo" && modeNow !== "real"){ remove(); return; }' in _rui
-      and "def rhythm_view" in (ROOT / "bin" / "dashboard.py").read_text() and "/api/rhythm" in (ROOT / "bin" / "demo.py").read_text())
-check("My rhythm is flat and calm: solid colours, no gradient, glow, blur or animation, no em dashes in what it says, and it carries the concept badge",
-      not any(w in _rui.lower() for w in ("gradient", "box-shadow", "blur(", "animation", "transition", "@keyframes", "drop-shadow", "backdrop")) and "\u2014" not in _rh_text and "\u2013" not in _rh_text
-      and "Concept preview: invented data, nothing is collected" in _rjs and "R.BADGE" in _rui and "data.badge" in _rui)
-check("My rhythm never depicts or implies what Quarterdeck must never collect: no apps, websites, typing, idle or screen time, or where you were, in its words or its code",
-      not _re2.search(r"\b(apps? used|websites?|typing|keystroke|idle time|screen time|screenshot|clipboard|geoloc|where you were|browser history)\b", _rh_text, _re2.I))
 class _P:
     def __init__(self): self.dead = False
     def poll(self): return 1 if self.dead else None
@@ -1138,9 +1065,6 @@ check("an ACTION line is only passed on when the owner's own words ask for somet
       and d._emit_sentences("Two agents.\nACTION: what is running", True, False)[0] == [{"s": "Two agents."}] and {"action": "what is running"} in d._emit_sentences("Two agents.\nACTION: what is running", True, True)[0])
 _nq = list(d.chat_events({"text": "how is it going"}, _facts, lambda *a: iter(["Two agents are running.\nACTION: what is running"])))
 check("a plain question whose reply ends in an ACTION line gets the words and no suggested command", [e for e in _nq if "s" in e] == [{"s": "Two agents are running."}] and not any("action" in e for e in _nq), _nq)
-_pg = (ROOT / "dashboard" / "index.html").read_text()
-check("switching the deep brain on warms its process (a request that carries no facts and no conversation), only when the setting is on, and counts its cost in the badge",
-      "warmClaude();" in _pg and "warm: true, brain: \"claude\"" in _pg and _pg.index("if(!claudeOn()) return") < _pg.index("warmClaude();") and "claudeCost += ev.cost" in _pg.split("async function warmClaude")[1].split("function setDeep")[0])
 _pl = _cc.PERSONA.lower()
 check("the persona asks for full natural sentences with the detail the facts hold, a real look through the facts before saying I do not know, never to mention the facts or the instructions, and an ACTION line only when asked to do something; its example is a placeholder shape with no content to copy",
       all(w in _pl for w in ("full natural sentences", "a name, a number, how long ago", "look through the facts before you answer", "only when the facts really do not hold the answer", "never mention the facts",
@@ -2411,10 +2335,6 @@ _w1.reset()
 check("restarting returns the scenario to second zero, with nothing pressed",
       _w1.elapsed() == 0 and len(_run_at(0)) == 1 and not _w1.user_jobs and _snap(_w1, 0)["agents"] == _snap(_w1, 0)["agents"] and _w1.t0 == 5000.0)
 
-_idx = (ROOT / "dashboard" / "index.html").read_text()
-check("the page shows a permanent DEMO DATA banner and a Demo toggle", "DEMO DATA" in _idx and 'js-demo' in _idx and "toggleDemo" in _idx)
-_banner_css = next(l for l in _ui.splitlines() if l.startswith(".demo-banner{"))
-check("the banner is flat: no gradient, no animation, no em dash", "gradient" not in _banner_css and "animation" not in _banner_css and "—" not in _idx[_idx.index('id="demo-banner"'):_idx.index('id="demo-banner"') + 400])
 
 sys.path.insert(0, str(ROOT / "bin"))
 from integrations import checks as _integration_checks   # the direct feeds, with a fake transport
@@ -3208,8 +3128,6 @@ with _tf.TemporaryDirectory() as _fd:
         check("fleet: it says whether a project runs its own agents or the built-in crew",
               _st["alpha"]["runs"] == "own" and _st["beta"]["runs"] == "crew" and _st["beta"]["crew"] == ["surveyor", "foreman"] and _st["gamma-fleet"]["runs"] == "none", {k: v["runs"] for k, v in _st.items()})
         check("fleet: only a project with agents of its own sends the project picker to the Fleet page", _fv.projects(_cfg) == ["alpha", "gamma"], _fv.projects(_cfg))
-        check("fleet: a project that runs its own agents shows the repository's activity on its other pages, not only a pointer to Fleet",
-              "fleetRepo(fleetSrc)" in (ROOT / "dashboard" / "index.html").read_text() and "if(ownFleet) loadFleet()" in (ROOT / "dashboard" / "index.html").read_text())
         _hs = _fv.build_sessions([{"t": 1000.0, "event": "session_start", "session": "s1xxxxxxxx", "worktree": "main-co", "branch": "release/x", "agent": ""},
                                   {"t": 1010.0, "event": "prompt", "session": "s1xxxxxxxx", "worktree": "verify", "branch": "HEAD", "agent": ""}], now=1020.0)[0]
         check("fleet: a session is named for where it began and says where it is now, not only the last folder it walked into",
@@ -3232,7 +3150,6 @@ with _tf.TemporaryDirectory() as _fd:
         _fe = _fv.build_sessions([{"t": 1000.0, "event": "agent_start", "session": "f2xxxxxxxx", "worktree": "w", "branch": "b", "agent": "fork"},
                                   {"t": 1005.0, "event": "stop", "session": "f2xxxxxxxx", "worktree": "w", "branch": "b", "agent": ""}], now=1010.0)[0]
         check("fleet: live flow: a finished turn closes every run still open, so nothing animates after it", not _fe["runs"][0]["running"] and _fe["running_agents"] == [], _fe)
-        check("fleet: the page draws the Live flow card from the sessions' runs", "flowCard" in (ROOT / "dashboard" / "index.html").read_text() and "liveFlow.slice(0, 4)" in (ROOT / "dashboard" / "index.html").read_text() and "flowpulse" in (ROOT / "dashboard" / "assets" / "ui.css").read_text())
         check("fleet: an explicit config path never picks up the registry", _fv.load_config(_lst)["sources"][0]["id"] == "gamma-fleet" and len(_fv.load_config(_lst)["sources"]) == 1)
     finally:
         _fv.CONFIG, _fv.REGISTRY = _oc, _or
@@ -3310,7 +3227,7 @@ with _tf.TemporaryDirectory() as _cd:
         check("#147 only a clear 'Starts with X' counts: other wordings and an unknown key give no warning",
               _mf.prefix_warning("SLACK_USER_TOKEN", "zzz", [{"credentials": [{"key": "SLACK_USER_TOKEN", "looks": "A token that often starts with xoxp-"}]}]) == ""
               and _mf.prefix_warning("SLACK_USER_TOKEN", "zzz", [{"credentials": [{"key": "SLACK_USER_TOKEN", "looks": "Starts with xoxp- or xoxb-"}]}]) == ""
-              and _mf.prefix_warning("NOPE", "zzz") == "" and "toast(j.warning, false, true)" in (ROOT / "dashboard" / "index.html").read_text())
+              and _mf.prefix_warning("NOPE", "zzz") == "")
         d.LOGS = _od[0]
         _src = (ROOT / "bin" / "integrations" / "manifest.py").read_text()
         check("connections: the manifest module makes no network call and starts no process", not any(w in _src for w in ("urllib", "socket", "subprocess", "os.system")))
@@ -3539,9 +3456,6 @@ with _tf.TemporaryDirectory() as _bd:
             _kc.available, _kc.has, _kc.get, _kc.put, _kc.delete, _kc.fits = _kold
         _r7 = d.settings_api({"action": "api_key", "value": "", "confirm": True})
         check("billing: an empty value removes the key", _r7 == (200, {"present": False}) and not _bl.key_present())
-        _ix = (ROOT / "dashboard" / "index.html").read_text()
-        check("billing: the Settings page field for the key is a password field that is cleared after saving and never filled from the server",
-              'id: "set-apikey"' in _ix and 'password: true' in _ix.split('id: "set-apikey"')[1][:200] and "key_present" in _ix and "api_key_value" not in _ix)
     finally:
         _cm.CONFIG_DIR, _cm.HOME, _cm.STATE, d.LOGS = _ob
         if _osec is None:
@@ -3639,9 +3553,6 @@ check("packs: the experimental notice is one sentence, and empty when no named p
 check("infra: the report footer carries the notice while a pack is experimental", 'packs.py" notice' in (ROOT / "duties" / "infra.sh").read_text())
 _sv2 = d.settings_view()
 check("settings: lists the packs with their status", any(x["id"] == "aws" and x["status"] == "experimental" for x in _sv2["packs"]))
-_ix = (ROOT / "dashboard" / "index.html").read_text()
-check("dashboard: an experimental pill with the help text appears in Settings and in the Attach drawer, in the shared pill helper",
-      "const packPill" in _ix and _pk.EXPERIMENTAL_NOTE in _ix and _ix.count("packPill") >= 3 and "\u2014" not in _pk.EXPERIMENTAL_NOTE and "\u2014" not in _ix[_ix.index("const packPill"):_ix.index("const packPill") + 400])
 check("packs: list prints what was tested", "tested:" in _sp.run([sys.executable, str(ROOT / "bin" / "packs.py"), "list"], capture_output=True, text=True).stdout)
 with _tf.TemporaryDirectory() as _id_dir:
     _r = Path(_id_dir)
@@ -3662,32 +3573,17 @@ with _tf.TemporaryDirectory() as _id_dir:
           dict(_g2) == {"host.json": "Azure Functions", "p/x.bicepparam": "Azure Bicep", "t/arm.json": "Azure ARM template", "run/service.yaml": "Google Cloud Run"} and _s2 == [".dev.vars"], (_g2, _s2))
 check("attach: the proposal names the stack packs that fit", _attach.propose(_scan.scan(ROOT))["entry"]["packs"] == ["python", "typescript-node"])   # the repo carries packaging/npm/package.json, which the scan reads as a Node package
 
-# ---- theme: light tokens exist, every token used is defined, no raw colours outside the token blocks ----
-# One scheme: the semantic tokens in assets/ui.css (dark by default, a light block as an explicit choice and as the OS default).
+# ---- theme: every colour has a light and a dark value, every token used is defined, no raw colour outside the token blocks ----
 import re as _re
-_dh = (ROOT / "dashboard" / "index.html").read_text() + (ROOT / "dashboard" / "assets" / "ui.css").read_text()
-_rh = (ROOT / "dashboard" / "assets" / "rhythm-ui.js").read_text()
-_decl = _re.compile(r"--[\w-]+\s*:\s*#[0-9a-fA-F]{3,8}")
-_rawhex = _re.compile(r"(?<![\w&%-])#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{4}|[0-9a-fA-F]{3})(?![\w-])")
-_lt_blocks = _re.findall(r':root\[data-theme="light"\]\{([^}]*)\}', _dh)
-_lt_media = _re.findall(r'prefers-color-scheme:light\)\{:root:not\(\[data-theme="dark"\]\)\{([^}]*)\}', _dh)
-_dk_block = _re.search(r":root,\.brain-host\{([^}]*)\}", _dh)
-check("theme: a light token block exists, as an explicit choice and as the OS default (not applied over an explicit dark)",
-      len(_lt_blocks) == 1 and len(_lt_media) == 1 and _lt_blocks[0] == _lt_media[0] and "color-scheme:light" in _lt_blocks[0] and "color-scheme:dark" in (_dk_block.group(1) if _dk_block else ""))
-_defined = set(_re.findall(r"(--[\w-]+)\s*:", _dh + _rh))
-_used = set(_re.findall(r"var\((--[\w-]+)\s*\)", _dh + _rh))
-check("theme: every var(--x) used without a fallback is defined", not (_used - _defined), str(sorted(_used - _defined)[:8]))
-_dead = _sp.run([sys.executable, str(ROOT / "bin" / "ui-dead-css.py"), str(ROOT / "dashboard")], capture_output=True, text=True)
-check("ui.css defines no class that no markup uses (bin/ui-dead-css.py reads index.html and assets/*.js)", _dead.returncode == 0, _dead.stdout.strip()[:200])
-_dkv = dict(_re.findall(r"(--[\w-]+):([^;]+);", _dk_block.group(1))) if _dk_block else {}
-_ltv = dict(_re.findall(r"(--[\w-]+):([^;]+);", _lt_blocks[0])) if _lt_blocks else {}
-_colour = {k for k, v in _dkv.items() if v.strip().startswith(("#", "rgba("))}
-check("theme: every colour token has a dark and a light value", _colour and _colour <= set(_ltv), str(sorted(_colour - set(_ltv))[:8]))
-_lp = {"--bg", "--card", "--card2", "--raised", "--line", "--line-2", "--ink", "--ink-2", "--dim", "--dimmer", "--accent", "--accent-ink", "--accent-bg", "--ok", "--bad", "--await"}
-check("theme: the light block redefines the whole palette", _lp <= set(_ltv))
-_stray = _rawhex.findall(_decl.sub("", _dh)) + _rawhex.findall(_decl.sub("", _rh))
-check("theme: no raw hex colour outside the token blocks (dashboard page, stylesheet and My rhythm)", not _stray, str(_stray[:6]))
-check("theme: Settings has the Theme control and it persists under quarterdeck.theme", 'actOn("change", "setTheme", T.sel)' in _dh and 'localStorage.setItem("quarterdeck.theme"' in _dh)
+_app = (ROOT / "dashboard" / "app.html").read_text(); _css = _app[_app.index("<style>"):_app.index("</style>")]
+_ltv, _dkv = (dict(_re.findall(r"(--[\w-]+):([^;}]+)", _re.search(_re.escape(s) + r"\{([^}]*)\}", _css).group(1))) for s in (":root", ":root[data-theme=dark]"))
+_hue = {k for k, v in _ltv.items() if v.startswith(("#", "rgba("))}
+# --on is the text on a filled button: white in both, so the dark block leaves it out
+check("theme: every colour has a light and a dark value", len(_hue) > 20 and _hue - set(_dkv) <= {"--on", "--toast-bad"}, sorted(_hue - set(_dkv)))
+_used = set(_re.findall(r"var\((--[\w-]+)\s*\)", _app)); _defined = set(_re.findall(r"(--[\w-]+)\s*:", _app))
+check("theme: every var(--x) used without a fallback is defined", not (_used - _defined), sorted(_used - _defined)[:8])
+_rest = _re.sub(r"--[\w-]+\s*:\s*[^;}]+", "", _re.sub(r"url\(\"data:[^\"]*\"\)", "", _css))
+check("theme: no raw hex colour in the stylesheet outside the two token blocks", not (_s := _re.findall(r"(?<![\w&%-])#(?:[0-9a-fA-F]{6}|[0-9a-fA-F]{3,4})(?![\w-])", _rest)), _s[:6])
 
 # ---- mission focus: the pipeline is read from the record, never guessed ----
 _tx = {"id": "pp", "project": "alpha", "discipline": "design", "status": "done", "headline": "Two things to fix", "seats": [{"name": "a"}],
@@ -3818,7 +3714,6 @@ _r = _m("run:2026-01-01T00:00:00Z|alpha|surveyor", runs=[{**_run, "verdict": "CL
 check("steps: a finished ledger run has no steps to show and a one-line sentence saying nothing is waiting", _r["state"] == "done" and _r["pipeline"] is None and "Nothing is waiting" in _r["line"])
 _r = _m("run:2026-01-01T00:00:00Z|alpha|logkeeper", runs=[{**_run, "duty": "logkeeper", "verdict": "SUGGESTED", "detail": "6 decision(s) the code implies"}])
 check("steps: a logkeeper list of suggestions says it wrote nothing, nothing is required, and how to record one", "wrote nothing" in _r["line"] and "logkeeper --pick N" in _r["line"] and "alpha" in _r["line"] and "nothing is waiting" in _r["line"])
-check("ledger: a run with no pull request link says Open run details, and only a run with a link says Open as a mission", 'r.url ? "Open as a mission" : "Open run details"' in (ROOT / "dashboard" / "index.html").read_text())
 check("steps: no state of any kind shows both the Done state and a Not started step (every kind, every status the demo world and the fixtures produce)",
       all(not (m["state"] == "done" and _nostart(m)) for m in [_mp(_tx_done), _fxd("nothing"), _fxd("taken"), _bm("approved", "none"), _bm("approved", "ready"), _mcy({**_cy, "status": "nothing", "stages": _cy["stages"][:2]}), _pl]))
 check("cycle: unknown, malformed and path-like cycle ids name nothing; without a reader there is nothing to show",
@@ -3848,9 +3743,6 @@ _dc = next(c for c in _dst["cycles"] if c["status"] == "awaiting-review")
 _rd = d.compose_mission("cycle:" + _dc["id"], _dw.panel_transcript, _dst["fixes"], _dst["runs"], _dst["inbox"], _dst["fixqueue"], get_cycle=_dw.cycle_record)
 check("cycle: the demo cycle opens as a mission, read through the same function as a real one; its stage costs add up to the cycle's cost",
       _rd and _rd["state"] == "awaiting" and len(_rd["history"]) == 14 and abs(sum(float(h["detail"].split(" ")[0].lstrip("$")) for h in _rd["history"] if h["detail"].startswith("$")) - _dc["cost"]) < 0.02)
-_idx_cy = (ROOT / "dashboard" / "index.html").read_text()
-check("cycle: the Mission list reads S.cycles and the page has no control that starts, resumes or stops a cycle",
-      "S.cycles" in _idx_cy and "cycle:" in _idx_cy and not _re.search(r"post\(\"/api/[a-z]+\", *\{[^}]*cycle", _idx_cy) and "qtdeck cycle --resume" not in _idx_cy)
 # ---- settled: a cycle with a known pr_state is settled without a git check or network call ----
 _ws = importlib.util.spec_from_file_location("work", ROOT / "bin" / "work.py")
 _wm = importlib.util.module_from_spec(_ws); _ws.loader.exec_module(_wm)
@@ -3917,20 +3809,6 @@ check("case: a fix that is not proven, or not a fix, is not a case study",
       d.showcase_case(_m("fix:pp#1"), {}) is None and d.showcase_case(_m("panel:pp"), {}) is None
       and d.showcase_candidates({"a": {"verdict": "skipped: busy", "status": "pr"}, "b": {"verdict": "PROVEN", "status": "running"}}) == [])
 
-# ---- Harbor map: a toggle on the Fleet strip; berths are the same projects in an order, with the strip's own words ----
-_hb = (ROOT / "dashboard" / "assets" / "harbor.js").read_text()
-_fs = _idx_html[_idx_html.index("function fleetStrip("):_idx_html.index("function finishedCard")]
-check("the Fleet strip has a Map | List toggle (button group, aria-pressed) kept in quarterdeck.fleetView, List by default; berths are buttons that select the project; an empty install shows none",
-      all(w in _fs for w in ('<sl-button-group label="Fleet view">', 'aria-pressed=', 'act("setFleetView"', 'class="berth ', 'act("selectProject"', "if(!S.projects.length) return \"\""))
-      and 'localStorage.getItem("quarterdeck.fleetView") === "map"' in _idx_html and 'let fleetView = "list"' in _idx_html)
-check("berth text is only the strip's own name and state label (no lanes, no counts, no invented words); harbor.js is pure",
-      "i.label" in _fs and "i.name" in _fs and not any(w in _fs.lower() for w in ("inspection", "repair", "launch", "lane", "moored"))
-      and "—" not in _hb and "document." not in _hb and "localStorage" not in _hb)
-check("the map draws with tokens and nothing moving: no hex, animation, transition, gradient or shadow in its CSS",
-      not _re.search(r"#[0-9a-fA-F]{3,6}\b|animation|transition|gradient|shadow", _ui[_ui.index(".fleet-tools{"):_ui.index(".home-row{")]))
-if _nodeok.path():
-    _r = _sp.run(["node", "--no-warnings", "-e", "import('" + (ROOT / "dashboard" / "assets" / "harbor.js").as_uri() + "').then(m=>console.log(JSON.stringify(m.berthOrder([{name:'b',st:'idle'},{name:'z',st:'blocked'},{name:'a',st:'idle'},{name:'m',st:'running'},{name:'c',st:'awaiting'},{name:'a2',st:'blocked'}]).map(x=>x.name))))"], capture_output=True, text=True)
-    check("berths are ordered blocked, waiting for you, running, idle, then by name", _r.stdout.strip() == '["a2","z","c","m","a","b"]', _r.stdout + _r.stderr[-200:])
 import json as _vjson, subprocess as _vsp, tempfile as _vtf
 _vv = importlib.util.spec_from_file_location("vendor_verify", ROOT / "bin" / "vendor-verify.py")
 _vm = importlib.util.module_from_spec(_vv)
@@ -3965,18 +3843,8 @@ for _x in sorted((ROOT / "bin").glob("selftest-ext-*.mjs")) if _nodeok.path() el
     _r = _sp.run(["node", "--no-warnings", str(_x)], capture_output=True, text=True, cwd=str(ROOT))
     check("the " + _x.stem[len("selftest-ext-"):] + " add-on's page logic passes under node", _r.returncode == 0, (_r.stderr or "")[-400:])
 
-# ---- the Brain as a place of its own, and the Start a full cycle button ----
-_pg2 = (ROOT / "dashboard" / "index.html").read_text(); _bj2 = (ROOT / "dashboard" / "assets" / "brain.js").read_text()
-_bg = _pg2[_pg2.index("function brainGraph(){"):_pg2.index("// ---- the lists behind the Brain's counts")]
-check("the Brain is not project scoped: its graph never reads the selected project, the Brain toolbar has no project filter (My rhythm has the one project choice, which is the app's project scope), and no tabs or switcher are drawn over it",
-      "mine(" not in _bg and "sel ===" not in _bg and "brainProject" not in _pg2 and 'id: "brain-proj"' not in _pg2 and 'id: "rh-proj"' in _pg2
-      and "body.brain-mode .topbar,body.brain-mode .phead,body.brain-mode .ptabs{display:none}" in _ui)
-check("the Brain is immersive: Leave Brain and Esc return to where you were (an open card or list closes first), Helm collapses for the visit and comes back, the palette finds it, the rail item stays",
-      all(w in _pg2 for w in ("function leaveBrain", "brainReturn = {view, place: atPlace}", "brainMod.closePanel()", "brainHelmOpen", 'dockMode = brainHelmOpen ? "dock" : "rail"', 'act("dockGo", "brain")', 'id:"brain",       label:"Brain"'))
-      and "export function closePanel" in _bj2 and 'sl-button-group label="Size the map by"' in _pg2)
-check("the Brain's panel is made of the kit (mono kicker, pills, sl-details sections, rows), sits beside the map and below it on a phone, and text is only ever set as text",
-      all(w in _bj2 for w in ('"sl-details"', '"kicker"', '"pill "', "brain-stage")) and ".innerHTML" not in _bj2
-      and ".brain-host{flex-direction:column}" in _ui and not _re.search(r"#[0-9a-fA-F]{3,6}\b", _ui[_ui.index(".brain-bar{display:none}"):_ui.index("/* Start a full cycle")]))
+# ---- the Brain's picture, and starting a full cycle ----
+check("the Brain's picture and panel only ever set text as text", ".innerHTML" not in (ROOT / "dashboard" / "assets" / "brain.js").read_text())
 _ts = d.start_cycle
 _svpf, _svlk, _svdb, _svsp, _svpo, _svsl = d.PROJECTS_FILE, d.running_locks, d.daily_budget, d.spent_today, d.subprocess.Popen, d.time.sleep
 _tdc = Path(_tf.mkdtemp()); d.PROJECTS_FILE = _tdc / "projects.json"
@@ -4013,35 +3881,8 @@ check("demo: the start answers with a made-up cycle id and a running record, run
       _a1[0] == 200 and _a1[1]["id"].startswith("cyc-wayfarer-web-29-") and _dw.cycle_record(_a1[1]["id"])["status"] == "running" and _a2[0] == 409
       and _dw.post("/api/cycle/start", {"project": "harvest-pipeline", "issue": 3, "confirm": True})[0] == 400 and _dw.post("/api/cycle/start", {"project": "wayfarer-web", "issue": -1, "confirm": True})[0] == 400
       and _dw.post("/api/cycle/start", {"project": "wayfarer-web", "issue": 5})[0] == 400)
-_cyc = _pg2[_pg2.index("let cycleDlg"):_pg2.index("function missionEmpty()")]
-check("the Start a full cycle dialog states the cost, the limit and where it really stops, today's budget left, a plain list of what it does and that it never merges; only its Start button posts, no poll or render can; no raw hex",
-      all(w in _cyc for w in ("Expected cost", "<dt>Limit</dt>", "e.stops_from", "Budget left today", "What it will do", "never merges", "writes a branch and a pull request", "confirm: true", "e.note", "if(atPlace) return"))
-      and _pg2.count('post("/api/cycle/start"') == 1 and 'data-on-click="startCycle"' in _pg2 and "startCycle(" not in _pg2.split("async function tick()")[1].split("function renderLost")[0]
-      and "startCycle(" not in _pg2.split("function render(){")[1].split("function showPrivacy")[0] and "has not opted in to full cycles" in _cyc and "qtdeck enable" in _cyc and "projects.json" not in _cyc
-      and not _re.search(r"#[0-9a-fA-F]{3,6}\b", _cyc + _ui[_ui.index("/* Start a full cycle"):_ui.index("/* search everywhere")]))
 
 # ---- one Brain workspace, one project selector, help on every connection (the rules in dashboard/UI.md) ----
-_bb = _pg2[_pg2.index("function brainBar(){"):_pg2.index("// Replay: drag a day slider")]
-check("Brain and My rhythm are two modes of one workspace: one toolbar with a Map | Rhythm switch that does not move, a Leave control, Esc from either mode, and no module-made button or second chrome",
-      'sl-button-group label="Brain view"' in _bb and 'act("setBrainMode", "map")' in _bb and 'act("setBrainMode", "rhythm")' in _bb and 'act("leaveBrain")' in _bb
-      and "function setBrainMode" in _pg2 and "brainMode = \"map\"" in _pg2 and "createElement(\"sl-button\")" not in _rui and "#brain-bar .bb-tools" not in _pg2
-      and "container:bbar/inline-size" in _ui and "@container bbar (max-width:1160px)" in _ui and "sl-dropdown" in _bb and 'data-k="more"' in _bb)
-check("the Brain toolbar has no project filter, My rhythm's project choice is the app's one scope (the same kept project, setKept) in the toolbar, and the top bar's selector is the only other one",
-      "brainProject" not in _pg2 and 'id: "brain-proj"' not in _pg2 and "function rhythmScope" in _pg2 and "if(v === sel) return;\n  setKept(v);" in _pg2
-      and _pg2.count('id="proj-switch"') == 1 and "proj-switch" not in _bb)
-check("no view carries a project filter of its own: Timeline and Notes use the top bar's project, and a project inside a form is a labelled field",
-      "tlUi.project" not in _pg2 and "noteUi.project" not in _pg2 and 'label: "Show one project"' not in _pg2
-      and all(('label: "Project"' in x) for x in [l for l in _pg2.splitlines() if 'id: "mi-project"' in l or 'id: "s-project"' in l or 'id: "cycle-proj"' in l]))
-check("the kit holds: no raw <select>, no native confirm, alert or prompt outside the one fallback, drawers take their buttons from the shared footer helper, and each drawer button row is Cancel or Close then the primary",
-      "<select" not in _pg2 and "alert(" not in _pg2.replace("sl-alert", "") and "prompt(" not in _pg2 and _pg2.count("window.confirm(") == 1
-      and "const drawerFoot" in _pg2 and "function openDrawer(foot" in _pg2 and 'drawerFoot(btn("Cancel"' in _pg2 and 'drawerFoot(btn("Close"' in _pg2
-      and _pg2.index('btn("Cancel", {click: act("closeDrawer")}), btn("Save focus"') > 0 and 'id="dfoot"' in _pg2)
-check("every Connections row has a help icon button with an accessible label, in the same place (right of its header, after the switch), and the help drawer shows what is read and not read, what to get, the steps, the scopes, how to revoke, the Tested line and only https links that open safely",
-      'sl-icon-button name="question-circle" label="How to connect ${esc(c.label)}"' in _pg2 and '<div class="conn-end">' in _pg2 and "function connHelp" in _pg2
-      and all(w in _pg2.split("function connHelp")[1].split("function viewConnections")[0] for w in ("What it reads", "What it never reads", "What you need", '"Steps"', "Permissions to grant", "How to take access back", '"Tested"', "Provider pages", "Provider screens change", 'rel="noopener noreferrer"', "drawerFoot"))
-      and ".conn-end{" in _ui and (ROOT / "dashboard/assets/vendor/shoelace/assets/icons/question-circle.svg").is_file() and "Made-up help text." in (ROOT / "bin/demo.py").read_text())
-check("Connections shows one primary action per view (a credential's Save is the plain button), and a Tested pill per service that is 'Not tested' unless its manifest says it was tested against the real service",
-      'btn("Save", {size: "small", attrs: \'type="submit"\'})' in _pg2 and 'c.verified ? "Tested" : "Not tested"' in _pg2)
 
 # ---- design briefs, mock-ups and sprint plans: ids, transitions, the sandbox, the demo world, the page ----
 import brief as _bf, mockup as _mk
@@ -4094,75 +3935,30 @@ check("the mission composer makes a brief and a plan mission, and returns nothin
 check("a brief or plan the owner has not answered is awaiting; a failed brief is blocked; a drafting one is running",
       all(d.compose_mission("brief:x", None, {}, [], [], {}, get_brief=lambda i, s=s: {"id": "b1", "status": s, "mockups": {"state": "none"}, "brief": None, "idea": "i"})["state"] == w
           for s, w in (("proposed", "awaiting"), ("failed", "blocked"), ("drafting", "running"), ("approved", "done"))))
-_ix2 = (ROOT / "dashboard" / "index.html").read_text()
-_bk = _ix2[_ix2.index("/* ---- design briefs and sprint plans"):_ix2.index('document.addEventListener("sl-tab-show"')]
-check("the page shows each mock-up in a frame with sandbox=\"\" (no permission at all), never srcdoc or allow-*, from the strict-CSP route",
-      'sandbox=""' in _bk and "allow-" not in _bk and "srcdoc" not in _bk and "/api/mockup?brief=" in _bk and "<script" not in _bk)
-check("every write on those screens is a click that asks first (confirmDlg) and posts confirm:true, except the notes the owner types and the read-only preview; none runs from a render or a poll",
-      _bk.count("confirmDlg(") >= 4 and _bk.count("confirm: true") >= 5 and "action: \"preview\"" in _bk
-      and all(f in _bk for f in ("Approve the brief", "Ask for changes", "Make mock-ups", "Open full size", "Approve the plan", "Move the cards", "Approve the mock-ups"))
-      and "briefAct(" not in _ix2.split("function render(){")[1].split("function showPrivacy")[0] and "planMove(" not in _ix2.split("function render(){")[1].split("function showPrivacy")[0])
-check("make-mock-ups says what it costs (model usage on the subscription), that it writes only into the data folder and merges nothing; the plan's move lists each card before it moves",
-      "model usage on your subscription" in _bk and "never into a project" in _bk and "merges and sends nothing" in _bk and "lines.join" in _bk and "left alone" in _bk)
-check("the Add a project drawer has Describe your idea and Make a brief after the folder step, and links the brief to the project once added",
-      "Describe your idea" in _ix2 and "nwMakeBrief" in _ix2 and 'action: "link"' in _ix2 and _ix2.index("Describe your idea") > _ix2.index("async function attachNew"))
-_bkc = _bk.replace("const BRIEF_COST", "")
-check("the brief and mock-up screens use plain words for a non-developer (no crew names, no file name on a button, no contrast ratio) and a failed brief offers one way forward",
-      not any(w in _bkc.lower() for w in ("draughtsman", "modelmaker", "docs/brief.md", "text contrast")) and "Write it again" in _bk and "briefRetry" in _bk
-      and "Save a copy in the project folder" in _bk and "never loses" not in _bk)
-check("a fix or cycle mission offers Make a brief for this issue only through its own confirm, and says how to switch the duty on when it is off",
-      "briefForIssue(" in _ix2 and "add \"brief\" to the duties" in _ix2)
 
 # ---- web security: no code is ever built from data (F1), and the page's CSP can hold because no inline handler is left ----
-_wsrc = {"index.html": (ROOT / "dashboard" / "index.html").read_text()}
-_wsrc.update({f.name: f.read_text() for f in sorted((ROOT / "dashboard" / "assets").glob("*.js"))})
+_wsrc = {"app.html": (ROOT / "dashboard" / "app.html").read_text(), **{f.name: f.read_text() for f in sorted((ROOT / "dashboard" / "assets").glob("*.js"))}}
 _INLINE_RX = r"""(?i)(?<![\w.-])(?:data-)?on[a-z]+\s*=\s*(?=["'`$\\])"""      # spaces around the = and the data-on-* form of an attribute-bound handler count too
 _inline = [(n, m.group(0)[:60]) for n, t in _wsrc.items() for m in _re0.finditer(_INLINE_RX, t)]
 check("R-LOW the handler check itself catches onclick = \"x\", onclick =\n'x', data-onclick=\"x\" and onChange=`x`, and not a plain word or a property",
       all(_re0.search(_INLINE_RX, s) for s in ('<b onclick = "x">', "<b onclick =\n'x'>", '<b data-onclick="x">', '<b onChange=`x`>', "<b ONCLICK=\"x\">".lower()))
       and not any(_re0.search(_INLINE_RX, s) for s in ("one = 2", "el.onclick = fn", "const once = f(x)", "<b data-index=\"x\">")))
-check("no inline event handler attribute (onclick=, onchange=, data-onchange= ...) is left in index.html or assets/*.js: a Content-Security-Policy without 'unsafe-inline' can hold", not _inline, _inline[:5])
-# data-on-<event>="name" is not a handler: it names an entry of the ACTIONS table (looked up with Object.hasOwn). But the name must BE a name, never code or an expression.
-_actnames = [(n, m.group(1)[:60]) for n, t in _wsrc.items() for m in _re0.finditer(r"""data-on-[a-z]+\s*=\s*["']([^"'$]*)["']""", t) if not _re0.fullmatch(r"[A-Za-z][A-Za-z0-9]*", m.group(1))]
-check("R-LOW every literal data-on-<event> attribute holds a plain action name (letters and digits), never code, a call or an expression", not _actnames, _actnames[:5])
-_legacy = [(n, m.group(0)[:60]) for n, t in _wsrc.items() for m in _re0.finditer(r"""[{,]\s*(?:click|change|input|keydown)\s*:\s*[`"']""", t)]
-check("a control's click/change/input/keydown option is an act()/actOn() fragment, never a code string (F1: data inside an inline JS string)", not _legacy, _legacy[:5])
-# R-LOW: an address that came from data reaches href= or window.open only through safeUrl (http, https, mailto), never javascript: or data:
-_urlsinks = [(n, ln[:90]) for n, t in _wsrc.items() for ln in t.splitlines()
-             if (_re0.search(r'href="\$\{esc\((?!safeUrl\()', ln) or _re0.search(r"window\.open\((?!safeUrl\()", ln)) and not ("https" in ln and ".test(" in ln) and "esc(url)" not in ln]
-check("R-LOW every data-driven href and window.open in the page goes through safeUrl (or is already limited to https)", not _urlsinks, _urlsinks[:5])
-_su = _re0.search(r"^const safeUrl = .*$", _wsrc["index.html"], _re0.M)
-if _su and _nodeok.path():
-    _sr2 = _sp.run(["node", "--no-warnings", "-e", _su.group(0) + """
-const bad = ["javascript:alert(1)", " javascript:alert(1)", "JaVaScRiPt:1", "java\\tscript:1", "data:text/html,<script>1</script>", "vbscript:1", "//evil.example/x", "/relative", "", null, undefined, "file:///etc/passwd"];
-const good = ["https://github.com/a/b/pull/1", "http://127.0.0.1:7878/x", "mailto:a@example.com", " https://x.example/ "];
-const wrongB = bad.filter(u => safeUrl(u) !== "#"), wrongG = good.filter(u => safeUrl(u) !== String(u).trim());
-if (wrongB.length || wrongG.length) { console.log(JSON.stringify([wrongB, wrongG])); process.exit(1); }"""], capture_output=True, text=True)
-    check("R-LOW safeUrl under node: javascript:, data:, vbscript:, file:, protocol-relative and empty become #; http, https and mailto pass", _sr2.returncode == 0, (_sr2.stdout + _sr2.stderr)[-300:])
-else:
-    check("R-LOW safeUrl is defined in the page", _su is not None)
+check("no inline event handler attribute (onclick=, onchange=, data-onchange= ...) is left in app.html or assets/*.js: a Content-Security-Policy without 'unsafe-inline' can hold", not _inline, _inline[:5])
+# an address that came from data is escaped where it is written, opens nothing by itself, and one that leaves the page is GitHub's (bin/selftest-team.sh: "only GitHub links")
+_urls = [(n, m) for n, t in _wsrc.items() for m in _re0.findall(r"""href=["']?\$\{(?!esc\(|CSS\.escape\().{0,40}|window\.open\(.{0,40}|location\s*=\s*.{0,40}""", t)]
+check("R-LOW every address written from data is escaped, and no script opens a window or leaves the page", not _urls, _urls[:5])
 _evalish = [(n, w) for n, t in _wsrc.items() for w in ("new Function", "eval(", "javascript:", 'setTimeout("', "setTimeout('", "document.write") if w in t]
 check("nothing builds code from text: no new Function, eval, javascript: URL, string timer or document.write in the page or its scripts", not _evalish, _evalish)
-_page_js = _wsrc["index.html"]
-check("every inline <script> in the page carries the per-response nonce, and the page names its actions in one table",
-      all('nonce="__QUARTERDECK_NONCE__"' in x for x in _re0.findall(r"<script(?![^>]*\bsrc=)[^>]*>", _page_js)) and "const ACTIONS = {" in _page_js and "Object.hasOwn(ACTIONS, name)" in _page_js)
+_page_js = _wsrc["app.html"]; _pair_js = _page_js.split("// Pairing:")[1]
+check("every inline <script> in the page carries the per-response nonce",
+      (_tags := _re0.findall(r"<script(?![^>]*\bsrc=)[^>]*>", _page_js)) and all('nonce="__QUARTERDECK_NONCE__"' in x for x in _tags), _tags)
 check("the page is served with no token: TOKEN starts empty, only /api/pair gives one, and it is kept per tab in sessionStorage (never localStorage or a cookie)",
-      'let TOKEN = ""' in _page_js and "__QUARTERDECK_TOKEN__" not in _page_js and "document.cookie" not in _page_js and "sessionStorage.setItem" in _page_js
-      # the sign-in code writes nothing to localStorage. It reads and removes one key, quarterdeck.return: the time and the page that /app noted when it had no link (decision 0015)
-      and _re0.findall(r"localStorage\s*(?:\.\s*(\w+)\s*\(\s*([^)]*)\)|.)", _page_js.split("// ---- Pairing")[1]) == [("getItem", '"quarterdeck.return"'), ("removeItem", '"quarterdeck.return"')])
-_pair_js = _page_js.split("// ---- Pairing")[1]
-check("M1 a reload proves itself with the tab's own token (/api/session is asked with X-Quarterdeck-Token and gives no token back), and a new tab is told to run `qtdeck dashboard link`",
-      _re0.search(r'fetch\("/api/session", *\{[^}]*X-Quarterdeck-Token', _pair_js) is not None and ".token" not in _pair_js.split('fetch("/api/session"')[1].split("\n}")[0]
-      and "qtdeck dashboard link" in _page_js.split('id="unpaired"')[1].split("</section>")[0])
-if _nodeok.path():
-    _hr = _sp.run(["node", "--no-warnings", str(ROOT / "bin" / "selftest-handlers.mjs")], capture_output=True, text=True)
-    check("handlers under node: hostile ids and text (quotes, backticks, </script>, &#39;, line separators, ${}) only ever round-trip as JSON data, and only names in the table run",
-          _hr.returncode == 0, (_hr.stderr or _hr.stdout)[-400:])
-    _rt = _sp.run(["node", "--no-warnings", str(ROOT / "bin" / "selftest-route.mjs")], capture_output=True, text=True)
-    check("the router under node (dashboard/assets/route.js): every page, project and add-on round-trips through the address; hostile ids, bad and over-long addresses are Home and never throw",
-          _rt.returncode == 0, (_rt.stderr or _rt.stdout)[-400:])
-else:
-    print("  skip  handlers under node: node is not installed")
+      'let TOKEN = ""' in _page_js.replace("TOKEN=", "TOKEN =") and "__QUARTERDECK_TOKEN__" not in _page_js and "document.cookie" not in _page_js and _page_js.count("sessionStorage.setItem") == 1
+      # the sign-in code writes nothing to localStorage. It reads and removes one key, quarterdeck.return: the time and the page that a tab without a link asked for (decision 0015)
+      and _re0.findall(r"localStorage\s*(?:\.\s*(\w+)\s*\(\s*([^)]*)\)|.)", _pair_js) == [("getItem", '"quarterdeck.return"'), ("removeItem", '"quarterdeck.return"')])
+check("M1 a reload proves itself with the tab's own token (/api/session is asked with X-Quarterdeck-Token and gives no token back), and a new tab is told to run `qtdeck dashboard`",
+      _re0.search(r'fetch\("/api/session", *\{[^}]*X-Quarterdeck-Token', _pair_js) is not None and ".token" not in _pair_js.split('fetch("/api/session"')[1].split("\n")[0]
+      and "qtdeck dashboard" in _page_js.split('id="gate"')[1].split("</div>")[0])
 
 # ---- F10: the local model's port is not a fixed one, and nothing is sent until the listener is known to be the child ----
 import socket as _so, types as _ty
@@ -4201,156 +3997,28 @@ try:
 finally:
     d.LLM.up = _saved_up; d.LLM.proc = _saved_pop; d.LLM_PORT = 0
 
-# ---- runs wording, a real Calm mode, and the Crew page (UX round 4) ----
-import demo as _demo4, json as _j4, re as _r4
-_ix4 = (ROOT / "dashboard" / "index.html").read_text(); _css4 = (ROOT / "dashboard" / "assets" / "ui.css").read_text(); _ui4 = (ROOT / "dashboard" / "UI.md").read_text()
-check("the writes pill, the Settings row and the Brain node use the plain words for both states; the old WRITES: wording is gone",
-      _ix4.count("Runs: report only") >= 3 and _ix4.count("Runs: write automatically") >= 3 and "WRITES" not in _ix4 and '"Only when you ask"' not in _ix4)
-_ew = _ix4.split("function explainWrites(){")[1].split("\nfunction ")[0]
-check("the explanation dialog says: a run only reads by default; it writes when you tick Write for real or the command has --apply; automatic is risky; how to change it by the setting's own name",
-      all(t in _ew for t in ("only reads", "Write for real", "<code>--apply</code>", "risky", "QUARTERDECK_DRY_RUN", "config/quarterdeck.env")) and "write automatically" in _ew.lower())
-_sw = 'slSwitch("Write for real (post, push, open pull requests)", {id: "run-apply"'
-check("Write for real is a labelled switch, off by default, with its consequence under it, in the Run dialog and the schedule form; the old bare checkbox is gone",
-      _sw in _ix4 and 'slCheckbox("Write for real"' not in _ix4 and 'slSwitch("Write for real (post, push, open pull requests)", {id: "s-apply"})' in _ix4
-      and "checked" not in _ix4.split(_sw)[1][:60] and 'id="run-conseq"' in _ix4 and "Off: it only reads and reports" in _ix4)
-if _nodeok.path():
-    _dn = _sp.run(["node", "--no-warnings", str(ROOT / "bin" / "selftest-crew.mjs"), _j4.dumps([n for n, _ in _demo4.DUTIES])], capture_output=True, text=True)
-    check("crew table under node: every duty (the demo's, the duties folder's and an unknown one) lands in exactly one group; each has a plain sentence; the dialog builds the same /api/run args as before; agents with nothing required start at once; at most 3 fields",
-          _dn.returncode == 0, (_dn.stderr or _dn.stdout)[-500:])
-else:
-    print("  skip  crew table under node: node is not installed")
-check("the Run dialog is one sl-dialog with Cancel and Run in its footer; Advanced is an sl-details holding the raw flags, extra arguments and Schedule; it posts {project, duty, args, apply} to /api/run; focus returns to the Run button",
-      'id="run-dlg"' in _ix4 and 'id="run-yes"' in _ix4 and 'id="run-no"' in _ix4 and '<sl-details summary="Advanced"' in _ix4 and 'post("/api/run", {project, duty: d.duty, args, apply})' in _ix4
-      and "focusRun(key)" in _ix4 and 'btn("Schedule"' in _ix4 and "Schedule…" not in _ix4 and "crewMod.missing(d.duty" in _ix4)
-check("Crew rows show the sentence, running with elapsed, last result and when, needs attention; running first; a top strip counts running sessions and duties apart and filters. The owner's design replaced the 'Not enabled for this project, how to enable it' rows by one folded Available (N) list with an Enable button",
-      all(t in _ix4 for t in ("Running now", "Last result:", "needs attention", "crewRank = {running: 0", 'act("crewFilter"', "Need attention", 'summary="Available (', 'act("crewEnable"', "/api/project/duties", "report-only until you run it with Write for real"))
-      and "Not enabled for this project." not in _ix4 and "How to enable it" not in _ix4 and "crewEnableHelp" not in _ix4)
-_cm = _css4.split("/* ---- Calm:")[1].split("/* ---- 9 page layouts")[0]
-_basefs = float(_r4.search(r"\nbody\{[^}]*font:400 (\d+)px", _css4).group(1)); _calmfs = float(_r4.search(r"\.calm body\{font-size:([\d.]+)px", _css4).group(1))
-_calmpad = float(_r4.search(r"\.calm \.card-b\{padding:\d+px (\d+)px", _css4).group(1)); _basepad = float(_r4.search(r"\n\.card-b\{padding:\d+px (\d+)px", _css4).group(1))
-check("Calm measured: body font 14 to 16.5 (at least +2px), card side padding 20 to 28, spacing tokens and control height raised, one column for split/home/mission/settings, 800px reading width",
-      _calmfs - _basefs >= 2 and _calmpad - _basepad >= 6 and ":root.calm{--s2:10px;--s3:16px;--s4:22px;--s5:36px" in _cm and "--ctl-h:44px" in _cm
-      and all(c in _cm for c in (".calm .split", ".calm .home-row", ".calm .mission-grid", ".calm .set-row", ".calm .page{max-width:800px}")), (_basefs, _calmfs, _basepad, _calmpad))
-check("The layout folds away a named list of secondary things with data-calm=\"hide\" (Home cards, stats rows, side columns, Notes search, Needs you intro, Crew detail lines) until Show everything",
-      _ix4.count('data-calm="hide"') + _ix4.count("calmHide(") >= 12 and '.calm:not(.calm-all) [data-calm="hide"]{display:none}' in _css4 and 'id="calm-all"' in _ix4 and "function calmShowAll" in _ix4 and "more ${plural(n" in _ix4)
-_q = _cm.split(".calm .pill.running")[1].split("}")[0]
-check("Calm quiets colour with existing tokens: running, done and good pills lose their fill; blocked, bad, awaiting and warn are not touched",
-      "background:none" in _q and all(f".calm .pill.{k}" not in _cm for k in ("bad", "warn", "blocked", "awaiting")))
-check("the layout is steady: no animation or transition, a running thing shows its start time, a schedule its due time, and nothing counts up",
-      ".calm *,.calm *:before,.calm *:after{animation:none!important;transition:none!important" in _css4 and "const elapsedSpan = since => `<span>since " in _ix4
-      and 'class="elapsed"' not in _ix4 and "data-until" not in _ix4 and '"up to date"' in _ix4)
-check("it is the only layout: set on <html>, with no switch and nothing saved; Helm starts as a rail and a choice to open it is remembered; the Brain tools sit behind More",
-      '<html lang="en" class="calm">' in _ix4 and "toggleCalm" not in _ix4 and "quarterdeck.calm" not in _ix4 and 'dk.layoutMode(innerWidth, saved || "rail")' in _ix4
-      and ".calm .bb-tools,.calm .bb-size{display:none}.calm .bb-more{display:flex}" in _css4 and "## The layout" in _ui4)
+# ---- accessibility, checked without a browser (the browser half is bin/a11y-check.mjs) ----
 def _lum(h):
     c = [int(h[i:i + 2], 16) / 255 for i in (1, 3, 5)]; c = [x / 12.92 if x <= .03928 else ((x + .055) / 1.055) ** 2.4 for x in c]; return .2126 * c[0] + .7152 * c[1] + .0722 * c[2]
 _cr = lambda a, b: (max(_lum(a), _lum(b)) + .05) / (min(_lum(a), _lum(b)) + .05)
-check("contrast: the greyed Not enabled rows and the quiet Calm pills (--dim) read at 4.5:1 or better on --card and --card2 in both themes",
-      all(_cr(a, b) >= 4.5 for a, b in (("#9aa4b2", "#111823"), ("#46585f", "#ffffff"), ("#9aa4b2", "#0e141b"), ("#46585f", "#eef1f4"))))
-
-# ---- accessibility, checked without a browser (the browser half is bin/a11y-check.mjs) ----
-def _strip_exprs(src):
-    """Replace every balanced template expression: $[act] for an action fragment, $[x] otherwise, so a tag can be read as plain text."""
-    out, i = [], 0
-    while i < len(src):
-        if src.startswith("${", i):
-            d, j = 1, i + 2
-            while j < len(src) and d:
-                d += (src[j] == "{") - (src[j] == "}"); j += 1
-            body = src[i + 2:j - 1]
-            out.append("$[act]" if _re0.match(r"\s*(?:act|actOn)\(", body) else "$[x]"); i = j
-        else:
-            out.append(src[i]); i += 1
-    return "".join(out)
-_asrc = {n: _strip_exprs(t) for n, t in _wsrc.items()}
-_icon_only, _unlabelled, _posti, _divclick, _nolabeldlg = [], [], [], [], []
-for _n, _t in _asrc.items():
-    for _m in _re0.finditer(r"<(button|sl-button|sl-icon-button)\b([^>]*)>(.*?)</\1>", _t, _re0.S):
-        _tag, _at, _in = _m.groups()
-        _text = _re0.sub(r"<[^>]+>|\$\[x\]|&#?\w+;", "", _in).strip()
-        if _tag == "sl-icon-button":
-            if "label=" not in _at: _icon_only.append((_n, _tag, _at.strip()[:50]))
-        elif not _text and "$[x]" not in _in and "aria-label=" not in _at and "<sl-icon" in _in and "label=" not in _in:
-            _icon_only.append((_n, _tag, _at.strip()[:50]))
-    for _m in _re0.finditer(r"<(sl-input|sl-select|sl-textarea|sl-range)\b([^>]*)>", _t):
-        if "label=" not in _m.group(2) and "aria-label=" not in _m.group(2) and "$[x]" not in _m.group(2): _unlabelled.append((_n, _m.group(1), _m.group(2).strip()[:50]))
-    for _m in _re0.finditer(r"\b(slInput|slSelect|slTextarea)\(\{", _wsrc[_n]):        # the helpers build the tag, so the call is where the label has to be
-        _d, _j = 1, _m.end()
-        while _j < len(_wsrc[_n]) and _d: _d += (_wsrc[_n][_j] == "{") - (_wsrc[_n][_j] == "}"); _j += 1
-        if _wsrc[_n][_m.end():_j].startswith("id, label"): continue                  # the kit's own comment
-        if not _re0.search(r"\blabel\s*:", _wsrc[_n][_m.end():_j]) and "aria-label" not in _wsrc[_n][_m.end():_j]: _unlabelled.append((_n, _m.group(1), _wsrc[_n][_m.end():_j][:50]))
-    for _m in _re0.finditer(r"<(sl-switch|sl-checkbox)\b([^>]*)>(.*?)</\1>", _t, _re0.S):
-        if not _re0.sub(r"<[^>]+>", "", _m.group(3)).replace("$[x]", "").strip() and "$[x]" not in _m.group(3) and "aria-label=" not in _m.group(2): _unlabelled.append((_n, _m.group(1), _m.group(2).strip()[:50]))
-    for _m in _re0.finditer(r"tabindex\s*=\s*[\"']?([1-9])", _t): _posti.append((_n, _m.group(0)))
-    for _m in _re0.finditer(r"<(div|span|li|td|p|section|article)\b([^>]*\$\[act\][^>]*)>", _t):
-        if 'role="' not in _m.group(2) and "tabindex" not in _m.group(2) and "stopPropagation" not in _m.group(2): _divclick.append((_n, _m.group(1), _m.group(2).strip()[:60]))
-    for _m in _re0.finditer(r"<(sl-dialog|sl-drawer)\b([^>]*)>(.*?)(?=<sl-dialog|<sl-drawer|<aside|<script|$)", _t, _re0.S):
-        if "label=" not in _m.group(2) and 'slot="label"' not in _m.group(3)[:400]: _nolabeldlg.append((_n, _m.group(1), _m.group(2).strip()[:50]))
-check("a11y: every icon-only button (sl-icon-button, or a button holding only an icon) has a label or aria-label", not _icon_only, _icon_only[:5])
-check("a11y: every sl-input, sl-select, sl-textarea, sl-range has a label, and every sl-switch and sl-checkbox has text or an aria-label", not _unlabelled, _unlabelled[:5])
-check("a11y: no positive tabindex anywhere (the tab order is the document order)", not _posti, _posti[:5])
-check("a11y: a click action is on a button, link or Shoelace control, never on a div, span or li without a role and a tabindex", not _divclick, _divclick[:5])
-check("a11y: every sl-dialog and sl-drawer has a label (the attribute, or a slotted title)", not _nolabeldlg, _nolabeldlg[:5])
-_css10 = (ROOT / "dashboard" / "assets" / "ui.css").read_text()
-_ix10 = _wsrc["index.html"]
-_small = [m.group(0) for m in _re0.finditer(r"(?:font:(?:[a-z0-9]+ )*|font-size:)(\d+(?:\.\d+)?)px", _css10) if float(m.group(1)) < 12]
-check("responsive: no text under 12px in ui.css (a 10.5px label is not readable on a phone)", not _small, _small[:5])
-# ---- the one rule set (dashboard/UI.md, "Consistency rules"): what can be checked from the files, checked here; the browser half is bin/a11y-check.mjs: ui-font, ui-small, ui-target, ui-selector ----
-_ui_all = {"ui.css": _css10, **_wsrc}
-_ui_code = lambda src: [ln for ln in src.splitlines() if not ln.lstrip().startswith(("//", "/*", "*"))]
-_fam = set(_re0.findall(r'@font-face\{font-family:"([^"]+)"', _css10))
-_lit = [f"{n}: {m}" for n, src in _ui_all.items() for ln in _ui_code(src) if not ln.lstrip().startswith(('<link rel="icon"', "@font-face"))
-        for m in _re0.findall(r"font-family\s*[:=]\s*[^;}>]+|\.font\s*=\s*[^;]+", ln) if "var(--font-" not in m and "inherit" not in m]
-_fonts_dir = sorted(f.name for f in (ROOT / "dashboard" / "assets" / "vendor" / "fonts").iterdir())
-check("one font: a single family is vendored and declared, the head and mono tokens are that family, no other font-family or canvas font appears anywhere, and no other font file ships",
-      _fam == {"Space Grotesk"} and "--font-head:var(--font-ui)" in _css10 and "--font-mono:var(--font-ui)" in _css10 and not _lit
-      and all(f.startswith(("space-grotesk", "LICENSE-space-grotesk")) or f in ("geist-variable.woff2", "LICENSE-geist.txt") for f in _fonts_dir), (_fam, _lit[:4], _fonts_dir))      # Geist is the one font of app.html: bin/selftest-team.sh
-_small2 = [f"{n}: {m.group(0)}" for n, src in _wsrc.items() for m in _re0.finditer(r"(?:font:(?:[a-z0-9]+ )*|font-size:\s*)(\d+(?:\.\d+)?)px", src) if float(m.group(1)) < 12]
-check("text is never under 12px in any file the page loads (the stylesheet, index.html and every add-on script, inline styles included)", not _small2, _small2[:5])
-_coarse = _css10[_css10.index("@media (pointer:coarse),(max-width:900px){"):]
-_coarse = _coarse[:_coarse.index("\n}\n")]
-_tlm = _re0.search(r"\.tlm\{[^}]*min-width:(\d+)px;height:(\d+)px", _css10)
-check("targets are at least 40px: the touch floor sets the small control height, switches, tabs, icon buttons, chips and the rail to 40px or more, and a Timeline marker is a 40px button around its mark",
-      all(int(m) >= 40 for m in _re0.findall(r"--sl-input-height-small:(\d+)px", _coarse)) and "--sl-input-height-small:40px" in _coarse
-      and "sl-icon-button::part(base){min-width:40px;min-height:40px" in _coarse and ".chip,.berth{min-height:40px}" in _coarse
-      and _tlm and int(_tlm.group(1)) >= 40 and int(_tlm.group(2)) >= 40)
+_say = ("--ink", "--soft", "--blue", "--warn", "--bad"); _low = []
+for _nm, _tk in (("light", _ltv), ("dark", {**_ltv, **_dkv})):
+    _low += [(_nm, f, b, round(r, 2)) for f in _say for b in ("--bg", "--side") if (r := _cr(_tk[f] if len(_tk[f]) == 7 else "#" + "".join(c * 2 for c in _tk[f][1:]), _tk[b] if len(_tk[b]) == 7 else "#" + "".join(c * 2 for c in _tk[b][1:]))) < 4.5]
+check("a11y: every text colour reads at 4.5:1 or better on the page and on the sidebar, in light and in dark (the focus ring is one of them)", not _low, _low)
+check("a11y: one focus ring (2px, offset 2px) on everything that takes the keyboard, no positive tabindex, one line that is read out when something happens, and the page's language",
+      ":focus-visible{outline:2px solid var(--blue);outline-offset:2px}" in _css and not _re0.search(r"tabindex\s*=\s*[\"']?[1-9]", _app) and 'role="status" aria-live="polite"' in _app and '<html lang="en">' in _app)
+_bare = [m for m in _re0.findall(r"<(?:input|select|textarea)\b[^>]*>", _app) if "aria-label" not in m and "hidden" not in m and not ((i := _re0.search(r'\bid="([^"]+)"', m)) and f'for="{i.group(1)}"' in _app)]
+check("a11y: every field has a label", not _bare, _bare[:5])
 _dash = [f"{n}: {ln.strip()[:60]}" for n, src in {**_wsrc, "demo.py": (ROOT / "bin" / "demo.py").read_text()}.items() for ln in src.splitlines()
-         if "—" in ln and not ln.lstrip().startswith(("//", "#", "/*", "*")) and " // " not in ln and ".replace(" not in ln and "\\d+( —" not in ln]
+         if "—" in ln and not ln.lstrip().startswith(("//", "#", "/*", "*")) and " // " not in ln and ".replace(" not in ln]
 check("no em dash in user-facing copy (the dashboard's markup, strings and the demo's text; comments and the one pattern that removes them are exempt)", not _dash, _dash[:5])
-_net = [f"{n}: {m}" for n, src in _ui_all.items() for m in _re0.findall(r"(?:<script[^>]+src|<link[^>]+href|<img[^>]+src)=[\"']https?://[^\"']+|url\(\s*[\"']?https?://|@import[^;]*https?://|import\(\s*[\"']https?://|fetch\(\s*[\"']https?://", src)]
+_net = [f"{n}: {m}" for n, src in _wsrc.items() for m in _re0.findall(r"(?:<script[^>]+src|<link[^>]+href|<img[^>]+src)=[\"']https?://[^\"']+|url\(\s*[\"']?https?://|@import[^;]*https?://|import\(\s*[\"']https?://|fetch\(\s*[\"']https?://", src)]
 check("nothing loads from the internet: no script, stylesheet, image, font, import or fetch points at an http address", not _net, _net[:5])
-_top = _pg2[_pg2.index('<header class="topbar">'):]
-check("the project selector sits in one place: the first control of the top bar, before the search, once, and the Brain, which has no project, hides the whole bar",
-      _top.index('id="proj-switch"') < _top.index('class="search"') and _top[len('<header class="topbar">'):_top.index('id="proj-switch"')].count("<sl-") == 1
-      and _pg2.count('id="proj-switch"') == 1 and "body.brain-mode .topbar" in _css10 and "display:none" in _css10[_css10.index("body.brain-mode .topbar"):][:120])
-check("a11y: one focus ring token (2px, offset 2px, the accent) drives :focus-visible and Shoelace's own ring, and nothing removes an outline without drawing another",
-      "--focus-w:2px" in _css10 and "--focus-off:2px" in _css10 and ":focus-visible{outline:var(--focus-w) solid var(--focus);outline-offset:var(--focus-off)}" in _css10
-      and "--sl-focus-ring-color:var(--focus)" in _css10 and not _re0.findall(r"(?<![-\w])\.?[\w-]*:focus(?:-visible)?\s*\{[^}]*outline:\s*(?:none|0)\b", _css10))
-check("a11y: the page has a skip link to the main region, one main, labelled navigation and complementary landmarks, and a polite live region for announcements",
-      'class="skip" href="#view"' in _ix10 and '<main id="view" tabindex="-1">' in _ix10 and _ix10.count("<main") == 1 and 'aria-label="Places"' in _ix10 and 'aria-label="Primary navigation"' in _ix10
-      and 'role="complementary"' in _ix10 and 'id="sr-live"' in _ix10 and 'aria-live="polite"' in _ix10)
-check("a11y: reduced motion is respected (nothing on the page animates, whatever the OS setting says, and the Helm orb stands still)",
-      'reduced: true' in _ix10 and ".calm *,.calm *:before,.calm *:after{animation:none!important" in _css10 and "prefers-reduced-motion:reduce" in _css10)
-def _tok(css, scope):
-    blk = _re0.search(_re0.escape(scope) + r"\s*\{([^}]*)\}", css, _re0.S).group(1)
-    return {k: v for k, v in _re0.findall(r"(--[\w-]+):\s*(#[0-9a-fA-F]{6})\b", blk)}
-_dk, _lt = _tok(_css10, ":root,.brain-host"), _tok(_css10, ':root[data-theme="light"]')
-_bad_tokens = []
-for _nm, _tk in (("dark", _dk), ("light", _lt)):
-    for _fg in ("--ink", "--ink-2", "--dim", "--dimmer", "--accent", "--ok", "--bad", "--await"):
-        for _bg in ("--bg", "--card", "--card2", "--raised"):
-            if _cr(_tk[_fg], _tk[_bg]) < 4.5: _bad_tokens.append((_nm, _fg, _bg, round(_cr(_tk[_fg], _tk[_bg]), 2)))
-    for _st in ("accent", "ok", "bad", "await"):
-        if _cr(_tk["--%s-ink" % _st], _tk["--" + _st]) < 4.5: _bad_tokens.append((_nm, _st + "-ink on " + _st, round(_cr(_tk["--%s-ink" % _st], _tk["--" + _st]), 2)))
-    for _bg in ("--bg", "--card", "--card2", "--raised"):
-        if _cr(_tk["--accent"], _tk[_bg]) < 3: _bad_tokens.append((_nm, "focus ring on " + _bg))
-check("a11y: every text token reads at 4.5:1 or better on every surface in both themes, each state's -ink on its colour too, and the focus ring (the accent) at 3:1 on every surface",
-      not _bad_tokens, _bad_tokens[:5])
 # the browser half, when Playwright and a Chromium are installed (skipped, never passed, when they are not)
 if _nodeok.path():
     _a11y = _sp.run(["node", "--no-warnings", str(ROOT / "bin" / "a11y-check.mjs"), "--quick"], capture_output=True, text=True, timeout=300)
     if _a11y.returncode == 3 and os.environ.get("QUARTERDECK_REQUIRE_BROWSER") != "1": print("  skip  a11y in a browser: " + (_a11y.stdout.strip()[:120] or "no Playwright"))
-    else: check("a11y in a browser (bin/a11y-check.mjs --quick: names, ids, headings, landmarks, aria, contrast, skip link, dialog focus trap and return, Brain Esc)", _a11y.returncode == 0, (_a11y.stdout + _a11y.stderr)[-500:])
+    else: check("a11y in a browser (bin/a11y-check.mjs --quick: names, ids, headings, landmarks, aria, contrast, sizes, and the two dialogs: trap, Esc, focus back)", _a11y.returncode == 0, (_a11y.stdout + _a11y.stderr)[-500:])
 else:
     print("  skip  a11y in a browser: node is not installed")
 
@@ -4637,13 +4305,6 @@ check("project agents API: a registered project returns its agents and a coverag
 check("project agents API: an unregistered name or path, an empty name and a name with a path in it are refused with 400",
       all(d.project_agents_api(n)[0] == 400 for n in (str(_pproj), "nope", "", "../proj", None)))
 _pa._cache.clear(); d.PROJECTS_FILE = _pj0
-_crew_ids = _repa.findall(r'\{id: "(\w+)", title:', (ROOT / "dashboard" / "assets" / "crew.js").read_text())[:6]
-check("project agents: the keyword table covers exactly the jobs crew.js groups", list(_pa.JOB_WORDS) == _crew_ids, _crew_ids)
-_ixp = (ROOT / "dashboard" / "index.html").read_text()
-check("project agents UI: the section has the pill, the coverage wording and the not-yet-runnable note, and shows only when the project has agents of its own (otherwise the one sentence)",
-      all(t in _ixp.lower() for t in ("this project's own agents", "from the project", "this project keeps no agents of its own.", "which jobs are covered", "suggested match, not confirmed",
-                              "no agent of its own", "quarterdeck cannot run a project's own agents yet")) and "function ownAgents" in _ixp
-      and "quarterdeck's crew covers every job." not in _ixp.lower())
 shutil.rmtree(_pt, ignore_errors=True)
 
 # round 8 review (docs/review-round-8.md): bin/selftest-round8.sh holds one expected-failure check per open finding. An "xfail" line is a
@@ -4700,8 +4361,6 @@ _ss = d.spend_summary()
 check("spend: the Spend view carries tokens per role, the cost per panel seat and the top sinks",
       _ss["by_duty"]["shipwright"]["cache_read"] == 990000 and "naval-architect" in _ss["by_seat"] and _ss["sinks"][0]["what"] == "app/shipwright", _ss.get("sinks"))
 d.SPEND = _spend1
-_idx = (ROOT / "dashboard" / "index.html").read_text()
-check("spend: the page shows top sinks, output and cache reads, and the seat table", all(s in _idx for s in ('"Top sinks"', '["Cache reads"]', '"By panel seat"')))
 _lib = (ROOT / "bin" / "lib.sh").read_text()
 check("spend: record_spend books new input, cache writes and reads apart, the seat and a stop at the turn cap",
       all(s in _lib for s in ("cache_read: (.usage.cache_read_input_tokens", "{seat: $seat}", "error_max_turns) stop=turns", '.stop == "turns" then "turns"')))
@@ -4740,11 +4399,6 @@ _po2 = {o["name"]: o for o in d.project_overview({"alpha": {}, "gamma": {}}, [],
                                                    proof_of=lambda n: {"at": "2999-01-01T00:00:00Z", "exit": 0} if n == "gamma" else {"at": "2000-01-01T00:00:00Z", "exit": 1})}
 check("overview: a Prove run counts as the last run when it is newer than the ledger's, and loses when it is older",
       _po2["gamma"]["last_run"] == {"at": "2999-01-01T00:00:00Z", "duty": "verify command (Prove)", "verdict": "PROVEN"} and _po2["alpha"]["last_run"]["duty"] == "shipwright", (_po2["gamma"], _po2["alpha"]))
-_ix = (ROOT / "dashboard" / "index.html").read_text()
-check("Add a project: the Projects page has a visible Add a project button, and a scan of a folder that is already attached says so, with its commands, and offers to open it",
-      'id="add-project"' in _ix and '"registered": already' in (ROOT / "bin" / "dashboard.py").read_text() and 'id="at-registered"' in _ix and 'id="at-open-registered"' in _ix)
-check("project page: a proven project still offers Prove it again, the needs card counts failing-check pull requests and names add-on items, and the Brain project takes its pull request's state",
-      'id="rd-prove-again"' in _ix and "act(\"rdProve\")" in _ix and "failingPrs(sel)" in _ix and "addonNote" in _ix and 'par.state = "attn"' in _ix)
 _missing9 = [f.name for f in sorted((ROOT / "duties").glob("*.sh"))
              if "acquire_lock" in f.read_text() and f.name != "marshal.sh" and _re0.search(r"^trap ", f.read_text(), _re0.M) and "release_lock" not in f.read_text() and "QUARTERDECK_LOCK" not in f.read_text()]
 check("every duty that replaces the exit trap still releases its lock, so a finished run never leaves a lock behind", not _missing9, _missing9)

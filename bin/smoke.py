@@ -96,7 +96,7 @@ try:
     _nonce = (_re.search(r"'nonce-([\w-]+)'", _csp) or [None, ""])[1]
     check("GET / serves the page with no token or secret in it, and a nonce that is in its CSP and on every inline script",
           code == 200 and d.TOKEN not in page and "__QUARTERDECK_TOKEN__" not in page and "__QUARTERDECK_NONCE__" not in page and _nonce
-          and page.count(f'nonce="{_nonce}"') == len(_re.findall(r"<script(?![^>]*\bsrc=)[^>]*>", page)) >= 4)
+          and page.count(f'nonce="{_nonce}"') == len(_re.findall(r"<script(?![^>]*\bsrc=)[^>]*>", page)) >= 1)
     check("the page's CSP has no unsafe-inline or unsafe-eval for scripts, nothing from another site, no framing, no form posts, no base",
           "script-src 'self' 'nonce-" in _csp and "unsafe-eval" not in _csp and "default-src 'self'" in _csp and "object-src 'none'" in _csp
           and "frame-ancestors 'none'" in _csp and "form-action 'none'" in _csp and "base-uri 'none'" in _csp and "script-src 'unsafe" not in _csp, _csp)
@@ -108,7 +108,7 @@ try:
     check("an unpaired GET /api/state is 401", code == 401)
     check("unpaired GETs of /api/log, /api/doc, /api/panel, /api/connections and /api/settings are 401 too",
           all(call("GET", u)[0] == 401 for u in ("/api/log?name=quarterdeck", "/api/doc?name=x", "/api/panel?id=x", "/api/connections", "/api/settings")))
-    check("the assets and /api/health need no pairing", call("GET", "/assets/ui.css")[0] == 200 and call("GET", "/api/health")[0] == 200)
+    check("the assets and /api/health need no pairing", call("GET", "/assets/brain.js")[0] == 200 and call("GET", "/api/health")[0] == 200)
     check("an unpaired write is 401", call("POST", "/api/capture", {"text": "x"})[0] == 401)
     check("a wrong nonce is 401", call("POST", "/api/pair", {"nonce": "A" * 32})[0] == 401 and call("POST", "/api/pair", {"nonce": "no"})[0] == 400)
 

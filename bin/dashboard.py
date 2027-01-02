@@ -357,7 +357,7 @@ def firstrun_api(b=None):
 #   attention  fn(ack) -> inbox items (see inbox_items)   events     fn(cutoff) -> timeline events
 #   post       "/api/path" -> fn(body), raises ValueError for a 400
 #   start      fn(): background loops, run when the server starts
-#   scripts    "/assets/ext-x.js": page scripts served with the page (the page's own hooks are described in index.html)
+#   scripts    "/assets/ext-x.js": page scripts served with the page (the page loads none of them yet: ticket #313)
 #   words, misheard                      speech vocabulary and mishearings
 #   commands, describe, rules, schema, shots, vet     what Helm's local model may say beyond the built-in commands
 EXT = {"state": {}, "health": {}, "attention": [], "events": [], "post": {}, "start": [], "scripts": [],
@@ -1447,7 +1447,7 @@ def _stack_sentence(project):
 
 
 def _mission_state(kind, r):
-    """The state word the page gives a mission (dashboard/index.html recentMissions + MSTATE), so a count here equals the rows there."""
+    """The state word the page gives a mission , so a count is the same wherever it is shown."""
     st = r.get("status")
     if kind == "fix":
         return _fix_state(r)
@@ -2268,7 +2268,7 @@ def schedules_view():
 # ---- starting a run ----------------------------------------------------------
 
 # The flags each duty takes in `args`, from the duty's own argument parser and
-# what the page sends (dashboard/assets/crew.js). --apply is never here: writing
+# what a page may send. --apply is never here: writing
 # is asked for with the `apply` field only. A duty not listed takes no flags.
 DUTY_FLAGS = {
     "surveyor": {"--pr"}, "marshal": {"--pr"}, "lookout": {"--pr"}, "pilot": {"--pr"}, "quartermaster": {"--pr"},
@@ -3366,7 +3366,8 @@ def settings_view():
         "projects": len(read_json(PROJECTS_FILE, {}) or {}),
         "packs": [{k: x[k] for k in ("id", "label", "status")} for x in _packs_mod.load()],
         "billing": _billing.summary(),                   # modes, caps and whether the API key is stored; never the key
-        "limits": limits_view(),
+        "limits": limits_view(), "schedules": _safe(schedules_view, []),
+        "duties": {n: v.get("duties") or [] for n, v in (read_json(PROJECTS_FILE, {}) or {}).items() if isinstance(v, dict)},      # what each project may run: the page offers these for a schedule
     }
 
 
@@ -3457,10 +3458,10 @@ class BodyError(Exception):
 def csp(nonce=None):
     """The page's Content-Security-Policy. Scripts run only from this server's own files, plus the page's own inline scripts by their
     per-response nonce. Nothing is allowed to load from another site, to be framed, to submit a form anywhere, or to set a base URL.
-    Relaxations, each deliberate: style-src 'unsafe-inline' (Shoelace sets styles on its parts and the page styles by attribute; styles
-    cannot run code), img-src data: (the favicon and Shoelace's inline icons are data: images), connect-src data: (Shoelace reads those same inline icons back with fetch(); a data: URL holds its own bytes and reaches no host)."""
+    Relaxations, each deliberate: style-src 'unsafe-inline' (the page styles by attribute; styles cannot run code), img-src data: (the
+    favicon and the arrow of a select are data: images)."""
     return ("default-src 'self'; script-src 'self'" + (f" 'nonce-{nonce}'" if nonce else "") + "; style-src 'self' 'unsafe-inline'; "
-            "img-src 'self' data:; font-src 'self'; connect-src 'self' data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'")
+            "img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'")
 
 
 def connection_test(sid, label, timeout=180):
@@ -3691,7 +3692,7 @@ def newproject_api(b):
 
 
 def team_view(days=1):
-    """GET /api/team: the new screens' whole picture (bin/team.py), with the jobs the Work page lists. days: how far back its history goes."""
+    """GET /api/team: what the pages show (bin/team.py), with the jobs the Work page lists. days: how far back its history goes."""
     now = time.time()
     return _team.view(_team.collect(now), _work.rows(), hook=_team.hook_state(), days=days, now=now)
 
@@ -5835,24 +5836,12 @@ class Handler(BaseHTTPRequestHandler):
         u = urlparse(self.path)
         q = parse_qs(u.query)
 
-        if u.path in ("/", "/index.html"):
-            try:
-                html = (ROOT / "dashboard" / "index.html").read_text()
-            except Exception:
-                return self._send(500, "dashboard/index.html is missing", "text/plain")
-            simple = env_flag("QUARTERDECK_UI") != "classic"                   # the short menu and its pages (assets/work.js, history.js); "classic" is the dashboard as it was
-            html = html.replace("__QUARTERDECK_EXT__", "".join(f'<script src="{u}"></script>\n' for u in (["/assets/work.js", "/assets/history.js"] if simple else []) + EXT["scripts"]))
-            on = _addons.switches(HOME)
-            html = html.replace("__QUARTERDECK_BUILTIN__", json.dumps([{"id": k, "label": l, "what": w, "on": on[k]} for k, (l, w) in _addons.BUILTIN.items()]))
-            nonce = secrets.token_urlsafe(16)                                  # this response's scripts, and no one else's, may run
-            return self._send(200, html.replace("__QUARTERDECK_NONCE__", nonce), "text/html; charset=utf-8", nonce=nonce)
-
-        if u.path == "/app":                        # the new screens (docs/decisions/0015): one page of its own, beside the old one until the owner switches
+        if u.path in ("/", "/index.html", "/app"):  # one page (docs/decisions/0016). /app was its address beside the old one: a bookmark still opens it
             try:
                 html = (ROOT / "dashboard" / "app.html").read_text()
             except OSError:
                 return self._send(500, "dashboard/app.html is missing", "text/plain")
-            nonce = secrets.token_urlsafe(16)
+            nonce = secrets.token_urlsafe(16)                                  # this response's scripts, and no one else's, may run
             return self._send(200, html.replace("__QUARTERDECK_NONCE__", nonce), "text/html; charset=utf-8", nonce=nonce)
 
         if u.path == "/api/health":                 # liveness only (no state, no real data), so it answers in Demo mode too
@@ -6004,7 +5993,7 @@ class Handler(BaseHTTPRequestHandler):
 
         if u.path == "/api/team":
             try:
-                return self._send(200, json.dumps({**team_view(team_days(q)), "brain": addon_on("brain")}))
+                return self._send(200, json.dumps({**team_view(team_days(q)), "brain": addon_on("brain"), "first_run": _firstrun.is_first(HOME, firstrun_projects())}))
             except Exception as e:
                 return self._send(500, json.dumps({"error": _why(e)}))
         if u.path == "/api/project-agents":

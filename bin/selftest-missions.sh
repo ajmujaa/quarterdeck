@@ -9,8 +9,7 @@
 #   2  NO_CHANGE is state "nothing" with the reason in plain words; it is not blocked, not counted as needing you; the old-mission grouping with fixed dates
 #   3  the actions are refused unpaired (401), with a wrong token or origin (403), without confirm where it is needed (400) and in Demo mode (400)
 #   4  each action does what it says and nothing more: dismiss and undo, close the issue, try again, mark as merged
-#   5  the page, in a headless browser (skipped, saying so, when this machine has none)
-# QD_KEEP=1 keeps the throwaway folder; QD_KEEP_SHOTS=<folder> copies the pictures the page checks take there.
+# QD_KEEP=1 keeps the throwaway folder.
 ST_PROVIDER=fake
 source "$(dirname "${BASH_SOURCE[0]}")/selftest-lib.sh"
 st_init planner purser panel shipwright
@@ -388,28 +387,5 @@ chk("every one of those is in the log, by action, project and id only", all(x in
     and "Fix number" not in open(T + "/logs/missions.log").read() and "budget" not in open(T + "/logs/missions.log").read())
 PY
 pyck "$T/t4.py"
-
-# ---- 5. the page ---------------------------------------------------------------------------------------------------------------------------
-if st_have_browser || node "$REAL/bin/missions-page.mjs" probe >/dev/null 2>&1; then
-  mkdir -p "$T/shots"
-  # the earlier blocks changed some records; the page sees these: issue-12 dismissed, issue-13 stopped weeks ago, issue-16 and issue-20 untouched
-  printf '{"fix:issue#12": {"at": "2026-03-01T00:00:00Z"}}' > "$T/state/dismissed-missions.json"
-  : > "$T/gh-calls"
-  LINK=$(QUARTERDECK_DASHBOARD_PORT="$PORT" python3 "$T/bin/dashboard.py" link)
-  OUT=$(QD_LINK="$LINK" QD_SHOTS="$T/shots" QD_T="$T" node "$REAL/bin/missions-page.mjs" 2>&1); RC=$?
-  printf '%s\n' "$OUT" | while IFS= read -r line; do
-    case "$line" in
-      "ok "*) printf '  ok    %s\n' "${line#ok }" ;;
-      "FAIL "*) printf '  FAIL  %s\n' "${line#FAIL }" ;;
-      "skip "*) printf '  skip  %s\n' "${line#skip }" ;;
-    esac
-  done
-  passed=$((passed + $(printf '%s\n' "$OUT" | grep -c '^ok ')))
-  nf=$(printf '%s\n' "$OUT" | grep -c '^FAIL '); fails=$((fails + nf))
-  if [ "$RC" != 0 ] && [ "$nf" = 0 ]; then printf '  FAIL  the page test crashed (exit %s): %s\n' "$RC" "$(printf '%s\n' "$OUT" | tail -3 | tr '\n' ' ')"; fails=$((fails + 1)); fi
-  [ -z "${QD_KEEP_SHOTS:-}" ] || cp -R "$T/shots" "$QD_KEEP_SHOTS"
-else
-  st_skip_browser "the page checks (the mission page, the buttons, Hide handled, the old group) are not run"
-fi
 
 st_done

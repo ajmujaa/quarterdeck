@@ -1,21 +1,15 @@
 #!/bin/bash
-# Home and Projects on the dashboard: Home is the person (the next action, Your day, Brain dump, the fleet timeline, Recently finished, Budget today and one count
-# line that links to Projects); Projects is where the work is (an overview of every project, then the pages of one project). The project scope lives in the
-# address, and only the pages where it means something show a scope box.
+# What the dashboard says about every project: one overview entry each, counted from the files.
 # A real dashboard runs on a free port in a throwaway Quarterdeck (the program tree is copied, the data folder is a temp folder with the
 # .quarterdeck-home marker, HOME is a temp folder), paired through its one-time link. gh is a stand-in that serves a pull request fixture and records every call;
 # the model is never started. No network, no real model, no GitHub: nothing here calls any of them.
 # The data folder is seeded with two registered projects, runs (one failed), spend rows that name their project, a design panel, two cycles (one waiting for
-# review), a local ticket, a pull request fixture, a survey profile (the stack sentence), and one invented add-on with an alert and a page of its own.
+# review), a local ticket, a pull request fixture, a survey profile (the stack sentence), and one invented add-on with an alert.
 #
-#   1  the state document carries one overview entry per project, counted from the seeded files (spend, runs, needs you, missions, stack)
-#   2  the page, in a headless browser (skipped, saying so, when this machine has none), on the seeded data folder and again in Demo mode: Home has exactly its
-#      six things and one count line, Projects shows one card per project, Open filters the tabs, the address holds the scope (Back, Forward, reload, the old
-#      #/work/ spelling), the scope box exists only where it applies, Calm keeps working, a phone width has no sideways scroll, no console error
-# QD_KEEP=1 keeps the throwaway folder; QD_KEEP_SHOTS=<folder> copies the pictures the page checks take there.
+# The state document carries one overview entry per project, counted from the seeded files (spend, runs, needs you, missions, stack).
+# QD_KEEP=1 keeps the throwaway folder.
 source "$(dirname "${BASH_SOURCE[0]}")/selftest-lib.sh"
 st_init
-export QUARTERDECK_UI=classic       # this suite drives the long menu; selftest-workpage.sh drives the short one
 cp -R "$REAL"/bin/. "$T/bin/"; rm -rf "$T/bin/__pycache__" "$T/bin/integrations/__pycache__"
 cp -R "$REAL/dashboard" "$T/dashboard"; cp -R "$REAL/packs" "$T/packs"
 mkdir -p "$T/home" "$T/state/panels" "$T/state/cycles" "$T/state/profiles" && export HOME="$T/home" XDG_CONFIG_HOME="$T/home/.config"
@@ -75,7 +69,7 @@ json.dump([{"number": 9, "title": "Add a Reset button", "url": "https://github.c
             "changedFiles": 2, "mergeable": "MERGEABLE", "mergeStateStatus": "CLEAN"}], open(T + "/ghdata/pr-list.json", "w"))
 json.dump([], open(T + "/ghdata/issue-list.json", "w"))
 PY
-# one invented add-on, through the same hooks any add-on uses: a Python file with install(core) and a page script
+# one invented add-on, through the same hook any add-on uses: a Python file with install(core)
 cat > "$T/bin/ext_tide.py" <<'PY'
 ADDON_NAME = "Tide"
 def install(core):
@@ -84,13 +78,7 @@ def install(core):
         return [{"id": key, "source": "tide", "label": "Tide · nightly sync", "place": "tide", "severity": "BLOCKED", "text": "The nightly sync has not run since yesterday.",
                  "at": core.iso(core.now_utc()), "stale": False, "acknowledged": key in ack}]
     core.EXT["attention"].append(attention)
-    core.EXT["scripts"].append("/assets/ext-tide.js")
 PY
-cat > "$T/dashboard/assets/ext-tide.js" <<'JS'
-// an invented add-on: one place with one page
-QD_EXT.places.push({id: "tide", label: "Tide", ic: "box", badge: () => 0, tabs: [["tide", "Tide", "box"]]});
-QD_EXT.views.push({id: "tide", place: "tide", label: "Tide", ic: "box", title: "Tide", sub: "An invented add-on for the Projects test.", render: () => `<div class="card"><p>Tide is quiet.</p></div>`});
-JS
 
 PORT=$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1]); s.close()')
 QUARTERDECK_DASHBOARD_PORT="$PORT" python3 "$T/bin/dashboard.py" > "$T/dash.log" 2>&1 &
@@ -134,45 +122,5 @@ while IFS= read -r line; do
     *) [ -z "$line" ] || { printf '  FAIL  the state check crashed: %s\n' "$line"; fails=$((fails + 1)); } ;;
   esac
 done <<<"$OUTS"
-
-# ---- 2. the page ----
-page_run() { # page_run <mode>: the driver prints "ok ...", "FAIL ..." or "skip ..." lines; each is one check
-  local out rc nf
-  out=$(QD_LINK="$(newlink)" QD_LINK2="$(newlink)" QD_MODE="$1" QD_SHOTS="$T/shots" QD_T="$T" node "$REAL/bin/projects-page.mjs" 2>&1 | tee -a "${QD_PAGE_LOG:-/dev/null}"); rc=${PIPESTATUS[0]}
-  printf '%s\n' "$out" | while IFS= read -r line; do
-    case "$line" in
-      "ok "*) printf '  ok    %s\n' "${line#ok }" ;;
-      "FAIL "*) printf '  FAIL  %s\n' "${line#FAIL }" ;;
-      "skip "*) printf '  skip  %s\n' "${line#skip }" ;;
-    esac
-  done
-  passed=$((passed + $(printf '%s\n' "$out" | grep -c '^ok ')))
-  nf=$(printf '%s\n' "$out" | grep -c '^FAIL '); fails=$((fails + nf))
-  if [ "$rc" != 0 ] && [ "$nf" = 0 ]; then printf '  FAIL  the page test crashed (exit %s): %s\n' "$rc" "$(printf '%s\n' "$out" | tail -3 | tr '\n' ' ')"; fails=$((fails + 1)); fi
-}
-if st_have_browser || node "$REAL/bin/projects-page.mjs" probe >/dev/null 2>&1; then
-  mkdir -p "$T/shots"
-  page_run real
-  page_run demo
-  cat > "$T/demo-off.py" <<'PY'
-import http.client, json, os, subprocess, sys
-PORT, T = int(os.environ["PORT"]), os.environ["T"]
-link = subprocess.run([sys.executable, T + "/bin/dashboard.py", "link"], capture_output=True, text=True).stdout.strip()
-def req(m, p, b=None, h=None):
-    c = http.client.HTTPConnection("127.0.0.1", PORT, timeout=30); d = json.dumps(b).encode() if b is not None else None
-    hh = dict(h or {});
-    if d is not None: hh.update({"Content-Type": "application/json", "Content-Length": str(len(d))})
-    c.request(m, p, body=d, headers=hh); r = c.getresponse(); raw = r.read(); c.close(); return r.status, raw, r.getheader("Set-Cookie") or ""
-st, raw, ck = req("POST", "/api/pair", {"nonce": link.split("#pair=")[1]})
-tok = json.loads(raw)["token"]
-st, raw, _ = req("POST", "/api/demo", {"on": False}, {"Cookie": ck.split(";")[0], "X-Quarterdeck-Token": tok, "Origin": "http://127.0.0.1:%d" % PORT})
-print("ok" if st == 200 else "FAIL", "Demo mode is off again")
-PY
-  OFF=$(PORT="$PORT" python3 "$T/demo-off.py")
-  ck "(Demo mode is switched off again)" 'grep -q "^ok" <<<"$OFF"'
-  [ -z "${QD_KEEP_SHOTS:-}" ] || cp -R "$T/shots" "$QD_KEEP_SHOTS"
-else
-  st_skip_browser "the page checks (Home's five things, the Projects overview, Open, the scope in the address, Calm, a phone width) are not run"
-fi
 
 st_done

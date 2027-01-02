@@ -10,7 +10,7 @@
 #   2  firstrun.py    the facts with fake tools on PATH: have, lack and unknown, the fix commands, and no secret in any output
 #   3  the API        GET and POST /api/firstrun on a real paired dashboard with a fresh data folder
 #   4  privacy scan   the narrow clipboard allowance: one write-only call in one named function, and every read form still fails
-#   5  the page       in a headless browser (skipped, saying so, when none starts here): the first-run panel, Copy, Look around in Demo, then the guided attach panel
+#   5  the page       in a headless browser (skipped, saying so, when none starts here): the setup page, Copy, Skip, then the first project added from Settings
 # QD_KEEP=1 keeps the throwaway folder; QD_KEEP_SHOTS=<folder> copies the pictures the page checks take there.
 source "$(dirname "${BASH_SOURCE[0]}")/selftest-lib.sh"
 P="$T/prog"; D="$T/data"; H="$T/home"; S="$T/shim"
@@ -93,7 +93,7 @@ pj = json.load(open(T + "/rel3/npm/package.json")) if r3.returncode == 0 else {}
 chk("  --npm fills a copy of package.json (version set, bin, private still true) and the shim and README", pj.get("version") == "9.9.9" and pj.get("private") is True and pj.get("bin") == {"qtdeck": "bin/qtdeck.js"} and os.path.isfile(T + "/rel3/npm/bin/qtdeck.js") and os.path.isfile(T + "/rel3/npm/README.md"), r3.stdout + r3.stderr)
 inrepo = subprocess.run(["git", "-C", R, "rev-parse", "--git-dir"], capture_output=True).returncode == 0
 if inrepo:
-    chk("  --npm copies the tracked files into app/ (the program, not packaging/ and not dist/)", os.path.isfile(T + "/rel3/npm/app/bin/qtdeck") and os.path.isfile(T + "/rel3/npm/app/dashboard/index.html") and not os.path.exists(T + "/rel3/npm/app/packaging"), r3.stdout + r3.stderr)
+    chk("  --npm copies the tracked files into app/ (the program, not packaging/ and not dist/)", os.path.isfile(T + "/rel3/npm/app/bin/qtdeck") and os.path.isfile(T + "/rel3/npm/app/dashboard/app.html") and not os.path.exists(T + "/rel3/npm/app/packaging"), r3.stdout + r3.stderr)
 else:
     print("skip this copy is not a git checkout: the app/ copy was not checked")
 bad = [("1.2", ["1.2", "--tarball", tb]), ("v1.2.3", ["v1.2.3", "--tarball", tb]), ("1.2.3; rm -rf x", ["1.2.3; rm -rf x", "--tarball", tb]), ("empty", ["", "--tarball", tb])]
@@ -107,7 +107,7 @@ chk("  with neither --tarball nor --npm it asks for one", rn.returncode != 0 and
 if inrepo:
     rt = subprocess.run(rel + ["--make-tarball", "9.9.9", "--out", T + "/rel4"], capture_output=True, text=True, env=env)
     names = tarfile.open(T + "/rel4/quarterdeck-9.9.9.tar.gz").getnames() if rt.returncode == 0 else []
-    chk("  --make-tarball builds a tarball of the tracked files with git archive", "quarterdeck-9.9.9/bin/qtdeck" in names and "quarterdeck-9.9.9/dashboard/index.html" in names, rt.stdout + rt.stderr)
+    chk("  --make-tarball builds a tarball of the tracked files with git archive", "quarterdeck-9.9.9/bin/qtdeck" in names and "quarterdeck-9.9.9/dashboard/app.html" in names, rt.stdout + rt.stderr)
 calls = open(log).read().splitlines() if os.path.exists(log) else []
 chk("  across all of that: npm, brew, curl and wget were never started, and git was only asked to list or archive the tracked files", not any(c.split()[0] in ("npm", "brew", "curl", "wget") for c in calls) and all(re.match(r"git (-C \S+ )?(ls-files|archive|rev-parse)", c) for c in calls if c.startswith("git")), calls)
 src = open(R + "/bin/release.py").read()
@@ -366,22 +366,20 @@ def scan_with(files):
         p = os.path.join(root, rel); os.makedirs(os.path.dirname(p), exist_ok=True); open(p, "w").write(text)
     try: return fs.scan(root)
     finally: shutil.rmtree(root, ignore_errors=True)
-page = open(R + "/dashboard/index.html").read()
+page = open(R + "/dashboard/app.html").read()
 FX = R + "/fixtures/privacy-scan"
 sample = lambda name: open(f"{FX}/{name}.txt").read().split("\n", 1)[1]
 OK_FN = sample("ok-copy")
-chk("the real page passes the scan: its one Copy function is allowed", scan_with({"dashboard/index.html": page}) == [])
+chk("the real page passes the scan: its one Copy function is allowed", scan_with({"dashboard/app.html": page}) == [])
 chk("  that function is one named function that writes one command and reads nothing", page.count("function copyCommand(") == 1 and page.count("writeText(") == 1 and not re.search(r"clipboard\W+read", page))
-chk("  a small copyCommand with the one write call, in dashboard/index.html, is allowed", scan_with({"dashboard/index.html": "<script>" + OK_FN + "</script>"}) == [])
-app = open(R + "/dashboard/app.html").read()
-chk("  the new screens pass the same way: one copyCommand, one write call, nothing read", scan_with({"dashboard/app.html": app}) == [] and app.count("function copyCommand(") == 1 and app.count("writeText(") == 1 and not re.search(r"clipboard\W+read", app))
-chk("  fails: a second copy function in the new screens (the allowance is for one)", scan_with({"dashboard/app.html": app + "<script>" + OK_FN + "</script>"}) != [])
+chk("  a small copyCommand with the one write call, in dashboard/app.html, is allowed", scan_with({"dashboard/app.html": "<script>" + OK_FN + "</script>"}) == [])
+chk("  fails: a second copy function in the page (the allowance is for one)", scan_with({"dashboard/app.html": page + "<script>" + OK_FN + "</script>"}) != [])
 for name in sorted(n[:-4] for n in os.listdir(FX) if n.startswith("bad-")):
     label = open(f"{FX}/{name}.txt").readline()[2:].strip()
-    hits = scan_with({"dashboard/index.html": "<script>\n" + OK_FN + sample(name) + "\n</script>"})
+    hits = scan_with({"dashboard/app.html": "<script>\n" + OK_FN + sample(name) + "\n</script>"})
     chk(f"  fails: {label}", any(h[0] in ("clipboard", "built at run time") for h in hits), hits)
 chk("  fails: the allowed function in any other file (a script, another page)", scan_with({"dashboard/assets/x.js": OK_FN}) != [] and scan_with({"bin/x.sh": "#!/bin/bash\n" + OK_FN}) != [] and scan_with({"dashboard/other.html": OK_FN}) != [])
-chk("  fails: the allowed function when it has grown past a few lines (the allowance is for a small function)", scan_with({"dashboard/index.html": "function copyCommand(t){\n" + "  var a = 1;\n" * 200 + OK_FN.split("{", 1)[1]}) != [])
+chk("  fails: the allowed function when it has grown past a few lines (the allowance is for a small function)", scan_with({"dashboard/app.html": "function copyCommand(t){\n" + "  var a = 1;\n" * 200 + OK_FN.split("{", 1)[1]}) != [])
 chk("  the other rules are untouched: the old built-from-pieces form still fails on its own", scan_with({"bin/a.py": sample("bad-old-rule")}) != [])
 chk("  the allowance is documented in SECURITY.md", "copyCommand" in open(R + ("/docs/public/SECURITY.md" if os.path.exists(R + "/docs/public/SECURITY.md") else "/SECURITY.md")).read() and "writes one command to the clipboard and reads nothing" in open(R + ("/docs/public/SECURITY.md" if os.path.exists(R + "/docs/public/SECURITY.md") else "/SECURITY.md")).read())
 PY
@@ -406,23 +404,15 @@ if st_have_browser || node "$REAL/bin/onboarding-page.mjs" probe >/dev/null 2>&1
   DASH=$!
   if ! st_http_up "http://127.0.0.1:$PORT/api/health"; then echo "  FAIL  the second dashboard did not start"; exit 1; fi
   mkdir -p "$T/shots"
-  page_run() { # page_run <mode>
-    local out rc nf
-    out=$(QD_LINK="$(newlink)" QD_MODE="$1" QD_SHOTS="$T/shots" QD_T="$D" QD_HOME_DIR="$H" QD_OUTSIDE="$T/outside" node "$REAL/bin/onboarding-page.mjs" 2>&1 | tee -a "${QD_PAGE_LOG:-/dev/null}"); rc=${PIPESTATUS[0]}
-    printf '%s\n' "$out" | while IFS= read -r line; do
-      case "$line" in
-        "ok "*) printf '  ok    %s\n' "${line#ok }" ;;
-        "FAIL "*) printf '  FAIL  %s\n' "${line#FAIL }" ;;
-        "skip "*) printf '  skip  %s\n' "${line#skip }" ;;
-      esac
-    done
-    passed=$((passed + $(printf '%s\n' "$out" | grep -c '^ok ')))
-    nf=$(printf '%s\n' "$out" | grep -c '^FAIL '); fails=$((fails + nf))
-    if [ "$rc" != 0 ] && [ "$nf" = 0 ]; then printf '  FAIL  the page test crashed (exit %s): %s\n' "$rc" "$(printf '%s\n' "$out" | tail -3 | tr '\n' ' ')"; fails=$((fails + 1)); fi
-  }
-  page_run first
-  ck "after 'Look around in Demo', state/first-run.json exists (0600) and says demo" '[ -f "$D/state/first-run.json" ] && [ "$(python3 -c "import os,stat,sys; print(oct(stat.S_IMODE(os.stat(sys.argv[1]).st_mode)))" "$D/state/first-run.json")" = 0o600 ] && grep -q demo "$D/state/first-run.json"'
-  page_run attach
+  out=$(QD_LINK="$(newlink)" QD_SHOTS="$T/shots" QD_HOME_DIR="$H" QD_OUTSIDE="$T/outside" node "$REAL/bin/onboarding-page.mjs" 2>&1); rc=$?
+  while IFS= read -r line; do
+    case "$line" in
+      "ok "*) printf '  ok    %s\n' "${line#ok }"; passed=$((passed + 1)) ;;
+      *) printf '  FAIL  %s\n' "${line#FAIL }"; fails=$((fails + 1)) ;;
+    esac
+  done <<<"$out"
+  ck "the page test ran to its end" '[ "$rc" = 0 ]'
+  ck "after Skip, state/first-run.json exists (0600) and says dismiss" '[ "$(jq -r .how "$D/state/first-run.json")" = dismiss ] && [ "$(python3 -c "import os,stat,sys; print(oct(stat.S_IMODE(os.stat(sys.argv[1]).st_mode)))" "$D/state/first-run.json")" = 0o600 ]'
   ck "the project folder the page scanned and attached is untouched (no file made, changed or removed, git clean)" '[ "$(tree_sum "$H/projects/sample-react")" = "$BEFORE" ]'
   ck "  and so is the folder with a space in its name" '[ "$(tree_sum "$H/projects/my app")" = "$BEFORE2" ]'
   ck "  only the one attached project is registered, in the data folder, and a profile exists only for it" '[ "$(jq -r "keys | join(\",\")" "$D/config/projects.json")" = "sample-react" ] && [ "$(ls "$D/state/profiles" 2>/dev/null | grep -vc "^sample-react\.")" = 0 ] && [ -f "$D/state/profiles/sample-react.json" ]'
@@ -431,6 +421,6 @@ if st_have_browser || node "$REAL/bin/onboarding-page.mjs" probe >/dev/null 2>&1
   ck "  nothing was written under the fake HOME but the fixtures made here${STRAY:+ (found: $STRAY)}" '[ -z "$STRAY" ]'
   [ -z "${QD_KEEP_SHOTS:-}" ] || cp -R "$T/shots" "$QD_KEEP_SHOTS"
 else
-  st_skip_browser "the page checks (the first-run panel and its Copy buttons, Look around in Demo, the guided attach panel, the next action, Calm, a phone width) are not run"
+  st_skip_browser "the page checks (the setup page and its Copy buttons, Skip, the first project, a phone width) are not run"
 fi
 st_done

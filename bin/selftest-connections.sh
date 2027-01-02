@@ -642,7 +642,11 @@ assert r.returncode == 2 and "lowercase letters, digits and dashes, at most 24" 
 r = go("nosuchservice")
 assert r.returncode == 2 and "no service called" in r.stderr
 r = go("calendar", "--account", "work")
-assert r.returncode == 0 and "needs nothing entered here" in r.stdout
+assert r.returncode == 0 and "needs nothing entered here" in r.stdout and "bash tools/agenda/build.sh" in r.stdout and "switched on" not in r.stdout
+r = go("macmail")
+assert r.returncode == 0 and "1. Open the Mail app" in r.stdout and common.load_config()["sources"]["macmail"]["enabled"] is True, (r.stdout, r.stderr)
+r = go("remove", "macmail", "--yes")
+assert r.returncode == 0 and common.load_config()["sources"]["macmail"]["enabled"] is False, (r.stdout, r.stderr)
 r = go("remove", "gmail", "--account", "work")
 assert r.returncode == 2 and "--yes" in r.stderr and "cid-piped-1" in env_text(), "no terminal and no --yes: nothing removed"
 r = go("remove", "gmail", "--account", "work", "--yes")
@@ -656,25 +660,11 @@ q = subprocess.run(["bash", sys.path[0] + "/qtdeck", "connect", "gmail", "--acco
 assert q.returncode == 2, q.returncode
 assert "connect" in subprocess.run(["bash", sys.path[0] + "/qtdeck", "help", "more"], env=env, capture_output=True, text=True).stdout
 PY
-ck "the page offers Add another account, a per-account switch, test and remove, escapes what the server sends, and the new actions exist" \
-   'py "
-h = open(\"$HERE/../dashboard/index.html\").read()
-for w in (\"Add another account\", \"Remove account\", \"connTest\", \"connAddSave\", \"connRemoveAccount\", \"connAddOpen\", \"conn-acct\", \"lowercase letters, digits and dashes, at most 24\"):
-    assert w in h, w
-i = h.index(\"function connAcct\"); blk = h[i:h.index(\"function connRow\")]
-assert \"esc(a.label)\" in blk and \"esc(who)\" in blk and \"confirmDlg\" not in blk
-assert \"confirmDlg\" in h[h.index(\"async function connRemoveAccount\"):h.index(\"/* ---- settings\")]
-assert \"c.key || c.name\" in h and \"S.integrations || {})[ck]\" in h
-s = open(\"$HERE/../dashboard/assets/suggest.js\").read()
-assert \"conns(S, name)\" in s and \"connKey(c)\" in s
-" >/dev/null'
-ck "the new files and the new page copy hold no em dash and no en dash" \
+ck "the new files hold no em dash and no en dash" \
    'py "
 import pathlib
 h = pathlib.Path(\"$HERE\")
 text = [(h / \"connect.py\").read_text(), (h / \"integrations\" / \"accounts.py\").read_text(), (h / \"integrations\" / \"services\" / \"gmail.json\").read_text()]
-page = (h.parent / \"dashboard\" / \"index.html\").read_text()
-text.append(page[page.index(\"const connLab\"):page.index(\"/* ---- settings\")])
 assert not [t for t in text if \"\\u2014\" in t or \"\\u2013\" in t]
 " >/dev/null'
 

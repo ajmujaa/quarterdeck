@@ -2,16 +2,18 @@
 
 An add-on is one Python file with one function. Quarterdeck imports it when the dashboard starts and hands it the dashboard's own names; the add-on fills in a few lists (alerts, timeline events, state, buttons) and the dashboard does the rest. With no add-ons the dashboard is exactly what it is without them.
 
+> Since 0.5.0 an add-on loads and runs, but its alerts, timeline events and buttons have no place on a page yet: they were drawn by the old dashboard. Ticket [#313](https://github.com/ajmujaa/quarterdeck/issues/313) gives them one.
+
 Use an add-on when the two simpler ways are not enough: [level 1](SHOW-YOUR-AGENTS.md#level-1-report-with-one-line) (one line per event) and [level 2](SHOW-YOUR-AGENTS.md#level-2-an-agent-source-you-add-in-a-form) (a form) only show agents. An add-on can raise an alert, put events on the timeline, and offer a button you press and confirm.
 
 ## The built-in ones
 
-Three parts of the dashboard are add-ons you can switch on and off, in Settings under Add-ons or with `qtdeck addon on|off <name>` (restart the dashboard after the command):
+Three parts of the dashboard are add-ons you can switch on and off with `qtdeck addon on|off <name>` (restart the dashboard after the command). The Brain also has a switch in Settings:
 
 | Name | What it is |
 |---|---|
-| `brain` | The Brain map and My rhythm, and the collector that estimates where your time goes |
-| `helm` | The voice assistant |
+| `brain` | The Brain, and the collector that estimates where your time goes |
+| `helm` | The voice assistant. It has no screen until ticket [#297](https://github.com/ajmujaa/quarterdeck/issues/297) |
 | `social` | The LinkedIn, Facebook, Instagram, Threads and X feeds |
 
 They are off in a new data folder and stay on where a dashboard ran before they became add-ons. Off means its background loop does not start and its page scripts are not loaded. Switching one off deletes nothing. The choice is in `config/addons.json`.
@@ -122,7 +124,7 @@ An action is a route in `EXT["post"]`. The dashboard has already checked the ses
 
 ## What an add-on must never do
 
-- Read the owner's keys: the keychain, `~/.ssh`, `~/.aws`, `~/.config`, the dashboard token, or any `.env` file. If it needs a secret, it reads a keychain entry by name that the owner stored on the Connections page.
+- Read the owner's keys: the keychain, `~/.ssh`, `~/.aws`, `~/.config`, the dashboard token, or any `.env` file. If it needs a secret, it reads a keychain entry by name that the owner stored with `qtdeck connect`.
 - Collect keystrokes, the screen, other apps or sites, the clipboard or the location.
 - Write outside its own state folder (`state/<name>/`) and its own log.
 - Send data out. An add-on that fetches from a service the owner named may read from it; it never posts the owner's data to anywhere.

@@ -1,12 +1,11 @@
 #!/bin/bash
-# Guardrails you can edit: bin/guardrails.py, `qtdeck guardrail`, the dashboard's /api/guardrails and /api/project/guardrails, and the card on a project's page.
+# Guardrails you can edit: bin/guardrails.py, `qtdeck guardrail`, the dashboard's /api/guardrails and /api/project/guardrails.
 # Everything runs in a throwaway Quarterdeck (the program tree is copied, the data folder is a temp folder with the .quarterdeck-home marker, HOME is a temp folder)
 # against the fake provider and a real dashboard on a free port, paired through its one-time link. No network, no real model, no GitHub.
 #
 #   1  the library and the command line: listing, add, remove, move, the limits, what is refused, the locked rules, 0600, the log
 #   2  the text the crew receives: the same bytes as a recorded prompt of a real duty and as lib.sh's own function
 #   3  the API against a paired dashboard: shapes, the round trip, locked rules, who may write, Demo mode
-#   4  the page, in a headless browser (skipped, saying so, when this machine has none)
 ST_PROVIDER=fake
 source "$(dirname "${BASH_SOURCE[0]}")/selftest-lib.sh"
 st_init marshal
@@ -236,26 +235,5 @@ post("/api/demo", {"on": False}); time.sleep(1)
 chk("Demo mode off again: the real project reads again", get("/api/guardrails?project=tp")[1]["custom"] == ["Round trip two", "Round trip one"])
 PY
 pyck "$T/t3.py"
-
-# ---- 4. the page -----------------------------------------------------------------------------------------------------------------------------
-if st_have_browser || node "$REAL/bin/guardrails-page.mjs" probe >/dev/null 2>&1; then
-  mkdir -p "$T/shots"
-  jq '.tp.guardrails = '"$D4" "$REG" > "$T/reg.tmp" && cat "$T/reg.tmp" > "$REG"
-  LINK=$(QUARTERDECK_DASHBOARD_PORT="$PORT" python3 "$T/bin/dashboard.py" link)
-  out=$(QD_LINK="$LINK" QD_PROJECT=tp QD_SHOTS="$T/shots" QD_T="$T" node "$REAL/bin/guardrails-page.mjs" 2>&1 | tee -a "${QD_PAGE_LOG:-/dev/null}"); rc=${PIPESTATUS[0]}
-  printf '%s\n' "$out" | while IFS= read -r line; do
-    case "$line" in
-      "ok "*) printf '  ok    %s\n' "${line#ok }" ;;
-      "FAIL "*) printf '  FAIL  %s\n' "${line#FAIL }" ;;
-      "skip "*) printf '  skip  %s\n' "${line#skip }" ;;
-    esac
-  done
-  passed=$((passed + $(printf '%s\n' "$out" | grep -c '^ok ')))
-  nf=$(printf '%s\n' "$out" | grep -c '^FAIL '); fails=$((fails + nf))
-  if [ "$rc" != 0 ] && [ "$nf" = 0 ]; then printf '  FAIL  the page test crashed (exit %s): %s\n' "$rc" "$(printf '%s\n' "$out" | tail -3 | tr '\n' ' ')"; fails=$((fails + 1)); fi
-  [ -z "${QD_KEEP_SHOTS:-}" ] || cp -R "$T/shots" "$QD_KEEP_SHOTS"
-else
-  st_skip_browser "the guardrails card checks (locked rules, add, move, edit, save, reload, remove, Calm, 390px) are not run"
-fi
 
 st_done

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""team: which agents each project has, what each is doing now and did last, and which projects depend on each other. Behind /app and GET /api/team.
+"""team: which agents each project has, what each is doing now and did last, and which projects depend on each other. Behind the dashboard's pages and GET /api/team.
 
 A project that defines its own agents (.claude/agents) shows those and nothing else. Any other project shows the shared nine (team/agents), marked as set up
 or not. Everything comes from records that exist already: the hook's events (bin/fleetview.py), the jobs (bin/work.py) and the registry. Nothing is guessed:
@@ -96,12 +96,18 @@ def sessions(sid, now):
 def collect(now=None):
     """What view() reads: one row for every registered project or listed agent folder, with its sessions, its own agents and its notes."""
     now, reg, out = now or time.time(), _json(_home.resolve() / "config" / "projects.json"), []
-    for s in fv.load_config()["sources"]:
+    srcs = fv.load_config()["sources"]
+    have = {s.get("project") or s["id"] for s in srcs if s.get("kind") == "repo-agents"}
+    for name, ent in reg.items():       # a project you added is always listed, also when its folder has moved or is no git checkout
+        if name not in have and isinstance(ent, dict) and ent.get("path"):
+            root = Path(str(ent["path"])).expanduser()
+            srcs = srcs + [{"id": name, "kind": "repo-agents", "project": name, "root": root, "agents": root / ".claude" / "agents", "gone": not root.is_dir()}]
+    for s in srcs:
         if s.get("kind") != "repo-agents":
             continue
         name = s.get("project") or s["id"]
         ent = reg.get(name) if isinstance(reg.get(name), dict) else {}
-        out.append({"id": s["id"], "name": name, "path": str(s["root"]), "about": text(ent.get("summary") or s.get("about"), 200), "repo": ent.get("repo") or s.get("repo") or "",
+        out.append({"id": s["id"], "name": name, "path": "" if s.get("gone") else str(s["root"]), "gone": str(s["root"]) if s.get("gone") else "", "about": text(ent.get("summary") or s.get("about"), 200), "repo": ent.get("repo") or s.get("repo") or "",
                     "verify": text(ent.get("verify"), 120), "protected": [text(x, 60) for x in (ent.get("forbidden_paths") or [])[:6]], "can_build": ent.get("cycle") is True and "shipwright" in (ent.get("duties") or []),
                     "own": fv.read_agents(s["agents"]), "notes": notes(s["root"]), "enabled": enabled(s["root"]), "sessions": sessions(s["id"], now)})
     return out
@@ -186,7 +192,7 @@ def save_link(b, names, path=None):
 
 
 def view(srcs, jobs, hook=None, saved_links=None, days=1, now=None):
-    """The whole of /app in one answer. jobs: the rows of bin/work.py. days: how far back `history` goes (0: none; it is the long list, and one page reads it).
+    """The whole of what the pages show in one answer. jobs: the rows of bin/work.py. days: how far back `history` goes (0: none; it is the long list, and one page reads it).
     One meaning each: working = the runs with no end yet, Claude answering, and the jobs in progress; needs = the jobs that wait for the owner; finished = a stop was received."""
     shared, projects, working, finished, history, waiting = roster(), [], [], [], [], []
     for s in srcs:
@@ -204,7 +210,7 @@ def view(srcs, jobs, hook=None, saved_links=None, days=1, now=None):
         finished += [r for r in runs if not r["running"] and not r["lost"]]
         history += [r for r in runs if days and (r["running"] or r["ended_ago"] < DAY * days)]
         projects.append({**{k: s[k] for k in ("name", "about", "repo", "verify", "protected", "can_build", "enabled")}, "own": bool(s["own"]), "agents": team, "other": other,
-                         "path": s.get("path") or "", "cd": "cd " + shlex.quote(s["path"]) if s.get("path") else "",
+                         "gone": s.get("gone") or "", "path": s.get("path") or "", "cd": "cd " + shlex.quote(s["path"]) if s.get("path") else "",
                          "working": len(busy) + sum(j["group"] == "progress" for j in mine), "needs": sum(j["group"] == "needs" for j in mine), "everyone": s["notes"].get("everyone", ""),
                          "last_ago": min([x["last_ago"] for x in s["sessions"]], default=None)})
     sure, maybe = links(srcs, saved_links)

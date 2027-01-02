@@ -22,7 +22,7 @@ MAX_FILES, MAX_READ = 50, 64 * 1024
 CAP = {"name": 60, "description": 240, "model": 40, "tool": 40}
 MAX_TOOLS = 12
 
-# One place for the suggestion table. Job ids are those of dashboard/assets/crew.js (selftest keeps them equal). A match is a suggestion only.
+# One place for the suggestion table. A match is a suggestion only.
 JOB_WORDS = {
     "review": ("review", "audit", "critic", "inspect", "lint"),
     "build": ("implement", "build", "mason", "draft", "develop", "engineer"),

@@ -69,6 +69,10 @@ ck("every agent's file points to the same heading in team.md that the page reads
 (shop / ".claude/settings.local.json").write_text(json.dumps({"enabledPlugins": {team.PLUGIN: True}}))
 hook("PreToolUse", **task("general-purpose", "Look around")); hook("SubagentStart", agent_type="general-purpose", agent_id="g1")
 hook("UserPromptSubmit", solo, "s2"); hook("SubagentStart", solo, "s2", agent_type="critic", agent_id="c1")
+was = (T / "config/projects.json").read_text(); (T / "plain").mkdir(); (T / "config/projects.json").write_text(json.dumps({**json.loads(was), "moved": {"path": str(T / "not-there")}, "plain": {"path": str(T / "plain")}}))
+P = {p["name"]: p for p in team.view(team.collect(), [])["projects"]}; (T / "config/projects.json").write_text(was)
+ck("view: a project whose folder has moved, or is no git checkout, is still listed, and a moved one says where it was",
+   set(P) == {"shop", "shop-app", "solo", "moved", "plain"} and P["moved"]["gone"] == str(T / "not-there") and not P["moved"]["cd"] and not P["plain"]["gone"] and P["plain"]["cd"], {k: (p["gone"], p["cd"]) for k, p in P.items()})
 srcs = team.collect(); v = team.view(srcs, [{"id": "j1", "project": "shop", "group": "needs"}]); P = {p["name"]: p for p in v["projects"]}
 a = {x["key"]: x for x in P["shop"]["agents"]}
 ck("view: a project shows the shared nine with what each did last here and the project's own note", len(a) == 9 and P["shop"]["enabled"] and a["reviewer"]["last"]["task"].startswith("Review the") and not a["builder"]["last"]
@@ -151,7 +155,7 @@ if shutil.which("node"):
     J = {"jobs": [job("a", "needs", ["answer"]), job("b", "progress", [])], "projects": [{"name": "shop", "on": True}], "drafting": [], "draft_errors": {}, "spent": 1, "budget": 2, "request_limit": 9,
          "drafts": [{"id": "1", "project": "shop", "estimate": {"ceiling": 5}, "tickets": [{"title": "t", "body": "One. Two.", "acceptance": ["c"]}]}]}
     stub = """globalThis.CSS = {escape: x => x}; const els = {}, mk = () => ({innerHTML: "", textContent: "", classList: {}, style: {}, focus(){}, matches: () => false}); const seen = [];
-globalThis.document = {querySelector: s => els[s] ??= mk(), getElementById: () => null, addEventListener(){}, activeElement: null, hidden: true};
+globalThis.document = {querySelector: s => s === "dialog[open]" ? null : els[s] ??= mk(), getElementById: () => null, addEventListener(){}, activeElement: null, hidden: true};
 globalThis.location = {hash: "", pathname: "/app"}; globalThis.on = {}; globalThis.addEventListener = (k, f) => { on[k] = f; }; globalThis.scrollY = 0; globalThis.scrollTo = () => {}; globalThis.sessionStorage = {getItem: () => ""};
 globalThis.history = {state: null, replaceState(s){ this.state = s; }, pushState(){}}; globalThis.getSelection = () => ({isCollapsed: true}); const kept = {}; globalThis.localStorage = {getItem: () => null, setItem(k, v){ kept[k] = v; }, removeItem(){}}; globalThis.fetch = async p => ({status: 200, ok: true, json: async () => ANSWER(p)});
 """
@@ -164,13 +168,17 @@ let KIND = "prove", ENDED = null;
 const JOB = {{...J.jobs[0], pr: E, files: [{{path: E, add: 1, del: 2, patch: "+" + E + "\\n-" + E + "\\n " + E, cut: true}}], more_files: 2, head: "abc", moved: true, checks: [{{command: E, before: E, after: E, ok: false, refused: true}}], acceptance: [E],
   findings: [{{severity: E, file: E, line: E, title: E, body: E}}], pr_info: {{number: 1, open: true, draft: false, conflict: true, base: E, passed: 1, failed: 0, pending: 0}}, can_open_pr: true, no_repo: true, merge: E, why: E}};
 const ANSWER = p => p.startsWith("/api/job") ? JOB : p.startsWith("/api/history") ? {{jobs: ENDED || [{{...J.jobs[0], outcome: E, finished: new Date(D.at * 1000).toISOString()}}]}}
-  : p.startsWith("/api/settings") ? {{data_folder: E, program_folder: E, commit: E, model: E, projects: 1, limits: {{spent_today: 1, limits: {{day: {{value: E, default: E}}, cycle: {{value: null, default: "5"}}, call: {{value: null, default: null}}}}}}}}
+  : p.startsWith("/api/settings") ? {{data_folder: E, program_folder: E, commit: E, model: E, projects: 1, limits: {{spent_today: 1, limits: {{day: {{value: E, default: E}}, cycle: {{value: null, default: "5"}}, call: {{value: null, default: null}}}}}}, schedules: [{{id: E, project: E, duty: E, args: [E], every: E, at: E, paused: true}}, {{id: E, project: E, duty: E, every: "6h", seconds_until: 60}}]}}
+  : p.startsWith("/api/firstrun") ? {{items: [{{key: "git", label: E, state: "have", detail: E}}, {{key: E, label: E, state: "lack", detail: E}}, {{key: "claude", label: E, state: "lack", detail: E, fix: {{command: E, note: E}}}}]}}
   : p.startsWith("/api/ready") ? {{items: [{{key: "verify", state: "todo", detail: E}}], next: {{kind: KIND, text: E, command: E}}, running: {{prove: false}}, last_error: {{prove: E}}}} : {{}};
 const tick = () => new Promise(r => setTimeout(r)), show = async h => {{ for(const k in X) delete X[k]; location.hash = "#" + h; sel = ""; draw(true); await tick(); draw(true); return els["#page"].innerHTML + els["#nav"].innerHTML; }};
 (async () => {{
-  for(const h of ["live", "projects", "brain", "history", "history/1/" + encodeURIComponent(E), "team", "settings", "job/a", "new/" + encodeURIComponent(E), "project/" + encodeURIComponent(E), "project/none", "%E0%A4%A"]) for(const labels of [true, false]){{
+  D.projects.forEach(p => {{ p.gone = ""; }});
+  for(const h of ["live", "projects", "brain", "history", "history/1/" + encodeURIComponent(E), "team", "settings", "setup", "job/a", "new/" + encodeURIComponent(E), "project/" + encodeURIComponent(E), "project/none", "%E0%A4%A"]) for(const labels of [true, false]){{
     D.hook = {{installed: labels, labels, command: E}}; D.projects.forEach(p => {{ p.enabled = labels; }}); J.projects.forEach(p => {{ p.on = labels; }}); KIND = labels ? "prove" : "set-verify";
     form.prop = labels ? null : {{proposal: {{name: E, entry: {{verify: E}}}}, profile: {{stack: {{summary: E}}}}, registered: {{name: E}}}}; form.undo = {{id: "a", cmd: E}}; out.push(await show(h)); }}
+  const lostP = D.projects[0], keep1 = [lostP.enabled, lostP.needs, lostP.working], keepJ = J.projects; J.projects = [{{name: lostP.name, on: true}}]; Object.assign(lostP, {{gone: E, enabled: false, needs: 0, working: 0}}); const gone1 = projectPage(lostP.name)[1], gone2 = projects()[1], gone3 = newWork(lostP.name)[1]; [lostP.enabled, lostP.needs, lostP.working] = keep1; lostP.gone = ""; J.projects = keepJ; out.push(gone1, gone2, gone3);
+  D.first_run = true; const first1 = await show("live"), firstAt = ["Claude Code", cap(E), "Git"].map(k => first1.indexOf("<b>" + esc(k) + "</b>")); D.first_run = false; out.push(first1);
   B.state = {{memory: {{projects: [{{slug: E, label: E, count: 1, project: E, items: [{{name: E}}]}}]}}, connectors: [{{name: E, label: E, connected: true, items: []}}]}};
   const G = brainGraph(); for(const n of G.nodes) out.push(brainNode(n, G) + brainList({{kind: "hub", key: n.id}}, G).padEnd(200));
   for(const g of [...groups(D.working, "w"), ...groups(D.finished, "f")]) out.push(runDetail(g));
@@ -224,7 +232,9 @@ const tick = () => new Promise(r => setTimeout(r)), show = async h => {{ for(con
   is("a flag, a bare double hyphen and a quoted placeholder stay in one piece, also in a project's note", brk('--verify "<command>"') === '<span class="nb">--verify</span> <span class="nb">&#34;&#60;command&#62;&#34;</span>' && quoted("run `npm test -- --run`") === 'run <code>npm test <span class="nb">--</span> <span class="nb">--run</span></code>', [brk('--verify "<command>"'), quoted("run `npm test -- --run`")]);
   location.hash = "#history"; gate(); const g1 = kept["quarterdeck.return"]; location.hash = "#pair=abcdefghijklmnopqrst"; gate(); const g2 = kept["quarterdeck.return"]; els["#gate"].hidden = true; location.hash = "#history";
   is("the note for the next sign-in holds the page that was asked for, and never a sign-in link", /^\\d+#history$/.test(g1) && /^\\d+$/.test(g2), [g1, g2]);
-  is("a tab with no link shows the sign-in page, and notes the time so the old page can send the next sign-in back here", gateShown && +gateAsked > 0, [gateShown, gateAsked]);
+  is("a project whose folder is gone says so first, is offered no work and no build, and is in the open on Projects", gone1.includes("Its folder is not there") && !gone1.includes("New work</a>") && !gone1.includes("build here") && gone2.includes("<h2>Folder not there</h2>") && gone3.split("<option ").length === D.projects.length, [gone1.includes("New work</a>"), gone1.includes("Let Quarterdeck build here"), gone2.includes("<h2>Folder not there</h2>"), gone3.split("<option ").length, D.projects.length]);
+  is("a new data folder opens on Set up instead of Live: what is needed and missing first, what is optional next, what is ready last", first1.includes("Set up Quarterdeck") && firstAt[0] > 0 && firstAt[0] < firstAt[1] && firstAt[1] < firstAt[2], firstAt);
+  is("a tab with no link shows the sign-in page, and notes the time so the next sign-in comes back here", gateShown && +gateAsked > 0, [gateShown, gateAsked]);
   const f0 = globalThis.fetch; let sig = null; globalThis.fetch = (p, o) => {{ sig = o && o.signal; return Promise.reject(new Error("timed out")); }}; await load(); const stale = nav(), free = loading === null, said1 = failed; globalThis.fetch = f0; failed = "";
   is("a read that never answers is given up after a while: the page says it is not updating in its own words, and the next read can start", sig instanceof AbortSignal && /Not updating since/.test(stale) && free && said1 === "Quarterdeck did not answer.", [String(sig), stale.slice(0, 200), free, said1]);
   els["#gate"].hidden = false; els["#page"].innerHTML = "KEPT"; draw(true); is("nothing is drawn over the sign-in page", els["#page"].innerHTML === "KEPT", els["#page"].innerHTML.slice(0, 80)); els["#gate"].hidden = true;
@@ -273,7 +283,7 @@ const tick = () => new Promise(r => setTimeout(r)), show = async h => {{ for(con
     ck("every page and detail draws, and text from a file, a hook or a model never becomes markup", got.get("n", 0) >= 24 and not got["short"] and not got["bad"], {k: got[k] for k in ("n", "short", "bad")} if got else r.stderr[-900:])
     ck("the page decides as it should: one row for the same work, one main button, one shell word, only GitHub links", got and not got["said"], got.get("said"))
     m = T / "brain.mjs"; m.write_text((R / "dashboard/assets/brain.js").read_text())
-    ck("assets/brain.js parses as a module (the old page and the new one both import it)", subprocess.run(["node", "--check", str(m)], capture_output=True).returncode == 0)
+    ck("assets/brain.js parses as a module", subprocess.run(["node", "--check", str(m)], capture_output=True).returncode == 0)
 else: print("  skip  drawing the pages: node is not installed")
 print("selftest-team: " + ("FAILED" if bad else "all ok")); sys.exit(bool(bad))
 PY

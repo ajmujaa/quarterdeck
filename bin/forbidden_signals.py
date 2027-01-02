@@ -45,10 +45,10 @@ ALLOW = {
     ],
 }
 # The one narrow allowance, for a Copy button: a page may WRITE one command the person just chose to copy, by one write-only call, inside one named function.
-# It holds for the two pages the dashboard serves (the old one and the new screens), each with its own one function, and for no other file.
+# It holds for the one page the dashboard serves, and for no other file.
 # Nothing in the clipboard rule is relaxed except that single call in that single function: every read form (readText, read(, clipboardData, paste and copy
 # listeners, execCommand paste or copy) is still a hit everywhere, and so is the same write call anywhere else, or a second one in that function.
-COPY_FILES, COPY_FUNC, COPY_CALL, COPY_MAX = ("dashboard/index.html", "dashboard/app.html"), "function copyCommand(", "navigator.clipboard.writeText(", 800
+COPY_FILES, COPY_FUNC, COPY_CALL, COPY_MAX = ("dashboard/app.html",), "function copyCommand(", "navigator.clipboard.writeText(", 800
 
 
 def _without_copy_call(text):

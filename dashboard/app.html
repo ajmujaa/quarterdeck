@@ -118,6 +118,8 @@ main:not(.brain)>.top,.detail>.top{padding-right:max(var(--pad),calc(100% - var(
 main.wide:not(.lone)>.body{max-width:calc(1160px + 2*var(--pad))}
 main.wide>.body>:not(.files){max-width:var(--col)}
 .row.plain{display:block;padding:10px 0}
+.fix{padding:0 0 16px calc(var(--state) + var(--gap))}.fix pre{margin-top:0}
+.row.act{align-items:center}.row.act>.dot{align-self:center;margin-top:0}.row.act>.t{display:flex;gap:8px}
 .sec.form{padding-top:24px;border-top:1px solid var(--line)}
 .sec.form:first-child{padding-top:0;border-top:0}
 .sec.form>h2{font-size:14px;line-height:20px;font-weight:700;color:var(--ink)}.sec.form>h2+label{margin-top:0}
@@ -241,7 +243,7 @@ h2.title{width:fit-content;max-width:100%;margin:0 0 8px;font-size:20px;line-hei
 .brain-hub button{pointer-events:auto;padding:4px;margin-block:-4px;border:0;background:none;color:var(--warn);font:inherit;text-shadow:inherit;cursor:pointer}
 .brain-hub .name{padding-inline:0;color:inherit}
 .brain-panel,.brain-focus,.brain-region,.brain-hub .n,.brain-chip.lone,.brain-tip[hidden]{display:none}
-.brain-tip{position:absolute;z-index:3;max-width:248px;padding:8px 12px;border-radius:var(--r);background:var(--toast);color:#fff;line-height:16px;pointer-events:none}.brain-tip span{display:block}
+.brain-tip{position:absolute;z-index:3;max-width:248px;padding:8px 12px;border-radius:var(--r);background:var(--toast);color:var(--on);line-height:16px;pointer-events:none}.brain-tip span{display:block}
 .brain-hud{position:absolute;left:var(--pad);right:var(--pad);top:16px}
 .brain-stats,.brain-legend{display:flex;flex-wrap:wrap;gap:8px}
 .brain-legend{position:absolute;left:var(--pad);right:var(--pad);bottom:16px}
@@ -261,7 +263,7 @@ h2.title{width:fit-content;max-width:100%;margin:0 0 8px;font-size:20px;line-hei
 .lk:hover{background:var(--hover)}.lk:active{background:var(--press)}
 
 /* the toast: empty means gone, so the live region is there before it speaks */
-#msg{position:fixed;z-index:9;left:16px;right:16px;bottom:16px;width:fit-content;max-width:520px;margin:0 auto;padding:12px 16px;border-radius:var(--r2);background:var(--toast);color:#fff;box-shadow:0 4px 16px rgba(0,0,0,.24)}
+#msg{position:fixed;z-index:9;left:16px;right:16px;bottom:16px;width:fit-content;max-width:520px;margin:0 auto;padding:12px 16px;border-radius:var(--r2);background:var(--toast);color:var(--on);box-shadow:0 4px 16px rgba(0,0,0,.24)}
 #msg.bad{background:var(--toast-bad)}
 #msg:empty{padding:0;box-shadow:none;background:none}
 
@@ -315,6 +317,7 @@ main,.list,.aside,.detail{overflow:visible;height:auto}
 .row.kv{grid-template-columns:96px minmax(0,1fr)}.row.kv>.who{grid-column:1}.row.kv>.what{grid-column:2}
 .item{width:100%;margin:0;border-radius:0;padding:8px var(--pad)}.item:focus-visible{outline-offset:-2px}
 main.wide>.top{justify-content:flex-start}main.wide>.top>.btn{order:-1}
+.row.act>.t{grid-column:2/4;grid-row:auto}
 .lead{display:none}}
 @media (pointer:coarse){
 .btn,#nav a,a.row,.item,input[type=text],select,summary,.fold>summary,.brain-stats button,.brain-seg,.lk{height:auto;min-height:44px}.item{align-content:center}.brain-seg button{height:44px;margin-block:-1px}.brain-seg .brain-count{min-width:44px;margin-inline:-8px -12px;padding-inline:8px 12px;justify-content:center}
@@ -334,8 +337,8 @@ input[type=text],select,textarea{font-size:16px;line-height:24px}:root{--bar:52p
 <script type="importmap" nonce="__QUARTERDECK_NONCE__">{"imports":{"three":"/assets/vendor/three.module.js"}}</script>
 <script nonce="__QUARTERDECK_NONCE__">
 "use strict";
-// The new screens (docs/decisions/0015). One page, no library. It reads GET /api/team (bin/team.py) and GET /api/jobs every few seconds; a page that needs more asks once
-// when it opens (need). Every write is one click on an address the old page already used, plus /api/link. Everything that came from a file, a model or a hook goes
+// The dashboard's one page (docs/decisions/0015 and 0016), no library. It reads GET /api/team (bin/team.py) and GET /api/jobs every few seconds; a page that needs more asks once
+// when it opens (need). Every write is one click. Everything that came from a file, a model or a hook goes
 // through esc(): it is text, never markup.
 const $ = s => document.querySelector(s), esc = v => String(v ?? "").replace(/[&<>"']/g, c => "&#" + c.charCodeAt(0) + ";");
 let TOKEN = "", picked = false, D = null, J = null, sel = "", failed = "", good = 0, loading = null, draftFor = "", draftSeen = [], timer = 0, all = {}, LIVE = [], listY = 0;
@@ -400,7 +403,7 @@ async function reload(){
   if(D && !failed && D.days !== want()) return reload();
 }
 const themeOf = () => { try{ const t = localStorage.getItem("quarterdeck.theme"); return t === "light" || t === "dark" ? t : "auto"; }catch(e){ return "auto"; } };
-function theme(t){      /* the old page reads the same key, so one choice holds for both */
+function theme(t){
   try{ if(t) t === "auto" ? localStorage.removeItem("quarterdeck.theme") : localStorage.setItem("quarterdeck.theme", t); }catch(e){}
   const now = themeOf(); document.documentElement.dataset.theme = now === "auto" ? (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light") : now;
   if(B.mod) B.mod.setTheme(brainTheme());
@@ -416,7 +419,7 @@ function nav(){
   const side = (n, asks) => asks ? '<span class="asks">Needs you</span>' : n ? `<span class="n">${n}<span class="sr"> working</span></span>` : "";
   return `${failed ? `<div class="stale"><p>Not updating since ${esc(time(new Date(good)))}</p>${btn("Try again", "reload")}</div>` : ""}
     <ul>${a("#live", "Live", side(live, asks), v === "live" || back === "Back to Live")}${a("#projects", "Projects", "", v === "projects")}${a("#history", "History", "", v === "history" || back === "Back to History")}</ul>
-    <h2>Now and lately</h2><ul class="near">${side8(v === "project" ? x : "").map(p => a(to("project", p.name), p.name, side(p.working, p.needs), v === "project" && x === p.name)).join("")}</ul>
+    ${D.projects.length ? `<h2>Now and lately</h2><ul class="near">${side8(v === "project" ? x : "").map(p => a(to("project", p.name), p.name, side(p.working, p.needs), v === "project" && x === p.name)).join("")}</ul>` : ""}
     <h2>Quarterdeck</h2><ul>${a("#team", "Shared team", "", v === "team")}${D.brain ? a("#brain", "Brain", "", v === "brain") : ""}${a("#settings", "Settings", "", v === "settings")}</ul>
     <p class="keys"><span><kbd>${MOD}K</kbd></span><span>jump to a page</span>${keys() ? `<span><kbd>J</kbd> <kbd>K</kbd></span><span>move on Live</span>` : ""}</p>`;
 }
@@ -441,7 +444,7 @@ function live(){
   const J2 = j => { const a = age(j.started); return it("j:" + j.id, j.group === "needs" ? "need" : "on", j.title, 1, why(j), esc(j.project + (a == null || j.group !== "needs" ? "" : ", started " + ago(a))), a == null || j.group === "needs" ? "" : mins(a)); };
   const G = (g, state, t) => it(g.id, state, g.runs[0].who, g.runs.length, what(g.runs[0]), esc(g.runs[0].project), t);
   const job = J.jobs.find(j => "j:" + j.id === sel), g = [...W, ...F].find(g => g.id === sel), turn = D.waiting.find(x => "w:" + x.id === sel), back = ids.length ? btn("Back to Live", "back", "back") : "";
-  return [picked || !ids.length ? "picked" : "", `<section class="list" aria-label="Work"><header class="top"><h1>Live</h1><a class="btn" href="#new">New work</a></header>
+  return [picked || !ids.length ? "picked" : "", `<section class="list" aria-label="Work" ${globalThis.innerWidth <= 820 && !picked ? `role="main"` : ""}><header class="top"><h1>Live</h1><a class="btn" href="#new">New work</a></header>
     ${asks.length ? `<h2>Needs you</h2><ul>${asks.map(J2).join("")}</ul>` : ""}
     <h2>Working</h2>${!D.hook.installed ? `<p class="li fine">Live work is not switched on. <a href="#settings">Switch it on</a></p>` : !D.hook.labels && W.length && !D.working.some(r => r.task) ? `<p class="li fine">Tasks are not recorded. <a href="#settings">Record them</a></p>` : ""}
     <ul>${prog.map(J2).join("")}${W.map(g => G(g, "on", mins(g.runs.at(-1).started_ago))).join("") || (prog.length ? "" : `<li class="li soft">Nothing is running.</li>`)}</ul>
@@ -540,13 +543,14 @@ function projectPage(name){
     .concat(W.filter(g => !rowed.has(g)).map(g => { const r = g.runs[0], n = g.runs.length; return `<li><a class="row on" href="${esc(to("live", g.id))}"><span class="dot"></span><span class="who" title="${esc(r.who)}">${esc(r.who)}${n > 1 ? " ×" + n : ""}</span><span class="what">${esc(what(r))}</span><span class="t">${esc(working(g.runs.at(-1).started_ago))}</span></a></li>`; }));
   const team = `<ul>${used.map(a => arow(a)).join("")}</ul>${rest.length ? `<p class="fine rest">Not used here this week: ${rest.map(a => esc(a.name)).join(", ")}</p>` : ""}`;
   const other = p.other.length ? `<section class="sec"><h2>${ready ? "Also ran here this week" : "Agents that ran here this week"}</h2><ul>${p.other.map(a => arow(a, a.count > 1 ? `${a.count} times this week` : "")).join("")}</ul></section>` : "";
-  return ["split", `<main><header class="top"><h1>${esc(p.name)}</h1><a class="btn" href="${esc(to("new", p.name))}">New work</a></header><div class="body">
+  return ["split", `<main><header class="top"><h1>${esc(p.name)}</h1>${p.gone ? "" : `<a class="btn" href="${esc(to("new", p.name))}">New work</a>`}</header><div class="body">
+    ${p.gone ? `<div class="note"><h2>Its folder is not there</h2><p>It was at ${code(p.gone)}. Put it back, and this page works again. To take the project off this list instead:</p>${cmd("p-cmd", "qtdeck remove " + name, "the command that removes " + name)}</div>` : ""}
     ${asks.length ? `<section class="sec"><h2>Needs you</h2><ul>${asks.map(j => { const a = age(j.started); return `<li><a class="row need" href="${esc(to("live", "j:" + j.id))}"><span class="dot"></span><span class="what from-name"><b>${esc(j.title)}</b>${why(j) ? `<small class="st-need">${esc(why(j))}</small>` : ""}</span><span class="t"><span class="soft">${a == null ? "" : `<span class="lead">Started </span>` + esc(ago(a))}</span></span></a></li>`; }).join("")}</ul></section>` : ""}
     ${now.length ? `<section class="sec"><h2>Working now</h2><ul>${now.join("")}</ul></section>` : ""}
     ${ready ? `<section class="sec"><div class="h"><h2>${p.own ? "Its own team" : "Team"}</h2><a href="${esc(to("history", "0/" + name))}">Its runs today</a></div>${team}</section>${other}`
-      : `${other}<div class="note"><h2>Set up the shared team here</h2><p>It has nine agents: ${D.shared.map(a => esc(a.name)).join(", ")}. In a terminal, in the ${esc(name)} folder, run:</p>${cmd("p-cmd", [D.plugin.add, D.plugin.install], "the two commands that set it up")}
+      : p.gone ? "" : `${other}<div class="note"><h2>Set up the shared team here</h2><p>It has nine agents: ${D.shared.map(a => esc(a.name)).join(", ")}. In a terminal, in the ${esc(name)} folder, run:</p>${cmd("p-cmd", [D.plugin.add, D.plugin.install], "the two commands that set it up")}
          <p class="gap2">Then open Claude Code there and type <code>/team:setup</code>.</p></div>`}
-    ${build(name)}</div></main><aside class="aside" aria-label="About ${esc(p.name)}"><header class="top"><h2>What the team knows</h2></header><div class="pad">${p.about ? `<h3>What it is</h3><p>${quoted(p.about)}</p>` : ""}${p.everyone ? `<h3>For everyone</h3><p>${quoted(p.everyone)}</p>` : ""}
+    ${p.gone ? "" : build(name)}</div></main><aside class="aside" aria-label="About ${esc(p.name)}"><header class="top"><h2>What the team knows</h2></header><div class="pad">${p.about ? `<h3>What it is</h3><p>${quoted(p.about)}</p>` : ""}${p.everyone ? `<h3>For everyone</h3><p>${quoted(p.everyone)}</p>` : ""}
       ${p.verify ? `<h3>Check before review</h3><p>${code(p.verify)}</p>` : ""}${p.protected.length ? `<h3>Files agents never touch</h3><p>${p.protected.map(code).join("<br>")}</p>` : ""}
       ${usedBy(name).length ? `<h3>If you change it, also check</h3><p>${rel(usedBy(name), "from")}</p>` : ""}${uses.length ? `<h3>It depends on</h3><p>${rel(uses, "to")}</p>` : ""}
       ${p.cd ? `<h3>Open Claude Code here</h3>${cmd("f-cmd", p.cd + " && claude", "the command that opens Claude Code in " + name)}` : ""}
@@ -556,16 +560,16 @@ function projectPage(name){
 /* ---- Projects ---- */
 const lastSeen = (a, b) => (a.last_ago ?? 1e12) - (b.last_ago ?? 1e12) || a.name.localeCompare(b.name);
 function projects(){
-  const say1 = p => p.needs ? jobs("needs").filter(j => j.project === p.name).map(j => j.title).join(", ") : p.working ? [...new Set(D.working.filter(r => r.project === p.name).map(r => r.who))].join(", ") : first(p.about || "");
+  const say1 = p => p.gone ? "It was at " + p.gone : p.needs ? jobs("needs").filter(j => j.project === p.name).map(j => j.title).join(", ") : p.working ? [...new Set(D.working.filter(r => r.project === p.name).map(r => r.who))].join(", ") : first(p.about || "");
   const row = p => `<li><a class="row ${p.needs ? "need" : p.working ? "on" : p.last_ago == null ? "off" : ""}" href="${esc(to("project", p.name))}"><span class="dot"></span><span class="who" title="${esc(p.name)}">${esc(p.name)}</span><span class="what ${p.needs || p.working ? "" : "soft"}">${esc(say1(p))}</span><span class="t">${p.needs ? "Needs you" + (p.working ? `<span class="soft">, ${p.working} working</span>` : "") : p.working ? p.working + " working" : p.last_ago == null ? "" : esc(ago(p.last_ago))}</span></a></li>`;
-  const need = D.projects.filter(p => p.needs), on = D.projects.filter(p => !p.needs && p.working), week = D.projects.filter(p => !p.needs && !p.working && p.last_ago != null).sort(lastSeen), quiet = D.projects.filter(p => !p.needs && !p.working && p.last_ago == null).sort(lastSeen), ask = D.maybe[0];
+  const need = D.projects.filter(p => p.needs), on = D.projects.filter(p => !p.needs && p.working), calm = D.projects.filter(p => !p.needs && !p.working), lost = calm.filter(p => p.gone), week = calm.filter(p => !p.gone && p.last_ago != null).sort(lastSeen), quiet = calm.filter(p => !p.gone && p.last_ago == null).sort(lastSeen), ask = D.maybe[0];
   const sec = (t, ps) => ps.length ? `<section class="sec"><h2>${t}</h2><ul>${ps.map(row).join("")}</ul></section>` : "";
-  return ["", `<main><header class="top"><h1>Projects</h1><a class="btn" href="#settings">Add a project</a></header><div class="body proj">${D.projects.length ? "" : `<h2 class="title">No project yet</h2><p>Add the folder of a project, and its agents and their work show up here.</p><div class="btns"><a class="btn main" href="#settings">Add a project</a></div>`}${sec("Needs you", need)}${sec("Working", on)}${sec("Worked this week", week)}
-    ${quiet.length ? need.length + on.length + week.length ? `<details ${form.quiet ? "open" : ""}><summary data-do="quiet">Quiet for a week: ${quiet.length}</summary><ul>${quiet.map(row).join("")}</ul></details>` : sec("Quiet for a week", quiet) : ""}
+  return ["", `<main><header class="top"><h1>Projects</h1><a class="btn" href="#settings">Add a project</a></header><div class="body proj">${D.projects.length ? "" : `<h2 class="title">No project yet</h2><p>Add the folder of a project, and its agents and their work show up here.</p><div class="btns"><a class="btn main" href="#settings">Add a project</a></div>`}${sec("Needs you", need)}${sec("Working", on)}${sec("Worked this week", week)}${sec("Folder not there", lost)}
+    ${quiet.length ? need.length + on.length + week.length + lost.length ? `<details ${form.quiet ? "open" : ""}><summary data-do="quiet">Quiet for a week: ${quiet.length}</summary><ul>${quiet.map(row).join("")}</ul></details>` : sec("Quiet for a week", quiet) : ""}
     ${ask ? `<div class="ask"><h2>Does ${esc(ask.from)} depend on ${esc(ask.to)}?</h2><p>Its notes say: “${esc(ask.why)}”</p><p class="soft gap">Yes means: after a change in ${esc(ask.to)}, you are told to check ${esc(ask.from)} too.</p><label for="k-why">How? A few words</label><input type="text" id="k-why" maxlength="80" value="${esc(form["k-why"])}" placeholder="shares its database"><div class="btns">${btn("Yes", `link|${ask.from}|${ask.to}|1`, "main")}${btn("No", `link|${ask.from}|${ask.to}|0`)}</div></div>` : ""}</div></main>`];
 }
 
-/* ---- Brain: assets/brain.js draws it, as on the old page; what is in it and the panel beside it are made here ---- */
+/* ---- Brain: assets/brain.js draws it; what is in it and the panel beside it are made here ---- */
 const B = {mod: null, state: null, pick: null, list: null, err: "", opts: null};
 const SAYS = {attn: "Needs you", live: "Working", new: "Just finished", off: "Not connected", idle: "Quiet"};
 const AREAS = {code: "Projects", ops: "Work", agents: "Agents", world: "Services", thinking: "Memory", system: "Cost"};      // what each colour of dot is
@@ -630,31 +634,31 @@ async function brainSync(){
 
 /* ---- History: one day at a time. The runs come with the update; the jobs that ended are asked for once ---- */
 function history_(){
-  const [, x] = route(), [d, only = ""] = x.split("/"), day = Math.min(6, Math.max(0, Math.floor(+d) || 0)), S = new Date(D.at * 1000); S.setHours(0, 0, 0, 0); S.setDate(S.getDate() - day);
+  const [, x] = route(), [d, just = ""] = x.split("/"), day = Math.min(6, Math.max(0, Math.floor(+d) || 0)), S = new Date(D.at * 1000); S.setHours(0, 0, 0, 0); S.setDate(S.getDate() - day);
   const E = new Date(S); E.setDate(E.getDate() + 1); const from = D.at - S / 1000, till = Math.max(0, D.at - E / 1000), name = (i, n = "long") => i === 0 ? "Today" : i === 1 ? "Yesterday" : new Date(S.getFullYear(), S.getMonth(), S.getDate() + day - i).toLocaleDateString([], {weekday: n, day: "numeric", month: n});      /* the picker takes the short date, so the title beside it is never cut */
   const pick = `<select id="h-day" aria-label="Day">${[0, 1, 2, 3, 4, 5, 6].map(i => `<option value="${i}" ${i === day ? "selected" : ""}>${esc(name(i, "short"))}</option>`).join("")}</select>`, frame = body => ["", `<main><header class="top"><h1>History</h1>${pick}</header><div class="body">${body}</div></main>`];
   if(D.days < (day ? 7 : 1)) return frame(failed ? `<p>${esc(failed)}</p><div class="btns">${btn("Try again", "reload", "main")}</div>` : `<p class="soft">Reading that day…</p>`);
-  const runs = D.history.filter(r => r.started_ago > till && (r.ended_ago ?? 0) < from && (!only || r.project === only)), a0 = day ? from : Math.min(from, Math.max(3600, ...runs.map(r => r.started_ago)) * 1.04), at = s => 100 * (a0 - Math.min(Math.max(s, till), a0)) / (a0 - till);
+  const runs = D.history.filter(r => r.started_ago > till && (r.ended_ago ?? 0) < from && (!just || r.project === just)), a0 = day ? from : Math.min(from, Math.max(3600, ...runs.map(r => r.started_ago)) * 1.04), at = s => 100 * (a0 - Math.min(Math.max(s, till), a0)) / (a0 - till);
   const w = globalThis.innerWidth || 1440, fit = Math.max(2, Math.floor(Math.min(w > 820 ? w - 240 : w - 32, 800) / 96)), step = Math.max(1, Math.ceil((a0 - till) / 3600 / fit)), hrs = []; for(let t = new Date((D.at - a0) * 1000).setMinutes(60, 0, 0); t < (D.at - till) * 1000; t += step * 36e5){ const pc = at(D.at - t / 1000); if(pc > 4 && pc < 95) hrs.push([pc, t]); }
   const fin = runs.filter(r => !r.running && !r.lost).length, lost = runs.filter(r => r.lost).length, by = D.projects.map(p => [p.name, groups(runs.filter(r => r.project === p.name), "h")]).filter(y => y[1].length), hx = need("/api/history", 60000), H = hx.v;
-  const ended = H ? H.jobs.filter(j => { const t = Date.parse(j.finished); return t >= +S && t < +E && (!only || j.project === only); }) : [], cost = ended.reduce((n, j) => n + Number(j.cost || 0), 0);
+  const ended = H ? H.jobs.filter(j => { const t = Date.parse(j.finished); return t >= +S && t < +E && (!just || j.project === just); }) : [], cost = ended.reduce((n, j) => n + Number(j.cost || 0), 0);
   const strip = gs => `<div class="strip" aria-hidden="true">${gs.flatMap(g => g.runs).map(r => { const l = at(r.started_ago); return `<i class="${r.running ? "on" : ""}" style="left:min(${l}%, calc(100% - 3px));width:${Math.max(.3, at(r.ended_ago ?? 0) - l)}%"></i>`; }).join("")}</div>`;
   const at_ = s => (s > from ? new Date((D.at - s) * 1000).toLocaleDateString([], {weekday: "short"}) + " " : "") + clock(s);      /* a run that began before the day shown says which day */
   const one = g => { const r = g.runs.at(-1), n = g.runs.length, on = g.runs.filter(y => y.running).length, gone = g.runs.every(y => y.lost), end = Math.min(...g.runs.map(y => y.ended_ago ?? 0)), sum = g.runs.reduce((s, y) => s + (y.running || y.lost ? 0 : y.took ?? y.started_ago - y.ended_ago), 0), br = g.runs.every(y => y.branch === r.branch) ? r.branch : "";
     return `<li class="row ${on ? "on" : gone ? "off" : ""}"><span class="dot"></span><span class="who" title="${esc(r.who)}">${esc(r.who)}${n > 1 ? " ×" + n : ""}</span><span class="what">${esc(what(r))}<small>${n > 1 ? `From ${esc(at_(r.started_ago))}${on ? "" : " to " + esc(clock(end))}` : `Started ${esc(at_(r.started_ago))}`}${br ? " on " + code(br) : ""}</small></span><span class="t">${esc(on ? (n > 1 ? on + " working" : working(r.started_ago)) : gone ? "Stopped reporting" : n > 1 ? took(sum) + " in all" : "Took " + took(sum))}</span></li>`; };
-  const spent = [day ? (H ? esc(money(cost)) + " spent by the jobs that ended on this day" : hx.e ? "" : "Reading what the jobs of this day cost…") : esc(money(J.spent)) + (J.budget == null ? "" : " of " + esc(money(J.budget))) + " spent today" + (only ? " in every project" : "") + " by jobs started from Quarterdeck", only ? `<a href="${esc(to("history", String(day)))}">All projects</a>` : ""].filter(Boolean).join(". ").replace("…. ", "… ");
-  return frame(`<h2 class="title">${only ? esc(only) + ", " : ""}${day < 2 ? esc(only ? name(day).toLowerCase() : name(day)) + ":" : `<span class="nb">${esc(name(day))}:</span>`} ${fin} ${fin === 1 ? "run" : "runs"} finished${lost ? `, ${lost} stopped reporting` : ""}</h2>
+  const spent = [day ? (H ? esc(money(cost)) + " spent by the jobs that ended on this day" : hx.e ? "" : "Reading what the jobs of this day cost…") : esc(money(J.spent)) + (J.budget == null ? "" : " of " + esc(money(J.budget))) + " spent today" + (just ? " in every project" : "") + " by jobs started from Quarterdeck", just ? `<a href="${esc(to("history", String(day)))}">All projects</a>` : ""].filter(Boolean).join(". ").replace("…. ", "… ");
+  return frame(`<h2 class="title">${just ? esc(just) + ", " : ""}${day < 2 ? esc(just ? name(day).toLowerCase() : name(day)) + ":" : `<span class="nb">${esc(name(day))}:</span>`} ${fin} ${fin === 1 ? "run" : "runs"} finished${lost ? `, ${lost} stopped reporting` : ""}</h2>
     ${spent ? `<p class="soft">${spent}</p>` : ""}
     ${by.length ? `${hrs.length ? `<div class="hours" aria-hidden="true">${hrs.map(([pc, t]) => `<span style="left:${pc}%">${esc(new Date(t).toLocaleTimeString([], {hour: "numeric"}))}</span>`).join("")}</div>` : ""}
-    ${by.map(([n, gs]) => `<section class="run"><div class="h"><h2><a href="${esc(to("project", n))}">${esc(n)}</a></h2><span class="soft">${gs.reduce((c, g) => c + g.runs.length, 0)} ${gs.length === 1 && gs[0].runs.length === 1 ? "run" : "runs"}</span></div>${strip(gs)}<ul>${(all[n] ? gs : gs.slice(0, 5)).map(one).join("")}</ul>${gs.length > 5 ? btn(all[n] ? "Show 5" : `Show all ${gs.length}`, "all|" + n, "more", `aria-label="${all[n] ? "Show 5 rows" : "Show all " + gs.length + " rows"} of ${esc(n)}"`) : ""}</section>`).join("")}` : `<p class="gap2">No agent ${day ? "worked" : "has worked"}${only ? " in " + esc(only) : ""} ${day ? "on this day" : "yet today"}.</p>`}
+    ${by.map(([n, gs]) => `<section class="run"><div class="h"><h2><a href="${esc(to("project", n))}">${esc(n)}</a></h2><span class="soft">${gs.reduce((c, g) => c + g.runs.length, 0)} ${gs.length === 1 && gs[0].runs.length === 1 ? "run" : "runs"}</span></div>${strip(gs)}<ul>${(all[n] ? gs : gs.slice(0, 5)).map(one).join("")}</ul>${gs.length > 5 ? btn(all[n] ? "Show 5" : `Show all ${gs.length}`, "all|" + n, "more", `aria-label="${all[n] ? "Show 5 rows" : "Show all " + gs.length + " rows"} of ${esc(n)}"`) : ""}</section>`).join("")}` : `<p class="gap2">No agent ${day ? "worked" : "has worked"}${just ? " in " + esc(just) : ""} ${day ? "on this day" : "yet today"}.</p>`}
     ${ended.length ? `<section class="sec"><h2>Jobs that ended</h2><ul>${ended.map(j => { const bad = j.status === "failed"; return `<li><a class="row ${bad ? "bad" : ""}" href="${esc(to("job", j.id))}"><span class="dot"></span><span class="what from-name"><b>${esc(j.title)}</b><small>${esc(j.project)}</small></span><span class="t">${esc(bad && j.outcome === "Put away" ? "Failed, put away" : j.outcome)}<span class="soft">, ${esc(money(j.cost))}</span></span></a></li>`; }).join("")}</ul></section>` : !H && (hx.e || !day) ? `<section class="sec"><h2>Jobs that ended</h2>${hx.e ? `<p class="st-bad">${esc(hx.e)}</p><div class="btns tight">${btn("Try again", "fresh")}</div>` : `<p class="soft">Reading them…</p>`}</section>` : ""}`);
 }
 
 /* ---- New work: with nothing chosen, the project you last worked in ---- */
 function newWork(name){
-  const on = J.projects.filter(p => p.on), known = n => n && project(n) ? n : "", pick = known(form["n-project"]) || known(name) || (on[0] || [...D.projects].sort(lastSeen)[0] || {}).name || "", p = project(pick), can = on.some(x => x.name === pick), busy = draftFor || J.drafting[0], typed = (form["n-ask"] || "").trim(), bare = p && !p.own && !p.enabled, mine = J.drafts.filter(d => d.project === pick), lead = mine.length ? "" : "main";      /* one filled button: the first draft's, or the one that makes a draft */
-  if(!D.projects.length) return ["", `<main><header class="top"><h1>New work</h1></header><div class="body"><h2 class="title">Add a project first</h2><p>Work is given to a project.</p><div class="btns"><a class="btn main" href="#settings">Add a project</a></div></div></main>`];
-  return ["", `<main><header class="top"><h1>New work</h1></header><div class="body"><label for="n-project">Project</label><select id="n-project">${D.projects.map(x => `<option ${x.name === pick ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</select>
+  const all = D.projects.filter(p => !p.gone), on = J.projects.filter(p => p.on && all.some(x => x.name === p.name)), known = n => all.some(p => p.name === n) ? n : "", pick = known(form["n-project"]) || known(name) || (on[0] || [...all].sort(lastSeen)[0] || {}).name || "", p = project(pick), can = on.some(x => x.name === pick), busy = draftFor || J.drafting[0], typed = (form["n-ask"] || "").trim(), bare = p && !p.own && !p.enabled, mine = J.drafts.filter(d => d.project === pick), lead = mine.length ? "" : "main";      /* one filled button: the first draft's, or the one that makes a draft */
+  if(!all.length) return ["", `<main><header class="top"><h1>New work</h1></header><div class="body"><h2 class="title">Add a project first</h2><p>Work is given to a project.</p><div class="btns"><a class="btn main" href="#settings">Add a project</a></div></div></main>`];
+  return ["", `<main><header class="top"><h1>New work</h1></header><div class="body"><label for="n-project">Project</label><select id="n-project">${all.map(x => `<option ${x.name === pick ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</select>
     <label for="n-ask">What do you want?</label><textarea id="n-ask" maxlength="${J.request_limit}" placeholder="Let me sort the expense list by amount, biggest first">${esc(form["n-ask"])}</textarea>
     ${can ? `<div class="btns">${btn(busy ? "Drafting…" : "Draft it", "draft|" + pick, lead, busy ? "disabled" : "")}</div><p class="soft gap">A draft takes about a minute, costs a few cents and builds nothing.</p>`
       : `<div class="note"><h2>${p && p.own ? "Use this project's own agents" : bare ? "Start Claude Code with it" : "Hand it to the team in Claude Code"}</h2><p>${p && p.own ? `Open Claude Code in ${esc(pick)} and ask there. Its agents show up on Live.` : bare ? `Paste this in a terminal. It opens Claude Code in ${esc(pick)} with your request, and the work shows up on Live.` : `Open Claude Code in ${esc(pick)} and paste this. The work shows up on Live.`}</p>
@@ -672,7 +676,29 @@ function teamPage(){
     <h3>Give it work</h3><p>In Claude Code, type <code>/team:run</code> and what you want.</p></div></aside>`];
 }
 
-/* ---- Settings: the ones these screens use. The rest is on the old page, and one link says so ---- */
+/* ---- The first time: what this computer has and lacks (the checks of `qtdeck doctor`, from /api/firstrun), what is missing first, each with the command to run. Nothing is installed or run for the person ---- */
+const MUST = ["claude", "claude_auth", "git", "python3"], PART = {claude: "Claude Code", claude_auth: "Claude Code sign-in", git: "Git", python3: "Python", gh: "GitHub's command, gh", gh_auth: "GitHub sign-in", node: "Node", api_key: "Anthropic API key"};
+function setup(){
+  const x = need("/api/firstrun"), items = (x.v || {}).items || [], lacks = i => i.state !== "have" && MUST.includes(i.key), n = items.filter(lacks).length, rank = i => lacks(i) ? 0 : i.state === "have" ? 2 : 1;
+  const row = i => `<li class="row ${lacks(i) ? "need" : ""}"><span class="dot"></span><span class="what from-name"><b>${esc(PART[i.key] || cap(i.label))}</b><small>${brk(cap(i.detail))}</small></span><span class="t">${i.state === "have" ? "Ready" : lacks(i) ? i.state === "lack" ? "Missing" : "Not checked" : "Optional"}</span></li>${i.fix && i.state !== "have" ? `<li class="fix">${cmd("f-" + i.key, i.fix.command, "the command for " + (PART[i.key] || i.label))}${i.fix.note ? `<p class="fine gap">${esc(cap(i.fix.note))}</p>` : ""}</li>` : ""}`;
+  return ["", `<main><header class="top"><h1>Set up Quarterdeck</h1>${btn("Check again", "fresh")}</header><div class="body">
+    <p>${x.e ? `<span class="st-bad">${esc(x.e)}</span>` : !x.v ? "Checking this computer…" : n ? `${n === 1 ? "One thing is" : n + " things are"} missing. Run ${n === 1 ? "its command" : "each command"} in a terminal, then check again. Nothing is installed for you.` : "This computer has everything Quarterdeck needs."}</p>
+    <div class="btns">${btn("Add your first project", "begin|settings", n ? "" : "main", x.v ? "" : "disabled")}${btn("Skip this", "begin|live")}</div>
+    ${x.v ? `<ul class="gap2">${[...items].sort((a, b) => rank(a) - rank(b)).map(row).join("")}</ul>` : ""}</div></main>`];
+}
+
+/* ---- Settings ---- */
+const EVERY = {m: "minute", h: "hour", d: "day"}, every = s => { const m = /^(\d+)([mhd])$/.exec(s.every || ""); return s.at ? "Every day at " + s.at : m ? "Every " + (m[1] === "1" ? "" : m[1] + " ") + EVERY[m[2]] + (m[1] === "1" ? "" : "s") : ""; };
+const schedRow = s => `<li class="row act ${s.paused ? "off" : ""}"><span class="dot"></span><span class="what from-name"><b>${esc(cap(s.duty))}</b> ${code((s.args || []).join(" "))}<small>${esc(s.project)}. ${esc(every(s))}${s.paused ? ", paused" : s.seconds_until == null ? "" : s.seconds_until <= 0 ? ", due now" : ", next in " + esc(mins(s.seconds_until))}.${s.apply ? " It may write." : " It only reports."}</small></span><span class="t">${btn(s.paused ? "Resume" : "Pause", "sched|" + s.id + "|" + (s.paused ? "resume" : "pause"), "", `aria-label="${s.paused ? "Resume" : "Pause"} ${esc(s.duty)} in ${esc(s.project)}"`)} ${btn("Remove", "sched|" + s.id + "|remove", "", `aria-label="Remove ${esc(s.duty)} in ${esc(s.project)}"`)}</span></li>`;
+/* the jobs that make sense on a timer with nothing more to fill in, as "duty and its options". The server decides what may run */
+const TIMED = {surveyor: "Review each new pull request", joiner: "Review the screens", "panel --panel design": "Hold a design panel", bosun: "Look for old branches, dead settings and wrong docs", planner: "Plan the next sprint", harbourmaster: "Put the GitHub board right"};
+function newSched(s){
+  const ds = s.duties || {}, can = n => Object.keys(TIMED).filter(k => ds[n].includes(k.split(" ")[0])), ps = Object.keys(ds).filter(n => can(n).length), p = ps.includes(form["t-project"]) ? form["t-project"] : ps[0];
+  const pick = (id, label, xs, d) => `<label for="${id}">${label}</label><select id="${id}">${xs.map(([v, t]) => `<option value="${esc(v)}" ${v === (form[id] ?? d) ? "selected" : ""}>${esc(t)}</option>`).join("")}</select>`;
+  if(!p) return `<p class="soft gap">No project has a job that can run on a timer.</p>`;
+  return !form.sched ? `<div class="btns">${btn("New schedule", "sform")}</div>` : `<div class="note"><h3>New schedule</h3>${pick("t-project", "Project", ps.map(n => [n, n]), p)}${pick("t-what", "What it does", can(p).map(k => [k, TIMED[k]]))}${pick("t-every", "How often", ["10m", "1h", "6h", "1d", "7d"].map(k => [k, every({every: k})]), "1d")}${pick("t-write", "What it may do", [["", "Only report"], ["1", "Write: post a review, file an issue, move a card"]], "")}
+    <div class="btns">${btn("Add it", "sadd", "main")}${btn("Cancel", "sform")}</div></div>`;
+}
 function settings(){
   const sx = need("/api/settings", 60000), s = sx.v, L = s && s.limits, unread = t => sx.e ? `<p class="st-bad">${esc(sx.e)}</p><div class="btns tight">${btn("Try again", "fresh")}</div>` : `<p class="soft">${t}</p>`, th = themeOf(), pr = form.prop, e = pr && pr.proposal.entry || {};
   const lim = (k, label) => { const v = L.limits[k] || {}, id = "s-" + k, loose = v.value != null && v.default && Number(v.value) > Number(v.default); return `<label for="${id}">${label}</label><input type="text" inputmode="decimal" class="narrow" id="${id}" value="${esc(form[id] ?? v.value ?? "")}" placeholder="${esc(v.default || "no limit")}"><p class="fine">${v.default ? `Empty means the built-in ${esc(money(v.default))}.` : "Empty means no limit."}${loose ? ` This is above it.` : ""}</p>`; };
@@ -681,21 +707,23 @@ function settings(){
       <label for="s-keys">The J and K keys</label><select id="s-keys" class="narrow"><option value="on">Move through Live</option><option value="off" ${keys() ? "" : "selected"}>Do nothing</option></select></section>
     <section class="sec form"><h2>Live work</h2>${hookNote()}</section>
     <section class="sec form"><h2>Spending limits, in dollars</h2>${L ? `<p>${esc(money(L.spent_today))} spent today by jobs started from Quarterdeck.</p>${lim("day", "Most in one day")}${lim("cycle", "Most for one job")}${lim("call", "Most for one step of a job")}<div class="btns">${btn("Save limits", "limits")}</div>` : unread("Reading them…")}</section>
+    <section class="sec form"><h2>On a schedule</h2><p>Work that starts by itself. It costs money, and stops for the day at your daily limit. Read what it found with ${code("qtdeck runs 20")}.</p>${s ? `${s.schedules.length ? `<ul class="gap">${s.schedules.map(schedRow).join("")}</ul>` : ""}${newSched(s)}` : unread("Reading it…")}</section>
     <section class="sec form"><h2>Add a project</h2><label for="s-path">Its folder</label><input type="text" id="s-path" value="${esc(form["s-path"])}" placeholder="~/Projects/my-app" autocomplete="off" spellcheck="false">
       ${pr ? `<div class="note"><h2>${pr.registered ? "This folder is already the project " + esc(pr.registered.name) : "It would be added as " + esc(pr.proposal.name)}</h2>${kv("Folder", code(pr.path))}${kv("Found", esc(((pr.profile || {}).stack || {}).summary || "Nothing it recognises"))}${kv("Check command", code(e.verify) || "None found")}
         <p class="soft gap">Adding it only writes the project to Quarterdeck's own list. Nothing in the folder is changed.</p><div class="btns">${pr.registered ? `<a class="btn main" href="${esc(to("project", pr.registered.name))}">Open ${esc(pr.registered.name)}</a>` : btn(form.wait === "attach" ? "Adding…" : "Add this project", "attach", "main", form.wait ? "disabled" : "")}${btn("Cancel", "unlook")}</div></div>`
       : `<div class="btns">${btn(form.wait === "look" ? "Looking…" : "Look at the folder", "look", "", form.wait ? "disabled" : "")}</div><p class="fine gap">It reads the folder and shows what it would add. Nothing is added before you say so.</p>`}</section>
     <section class="sec form"><h2>Brain</h2><p>${D.brain ? "The Brain is on: one picture of your projects, agents, memory and services." : "The Brain is off."}</p><div class="btns tight">${btn(D.brain ? "Switch the Brain off" : "Switch the Brain on", "bon|" + (D.brain ? 0 : 1))}</div></section>
     <section class="sec form"><h2>This installation</h2>${s ? kv("Data folder", code(s.data_folder)) + kv("Program folder", code(s.program_folder)) + kv("Version", code(s.commit)) + kv("Model for jobs", esc(s.model)) + kv("Projects", esc(s.projects)) : sx.e ? `<p class="soft">It could not be read.</p>` : `<p class="soft">Reading it…</p>`}</section>
-    <p class="gap2">Billing, connected services, schedules and voice are in <a href="/#/settings/settings">the old page's settings</a>.</p></div></main>`];
+    <section class="sec form"><h2>Set in a terminal</h2>${kv("Who pays", code("qtdeck billing"))}${kv("API key", code("qtdeck keys"))}${kv("Services", code("qtdeck connect list"))}${kv("This computer", `<a href="#setup">See what it has and lacks</a>`)}</section></div></main>`];
 }
 
 /* ---- drawing and clicks ---- */
-const NAMES = {live: "Live", projects: "Projects", history: "History", new: "New work", team: "Shared team", brain: "Brain", settings: "Settings", job: "Review"};
+const NAMES = {live: "Live", projects: "Projects", history: "History", new: "New work", team: "Shared team", brain: "Brain", settings: "Settings", setup: "Set up", job: "Review"};
 function draw(force){
   if($("#gate").hidden === false) return;
   $("#wait").hidden = true;
   if(!D){ if(failed){ $("#shell").hidden = false; $("#page").innerHTML = `<main><div class="empty"><h1>Quarterdeck could not be read</h1><p>${esc(failed)}</p><div class="btns">${btn("Try again", "reload", "main")}</div></div></main>`; } return; }
+  if(!force && $("dialog[open]")) return;      // what opened the question stays in place, so Escape gives the keyboard back to it
   const el = document.activeElement, id = el && el.id, typing = el && el.matches("#page :is(input, textarea, select)");
   const at = el && (id ? "#" + CSS.escape(id) : el.dataset.do ? `[data-do="${CSS.escape(el.dataset.do)}"]` : el.matches("a[href]") ? `a[href="${CSS.escape(el.getAttribute("href"))}"]` : el.matches(".detail h2") ? ".detail h2" : el.matches("#page h1") ? "h1" : ""), box = el && el.closest("#nav") ? "#nav " : "#page ";
   const keep = PANES.map(s => { const e = $(s); return e ? [e.scrollTop, e.scrollLeft] : [0, 0]; }), put = () => PANES.forEach((s, i) => { const e = $(s); if(e){ e.scrollTop = keep[i][0]; e.scrollLeft = keep[i][1]; } });
@@ -703,11 +731,11 @@ function draw(force){
   const here = () => { put(); if(moved) $("#nav [aria-current]")?.scrollIntoView?.({block: "nearest", inline: "nearest"}); };
   const s = !force && !typing && getSelection(), held = s && !s.isCollapsed && $("#page").contains(s.anchorNode);
   if(!force && (typing || held)){ here(); return; }      // never redraw under someone's hands, nor drop text you selected on the page
-  const [v, x] = route(), fs = {live, projects, brain, history: history_, new: () => newWork(x), team: teamPage, project: () => projectPage(x), job: () => jobPage(x), settings}, [cls, html] = (Object.hasOwn(fs, v) ? fs[v] : live)(), n = jobs("needs").length;
+  const [v, x] = route(), fs = {live, projects, brain, history: history_, new: () => newWork(x), team: teamPage, project: () => projectPage(x), job: () => jobPage(x), settings, setup}, [cls, html] = (Object.hasOwn(fs, v) && v !== "live" ? fs[v] : D.first_run ? setup : live)(), n = jobs("needs").length;
   $("#shell").hidden = false; $("#page").className = cls; if($("#page")._h !== html){ $("#page").innerHTML = $("#page")._h = html; }
   here();
   if(v === "brain") brainSync();
-  document.title = (n ? `(${n}) ` : "") + (v === "project" ? x : Object.hasOwn(NAMES, v) ? NAMES[v] : "Live") + " · Quarterdeck";
+  document.title = (n ? `(${n}) ` : "") + (v === "project" ? x : NAMES[D.first_run && v === "live" ? "setup" : Object.hasOwn(NAMES, v) ? v : "live"]) + " · Quarterdeck";
   if(at && !el.isConnected){ const e = document.querySelector(box + at) || $("#page .detail h2") || $("#page h1"); if(e){ if(/^H/.test(e.tagName)) e.tabIndex = -1; e.focus({preventScroll: true}); } }      // a redraw never takes the keyboard's place away
 }
 const again = async () => { for(const k in X) delete X[k]; await loading; await load(); draw(true); };
@@ -755,6 +783,19 @@ const acts = {
     if(await post("/api/settings", {action: "limits", limits: lim})){ for(const k in lim) delete form["s-" + k]; say("Saved. New work uses these limits."); await again(); }
   },
   look: async () => { const path = (form["s-path"] || "").trim(); if(!path) return wrong("s-path", "Write the folder first."); form.wait = "look"; draw(true); const r = await post("/api/attach", {path}); delete form.wait; if(r) form.prop = {...r, path}; draw(true); ($("#page .note .btn") || $('[data-do="look"]'))?.focus(); },
+  begin: async to => { if(!D.first_run || await post("/api/firstrun", {action: "dismiss"})){ location.hash = to; await again(); } },
+  sform: () => { form.sched = !form.sched; draw(true); $(form.sched ? "#t-project" : '[data-do="sform"]')?.focus(); },
+  sadd: async () => {
+    const [project, what, often, write] = ["project", "what", "every", "write"].map(k => $("#t-" + k).value), [duty, ...args] = what.split(" "), when = every({every: often}).toLowerCase();
+    if(!await sure("Start this by itself?", `${TIMED[what]}, in ${project}, ${when}. Each time costs money, up to your daily limit.`, "Start it")) return;
+    if(await post("/api/schedule", {project, duty, args, every: often, apply: write === "1"})){ for(const k in form) if(/^(t-|sched$)/.test(k)) delete form[k]; say("Added. The first one starts " + when.replace(/^every (\d)/, "in $1").replace(/^every /, "in one ") + "."); await again(); }
+  },
+  sched: async (id, what) => {
+    const s = X["/api/settings"].v.schedules.find(s => s.id === id), name = cap(s.duty) + " in " + s.project;
+    if(what === "resume" && !await sure("Resume this?", `${name} starts by itself again and costs money, up to your daily limit.`, "Resume")) return;
+    if(what === "remove" && !await sure("Remove this schedule?", `${name} will no longer start by itself. What it found so far stays.`, "Remove", true)) return;
+    if(await post("/api/schedule", {id, [what === "remove" ? "delete" : "toggle"]: true})){ say({pause: "Paused.", resume: "It runs again.", remove: "Removed."}[what]); await again(); }
+  },
   unlook: () => { delete form.prop; draw(true); $("#s-path")?.focus(); },
   attach: async () => { const pr = form.prop, path = pr.path; form.wait = "attach"; draw(true); const r = await post("/api/attach", {path, name: pr.proposal.name, apply: true, tickets: false}); delete form.wait; if(!r){ draw(true); $('[data-do="attach"]')?.focus(); return; } delete form.prop; delete form["s-path"]; say("Added."); location.hash = to("project", pr.proposal.name); await again(); },
   prove: async p => { if(await post("/api/ready/prove", {project: p})){ say("The check is running."); await again(); } },
@@ -767,13 +808,13 @@ document.addEventListener("click", async e => {
   const [n, ...a] = b.dataset.do.split("|"); busy = true; try{ await acts[n](...a); }finally{ busy = false; }
 });
 document.addEventListener("input", e => { if(!e.target.id) return; form[e.target.id] = e.target.value; if(e.target.hasAttribute("aria-invalid")){ e.target.removeAttribute("aria-invalid"); e.target.removeAttribute("aria-describedby"); $("#msg").textContent = ""; } const c = $("#n-cmd"); if(c && e.target.id === "n-ask"){ const t = e.target.value.trim(); c.innerHTML = `<span>${brk(ncmd($("#n-project").value, t))}</span>`; $("#n-copy").disabled = !t; } });
-document.addEventListener("change", e => { const i = e.target.id; if(i === "n-project") draw(true); if(i === "s-theme"){ theme(e.target.value); draw(true); } if(i === "s-keys"){ try{ e.target.value === "off" ? localStorage.setItem("quarterdeck.keys", "off") : localStorage.removeItem("quarterdeck.keys"); }catch(x){} draw(true); } if(i === "h-day") location.hash = to("history", [e.target.value, route()[1].split("/")[1]].filter(Boolean).join("/")); });
+document.addEventListener("change", e => { const i = e.target.id; if(i === "n-project" || i === "t-project") draw(true); if(i === "s-theme"){ theme(e.target.value); draw(true); } if(i === "s-keys"){ try{ e.target.value === "off" ? localStorage.setItem("quarterdeck.keys", "off") : localStorage.removeItem("quarterdeck.keys"); }catch(x){} draw(true); } if(i === "h-day") location.hash = to("history", [e.target.value, route()[1].split("/")[1]].filter(Boolean).join("/")); });
 document.addEventListener("submit", e => {      /* the jump box: the name as typed, else the first that starts with it, else the first that holds it */
   if(e.target.closest("#jump")){ const q = $("#jump-to").value.trim().toLowerCase(), ks = [...JUMP.keys()], k = ks.find(k => k.toLowerCase() === q) || ks.find(k => k.toLowerCase().startsWith(q)) || ks.find(k => k.toLowerCase().includes(q)); if(q && k) location.hash = JUMP.get(k); }
 });
 document.addEventListener("keydown", e => {      /* keys only move and open. Nothing that spends, stops or removes is ever one key away */
   if((MOD === "⌘" ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "k"){ e.preventDefault(); if(D && !$("#jump").open && !$("#ask").open) jump(); return; }
-  if(!D || e.metaKey || e.ctrlKey || e.altKey || e.target.closest("input, textarea, select, dialog")) return;
+  if(!D || e.metaKey || e.ctrlKey || e.altKey || $("dialog[open]") || e.target.closest("input, textarea, select")) return;      /* while a question is open, its keys are the only ones */
   const [v, x] = route(), d = {j: 1, k: -1, ArrowDown: 1, ArrowUp: -1}[e.key];
   if(v === "live" && d && (e.key.length === 1 ? keys() && (e.target === document.body || e.target.closest(".list, .detail h2")) : e.target.closest(".list"))){ const id = LIVE[LIVE.indexOf(sel) + d]; if(!id) return; e.preventDefault(); sel = id; history.replaceState(history.state, "", to("live", id)); draw(true); document.getElementById("i-" + id)?.focus(); }
   else if(e.key === "Escape"){ if(v === "job") location.hash = wayBack(x)[1]; else if(v === "live" && picked) acts.back(); else if(v === "brain" && (B.pick || B.list)) acts.bclose(); }
@@ -789,10 +830,10 @@ addEventListener("hashchange", e => {
   if(D.days !== want()){ const h = location.hash; load().then(() => { if(location.hash !== h) return; if(want()) draw(true); if(y) place(); }); }      /* History reads its day after it is drawn: the place you were is set again once the rows are there */
 });
 addEventListener("resize", () => { if(D && route()[0] === "history") draw(); });      /* the hour labels are spaced to the width */
-addEventListener("storage", e => { if(e.key === "quarterdeck.theme") theme(); });      /* the old page changed it in another tab */
+addEventListener("storage", e => { if(e.key === "quarterdeck.theme") theme(); });      /* changed in another tab */
 document.addEventListener("visibilitychange", () => { if(!document.hidden && D) load(); });
 
-// Pairing, as on the old page (dashboard/index.html, pairUp): a one-time link, then this tab's own token in sessionStorage. Both pages share it.
+// Pairing: a one-time link, then this tab's own token in sessionStorage. A tab that asked for a page without a link (gate) gets that page once, when it signs in within ten minutes.
 (async () => {
   const m = /^#pair=([A-Za-z0-9_-]{16,128})$/.exec(location.hash);
   if(m){
@@ -800,6 +841,7 @@ document.addEventListener("visibilitychange", () => { if(!document.hidden && D) 
     const r = await fetch("/api/pair", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({nonce: m[1]})});
     if(!r.ok) return gate("That link has already been used or has expired.");
     TOKEN = (await r.json()).token; try{ sessionStorage.setItem("qd_token", TOKEN); }catch(e){}
+    try{ const kept = localStorage.getItem("quarterdeck.return") || "", asked = parseInt(kept, 10), at = kept.slice(String(asked).length); localStorage.removeItem("quarterdeck.return"); if(Date.now() - asked < 600000 && /^#(?!pair=)/.test(at)) history.replaceState(null, "", at); }catch(e){}
   } else {
     try{ TOKEN = sessionStorage.getItem("qd_token") || ""; }catch(e){}
     if(!TOKEN || !(await fetch("/api/session", {headers: {"X-Quarterdeck-Token": TOKEN}})).ok) return gate();

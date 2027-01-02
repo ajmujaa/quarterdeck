@@ -1,18 +1,11 @@
 import assert from "node:assert/strict";
 import {execFileSync} from "node:child_process";
 import {nextUp, awayDigest, parseCommand, runningLines, agendaFor, agendaText, remindersText, speakable, stripWake, pickByName, cleanIdea, dedupeEvents, actionAccepted, actionLine, ACTION_INTENTS, WRITES_NEED_CLICK} from "../dashboard/assets/assistant.js";
-import {feedPanel} from "../dashboard/assets/feeds.js";
 import {T as TT, listenParams, decide, sentenceFinished, followMs, needsWake, createSegmenter} from "../dashboard/assets/turns.js";
 import {emptyMemory, push as cvPush, expire as cvExpire, forRequest, looksLikeCommand, route, MAX_TURNS, IDLE_MS} from "../dashboard/assets/convo.js";
 import {detect, emptyStore, ingest, dismiss, snooze, pick, shouldSpeak, spokenText, LONG_MINUTES, KEEP} from "../dashboard/assets/suggest.js";
-import {WINDOWS, classOf, select, buildLanes, pct, axisTicks, recentStrip, binText, CLASSES} from "../dashboard/assets/timeline.js";
 import {ordinal, filterNotes, nthOpen, notesText} from "../dashboard/assets/notes.js";
-import {renderMarkdown, splitRequirements, safeUrl, esc as mdEsc, MAX_CHARS} from "../dashboard/assets/md.js";
-import {listFor, seenKey, applySeen, markSeen, docPointer} from "../dashboard/assets/brainlists.js";
 import * as AT from "../dashboard/assets/attention.js";
-import * as RH from "../dashboard/assets/rhythm.js";
-import * as DK from "../dashboard/assets/dock.js";
-import {logMinute, runForLine, stampLength, crumbText} from "../dashboard/assets/ledgerlog.js";
 const ctx = {views: [{id: "overview", label: "Command center"}, {id: "ledger", label: "Ledger"}, {id: "brain", label: "Brain"}],
              projects: ["harvest-pipeline", "wayfarer-mobile", "wayfarer-web"]};
 const p = t => parseCommand(t, ctx);
@@ -184,50 +177,6 @@ T("demo: commands that write still ask for a click, and a made-up project name i
   assert.deepEqual(parseCommand("open wayfarer mobile", dctx), {intent: "project", project: "wayfarer-mobile"});
   assert.deepEqual(parseCommand("start work on issue 14 on wayfarer mobile", dctx), {intent: "work", action: "start", issue: 14, project: "wayfarer-mobile", confirm: true});
 });
-const feed = (S, n) => feedPanel(S.connectors.find(c => c.name === n), Date.parse(S.now));
-T("feeds: analytics says the trend, the top pages and the sources, and a spike is called out", () => {
-  const a = feed(DS[0], "analytics");
-  assert.equal(a.state, "idle");
-  assert.match(a.sub, /^18,420 views this week, \+14% vs last week\. Nothing needs you\.$/);
-  assert.ok(a.lines.includes("Top pages:") && a.lines.some(l => l.startsWith("1. Pumpkin soup with sage: 1,120 views")), a.lines.join("|"));
-  assert.ok(a.lines.some(l => l.startsWith("Traffic: Organic Search 6,120")));
-  const spike = feed(DS[200], "analytics");
-  assert.equal(spike.state, "new");
-  assert.match(spike.sub, /^Brown butter rice pudding is up 640% \(4,210 views\)/);
-  assert.ok(spike.lines.some(l => l.startsWith("1. Brown butter rice pudding")));
-});
-T("feeds: mail and Slack list who is waiting, and go red when it has waited over a day", () => {
-  const m = feed(DS[0], "gmail"), now = at(0);
-  assert.equal(m.state, "attn");                                   // the oldest demo mail is a day and more old
-  assert.match(m.sub, /^4 waiting on you, latest from accounts@printshop\.example\. Oldest is over a day old\.$/);
-  assert.ok(m.lines[0] === "4 waiting on you:" && m.lines.some(l => l.startsWith("Sam: Weekly planning notes")) && m.lines.includes("Most from Sam (2)."), m.lines.join("|"));
-  const sl = feed(DS[130], "slack");
-  assert.equal(sl.state, "new");
-  assert.match(sl.sub, /^3 waiting on you, latest from #releases: mention\.$/);
-  assert.ok(sl.lines.some(l => l.startsWith("Priya (DM): can you look at the release notes?")));
-  const fresh = {name: "gmail", connected: true, unread: 1, items: [{title: "Hello", sub: "Sam", at: new Date(now - 3600e3).toISOString(), new: true}]};
-  assert.equal(feedPanel(fresh, now).state, "new");
-  assert.deepEqual(feedPanel({name: "slack", connected: true, unread: 0, items: []}, now), {state: "idle", sub: "Nothing is waiting on you.", lines: []});
-});
-T("feeds: social shows the latest post, the top post and the trend, and a new post wins the headline", () => {
-  const l = feed(DS[0], "linkedin");
-  assert.equal(l.state, "idle");
-  assert.ok(l.lines.some(l => l.startsWith("Top post: Shipping a trip planner with three agents")), l.lines.join("|"));
-  assert.ok(l.lines.some(l => /^Trend: the last 3 posts got 85 reactions and comments, the 3 before got 40 \(\+113%\)/.test(l)), l.lines.join("|"));
-  assert.match(feed(DS[0], "facebook").sub, /^Latest post got 51 reactions and comments, \d+h ago\. Nothing needs you\.$/);
-  const n = feed(DS[300], "instagram");
-  assert.equal(n.state, "new");
-  assert.match(n.sub, /^The pancake reel: 940 likes/);
-  assert.ok(n.lines[0] === "New since you looked:");
-});
-T("feeds: an unconnected feed, a feed without a panel and junk give nothing, never an error", () => {
-  assert.equal(feedPanel({name: "gmail", connected: false}), null);
-  assert.equal(feedPanel(DS[0].connectors.find(c => c.name === "calendar")), null);
-  assert.equal(feedPanel(undefined), null);
-  for (const n of ["ga4", "gmail", "slack", "linkedin", "facebook", "instagram"])
-    assert.ok(feedPanel({name: n, connected: true, items: [{title: 5, sub: null}, {}]}, 0));
-  assert.equal(feedPanel({name: "ga4", connected: true}, 0).sub, "0 items. Nothing needs you.");
-});
 T("review: saying yes, merge or delete never becomes an action; every write asks for a click; a plan cannot smuggle a flag", () => {
   const wr = new Set(["run", "halt", "ack", "plan", "work"]);
   for (const t of ["yes", "yes do it", "yeah go ahead", "confirm", "do it", "ok", "sure", "merge pull request 5", "merge it", "merge the pull request on wayfarer mobile",
@@ -244,25 +193,6 @@ T("review: saying yes, merge or delete never becomes an action; every write asks
   assert.equal(cleanIdea("offline mode"), "offline mode");
   assert.equal(cleanIdea("---"), "");
 });
-T("ledger and log: a log line links to the run of the same project, duty and minute, and nothing else", () => {
-  const runs = [
-    {at: new Date(2026, 9, 5, 14, 3, 40).toISOString(), project: "wayfarer-mobile", duty: "shipwright", verdict: "PR"},
-    {at: new Date(2026, 9, 5, 14, 3, 5).toISOString(), project: "harvest-pipeline", duty: "shipwright", verdict: "PR"},
-    {at: new Date(2026, 9, 5, 14, 4, 1).toISOString(), project: "wayfarer-mobile", duty: "shipwright", verdict: "ERROR"}];
-  assert.equal(logMinute("[2026-10-05 14:03:11] building"), new Date(2026, 9, 5, 14, 3).getTime());
-  assert.equal(logMinute("[2026-10-05T12:03:11Z] started by dashboard"), Date.UTC(2026, 9, 5, 12, 3));
-  assert.equal(logMinute("no stamp here"), null);
-  assert.equal(runForLine("[2026-10-05 14:03:11] building", runs, "shipwright", "wayfarer-mobile"), runs[0]);
-  assert.equal(runForLine("[2026-10-05 14:03:11] building", runs, "shipwright", "harvest-pipeline"), runs[1]);
-  assert.equal(runForLine("[2026-10-05 14:03:11] building", runs, "surveyor", "wayfarer-mobile"), null);
-  assert.equal(runForLine("[2026-10-05 14:05:00] later", runs, "shipwright", "wayfarer-mobile"), null);
-  assert.equal(runForLine("[2026-10-05 14:04:59] x", runs, "shipwright", "wayfarer-mobile"), runs[2]);
-  assert.equal(runForLine("[2026-10-05 14:03:11] x", [null, {}, {at: "nope"}], "shipwright", "wayfarer-mobile"), null);
-  assert.equal(runForLine("[2026-10-05 14:03:11] x", undefined, "a", "b"), null);
-  assert.equal(stampLength("[2026-10-05 14:03:11] building"), 21);
-  assert.equal(stampLength("plain"), 0);
-  assert.equal(crumbText("shipwright", "wayfarer-mobile"), "Ledger / shipwright on wayfarer-mobile / log");
-});
 T("your day: an event on two calendars is read once; different times, all-day and untimed items are kept", () => {
   const n = new Date(2026, 9, 5, 8, 0).getTime(), at = (h, m) => new Date(2026, 9, 5, h, m).toISOString();
   const ev = [{title: "Standup", sub: "Mon 09:30 · A", at: at(9, 30)}, {title: " standup ", sub: "Mon 09:30 · B", at: at(9, 30)},
@@ -273,52 +203,6 @@ T("your day: an event on two calendars is read once; different times, all-day an
   assert.equal(ev.length, 7);                                      // the input is not changed
   assert.deepEqual(dedupeEvents([{title: "A", sub: "", at: ""}, {title: "A", sub: "", at: ""}]).length, 2);
   assert.deepEqual(dedupeEvents(undefined), []);
-});
-T("brain lists: a count and its list come from the same nodes, worst first, with a pointer for what is not connected", () => {
-  const R = {code: {name: "Code"}, world: {name: "The world"}};
-  const nodes = [
-    {id: "p:a", label: "alpha", region: "code", kind: "project", hub: true, state: "live"},
-    {id: "pr:a#1", label: "#1 fix", region: "code", kind: "pull request", parent: "p:a", state: "attn", sub: "checks failing", ref: {pr: 1, project: "a"}},
-    {id: "pr:a#2", label: "#2 add", region: "code", kind: "pull request", parent: "p:a", state: "idle"},
-    {id: "c:gmail", label: "Gmail", region: "world", kind: "connection", hub: true, state: "off", sub: "needs credentials", ref: {feed: "gmail"}},
-    {id: "c:ga4", label: "Site analytics", region: "world", kind: "connection", hub: true, state: "off", ref: {feed: "ga4"}},
-    {id: "c:slack", label: "Slack", region: "world", kind: "connection", hub: true, state: "new"},
-    {id: "c:slack:1", label: "Priya (DM)", region: "world", kind: "Slack", parent: "c:slack", state: "new"},
-    {id: "c:slack:2", label: "Lee (DM)", region: "world", kind: "Slack", parent: "c:slack", state: "idle"}];
-  const count = st => nodes.filter(n => n.state === st).length;
-  for (const st of ["attn", "live", "new", "off"]) assert.equal(listFor({kind: "state", key: st}, nodes, R).rows.length, count(st), st);
-  assert.deepEqual(listFor({kind: "state", key: "attn"}, nodes, R).rows.map(r => r.id), ["pr:a#1"]);
-  assert.equal(listFor({kind: "state", key: "attn"}, nodes, R).title, "Need you");
-  assert.equal(listFor({kind: "state", key: "attn"}, nodes, R).rows[0].source, "Code / alpha / pull request");
-  const off = listFor({kind: "state", key: "off"}, nodes, R).rows;
-  assert.equal(off.length, 2);
-  assert.equal(off.find(r => r.id === "c:gmail").doc, "README: Connecting your accounts, Gmail");
-  assert.equal(off.find(r => r.id === "c:ga4").doc, "README: Connecting your accounts, Site analytics");
-  assert.equal(docPointer({ref: {feed: "gmail"}}).startsWith("README:"), true);
-  const region = listFor({kind: "region", key: "world"}, nodes, R);
-  assert.equal(region.rows.length, 5);
-  assert.deepEqual(region.rows.slice(0, 2).map(r => r.state), ["new", "new"]);                  // worst first
-  assert.deepEqual(listFor({kind: "hub", key: "c:slack"}, nodes, R).rows.map(r => r.id), ["c:slack:1", "c:slack:2"]);
-  assert.deepEqual(listFor({kind: "hub", key: "p:a", only: "attn"}, nodes, R).rows.map(r => r.id), ["pr:a#1"]);
-  assert.deepEqual(listFor({kind: "nope"}, nodes, R), {title: "", rows: []});
-  assert.deepEqual(listFor({kind: "state", key: "live"}, undefined, undefined).rows, []);
-});
-T("brain lists: Mark all seen is remembered, only hides what was new, and a hub with another new item is new again", () => {
-  const mk = (extra = []) => [
-    {id: "c:slack", label: "Slack", hub: true, state: "new"}, {id: "c:slack:1", label: "a", parent: "c:slack", state: "new"},
-    {id: "m:1", label: "memory", state: "new"}, {id: "x:1", label: "idle", state: "idle"}, {id: "bad", label: "broken", state: "attn"}, ...extra];
-  const seen = markSeen(mk(), []);
-  assert.deepEqual(seen.slice().sort(), ["c:slack|1", "c:slack:1", "m:1"].sort());
-  const after = applySeen(mk(), seen);
-  assert.deepEqual(after.filter(n => n.state === "new").map(n => n.id), []);
-  assert.equal(after.find(n => n.id === "bad").state, "attn");                                       // needs-you is never hidden
-  const more = applySeen(mk([{id: "c:slack:2", label: "b", parent: "c:slack", state: "new"}]), seen);
-  assert.deepEqual(more.filter(n => n.state === "new").map(n => n.id).sort(), ["c:slack", "c:slack:2"]);   // a new message: hub and item are new
-  assert.equal(seenKey({id: "m:1"}, []), "m:1");
-  assert.equal(markSeen(mk(), new Set(["old"])).includes("old"), true);
-  assert.equal(markSeen(mk(), Array.from({length: 500}, (_, i) => "k" + i), 400).length, 400);
-  assert.deepEqual(applySeen(mk(), undefined).filter(n => n.state === "new").length, 3);
-  assert.equal(mk()[2].state, "new");                                                                   // the input was not changed
 });
 T("notes: ordinals, search, filters and what Helm reads out", () => {
   const notes = [{id: "a", at: "3", text: "Call the dentist", project: "", done: false}, {id: "b", at: "2", text: "Plan offline mode", project: "harvest-pipeline", done: false},
@@ -349,57 +233,6 @@ T("notes: Helm lists, marks done and promotes; the last two ask for a click; not
   assert.deepEqual(q("finish the dentist note"), {intent: "notedone", n: null, query: "dentist", confirm: true});
   assert.deepEqual(q("remember to call the dentist"), {intent: "capture", text: "call the dentist"});
   for (const t of ["delete the second note", "merge the second note", "turn the second note into a merge", "delete my notes"]) assert.ok(!["promote", "notedone", "notes"].includes(q(t).intent), t);
-});
-T("timeline: windows, filters, lanes and bins with many events, colours worst first", () => {
-  const now = Date.parse("2026-10-05T12:00:00Z"), ago = m => new Date(now - m * 60000).toISOString();
-  const ev = [{at: ago(10), project: "a", duty: "shipwright", verdict: "PR"}, {at: ago(12), project: "a", duty: "surveyor", verdict: "ERROR", detail: "tests failed"},
-    {at: ago(13), project: "a", duty: "surveyor", verdict: "DRY-RUN"}, {at: ago(400), project: "b", duty: "joiner", verdict: "CLEAN"},
-    {at: ago(2000), project: "b", duty: "joiner", verdict: "NEEDS_HUMAN"}, {at: ago(30), project: "b", duty: "dashboard", verdict: "MERGED", detail: "#9"},
-    {at: ago(20), project: "elsewhere", duty: "scout-feed", verdict: "FAILED", kind: "other"}, {at: ago(5), project: "a", duty: "x", verdict: "PR"},
-    {at: "junk", project: "a"}, null, {at: new Date(now + 3 * 3600e3).toISOString(), project: "a", duty: "future", verdict: "PR"}];
-  assert.deepEqual(["PR", "ERROR", "DRY-RUN", "NEEDS_HUMAN", "MERGED", "banana"].map(v => classOf({verdict: v})), ["good", "bad", "quiet", "warn", "merge", "warn"]);
-  assert.equal(classOf({kind: "other", verdict: "FAILED"}), "ext");              // any kind word an add-on gives its own events
-  assert.equal(select(ev, {windowKey: "6h", now}).length, 6);              // not the 400 minute one at 6h? 400 min is 6h40, so it is out
-  assert.equal(select(ev, {windowKey: "24h", now}).length, 7);
-  assert.equal(select(ev, {windowKey: "7d", now}).length, 8);
-  assert.deepEqual(select(ev, {windowKey: "7d", now}).map(e => e.at).slice(0, 2), [ago(5), ago(10)]);   // newest first
-  assert.deepEqual(select(ev, {windowKey: "7d", now, project: "b"}).map(e => e.verdict), ["MERGED", "CLEAN", "NEEDS_HUMAN"]);
-  assert.deepEqual(select(ev, {windowKey: "7d", now, verdict: "bad"}).map(e => e.verdict), ["ERROR"]);
-  assert.deepEqual(select(ev, {windowKey: "7d", now, duty: "joiner"}).length, 2);
-  assert.equal(select(ev, {windowKey: "nope", now}).length, 7);            // an unknown window is 24 hours
-  assert.deepEqual(select(undefined), []);
-  const L = buildLanes(ev, {windowKey: "24h", now, projects: ["a", "b", "c"], buckets: 24});
-  assert.deepEqual(L.lanes.map(l => l.name), ["a", "b", "c", "elsewhere"]);
-  assert.equal(L.total, 7);
-  const a = L.lanes.find(l => l.name === "a");
-  assert.equal(a.total, 4);
-  assert.equal(a.bins.length, 1);                                          // 5, 10, 12, 13 minutes ago share the newest hour
-  assert.equal(a.bins[0].n, 4); assert.equal(a.bins[0].cls, "bad"); assert.equal(a.bins[0].first.verdict, "ERROR");
-  assert.match(binText(a.bins[0], () => "12:00"), /^12:00: 4 events, 1 PR, 1 ERROR, 1 DRY-RUN|^12:00: 4 events/);
-  assert.equal(L.lanes.find(l => l.name === "c").bins.length, 0);          // a known project with no events keeps its lane
-  assert.ok(pct(a.bins[0], L.from, L.to) > 90 && pct(a.bins[0], L.from, L.to) <= 100);
-  assert.equal(buildLanes(ev, {windowKey: "24h", now, project: "b"}).lanes.length, 1);
-  assert.deepEqual(axisTicks("6h", now, () => "t").map(t => t.label), ["t", "t", "t", "t", "now"]);
-  assert.ok(CLASSES.length === 6 && WINDOWS["7d"] === 7 * 86400e3);
-});
-T("timeline: 5000 events cost the same as 50: at most one marker per bin, built in a blink", () => {
-  const now = Date.now(), ev = Array.from({length: 5000}, (_, i) => ({at: new Date(now - (i * 97 % (7 * 86400)) * 1000).toISOString(),
-    project: "p" + (i % 8), duty: "d" + (i % 5), verdict: ["PR", "ERROR", "CLEAN", "DRY-RUN"][i % 4]}));
-  const t0 = Date.now(), L = buildLanes(ev, {windowKey: "7d", now, buckets: 96}), ms = Date.now() - t0;
-  assert.equal(L.total, 5000);
-  assert.ok(L.lanes.length === 8 && L.lanes.every(l => l.bins.length <= 96 && l.bins.every(b => b.events.length <= 5)));
-  assert.equal(L.lanes.reduce((n, l) => n + l.bins.reduce((m, b) => m + b.n, 0), 0), 5000);
-  assert.ok(ms < 500, "took " + ms + " ms");
-});
-T("timeline: the Home strip is the newest 12 of runs, merges and an add-on's own events together", () => {
-  const now = Date.parse("2026-10-05T12:00:00Z"), ago = m => new Date(now - m * 60000).toISOString();
-  const runs = Array.from({length: 15}, (_, i) => ({at: ago(i * 10), project: "a", duty: "x", verdict: i === 3 ? "MERGED" : "PR"}));
-  const hz = [{at: ago(25), project: "elsewhere", duty: "job", verdict: "FAILED", kind: "other"}];
-  const strip = recentStrip(runs, hz, 12);
-  assert.equal(strip.length, 12);
-  assert.ok(strip.some(e => e.kind === "other") && strip.some(e => e.kind === "merge"));
-  assert.deepEqual(strip.slice(0, 3).map(e => e.at), [ago(0), ago(10), ago(20)]);
-  assert.deepEqual(recentStrip(undefined, undefined), []);
 });
 const SNOW = Date.parse("2026-10-05T12:00:00Z"), sago = m => new Date(SNOW - m * 60000).toISOString(), sin = m => new Date(SNOW + m * 60000).toISOString();
 const snap = (S = {}, prs = null) => ({S: {runs: [], agents: [], connectors: [], integrations: {}, ...S}, prs});
@@ -780,141 +613,6 @@ T("attention replay: the days on offer, the weights as of a day, and that day's 
   assert.deepEqual(d.map(x => x.project), ["b", "a"]); assert.equal(d[1].detail.length, 160); assert.deepEqual(AT.dayRuns(runs, "2026-01-01"), []); assert.deepEqual(AT.dayRuns(null, TODAY), []);
 });
 
-// ---- My rhythm: a concept preview from invented data (rhythm.js is pure) ----
-const rt = (day, hm, kind, project) => ({t: `${day}T${hm}`, kind, project});
-const RD = {today: "2026-10-07", events: [
-  ...["9:00", "9:15", "9:30", "9:45", "10:00", "10:15", "10:30"].map((h, i) => rt("2026-10-05", h.padStart(5, "0"), "commit", ["p1", "p1", "p1", "p2", "p2", "p1", "p1"][i])),
-  rt("2026-10-05", "14:00", "note", "p2"), rt("2026-10-05", "14:10", "run", "p2"),
-  ...["09:00", "09:10", "09:20"].map(h => rt("2026-10-06", h, "commit", "p1")),
-  ...["09:00", "09:15", "09:30", "09:45", "10:00"].map(h => rt("2026-10-07", h, "pr", "p1"))],
-  meetings: [{day: "2026-10-05", from: "11:00", to: "12:00"}, {day: "2026-10-06", from: "13:00", to: "14:00"}, {day: "2026-10-06", from: "14:30", to: "15:30"}]};
-T("rhythm: focus blocks, the day strip and the heatmap are worked out from five kinds of invented signal", () => {
-  assert.deepEqual(RH.blocks(RD, "2026-10-05"), [{from: 540, to: 635, mins: 95, n: 7, projects: 2}]);                 // the short afternoon burst is not a block
-  assert.equal(RH.blocks(RD, "2026-10-06").length, 0);                                                                  // 25 minutes is under the 30 minute minimum
-  const split = {events: [rt("2026-10-05", "10:00", "commit", "a"), rt("2026-10-05", "10:15", "commit", "a")], meetings: [{day: "2026-10-05", from: "10:05", to: "10:10"}]};
-  assert.equal(RH.blocks(split, "2026-10-05").length, 0);                                                               // a meeting between two actions ends a block
-  const st = RH.dayStrip(RD, "2026-10-05");
-  assert.deepEqual(st.segments.map(x => [x.type, x.from, x.to]), [["focus", 540, 635], ["gap", 635, 660], ["meeting", 660, 720], ["gap", 720, 900]]);
-  assert.equal(st.total, 360); assert.equal(RH.dayStrip(RD, "2026-01-01").segments.length, 0);
-  const h = RH.heatmap(RD, "2026-10-07");
-  assert.equal(h.days.length, 35); assert.equal(h.days.at(-1), "2026-10-07"); assert.equal(h.hours.length, 17);
-  const c = h.days.indexOf("2026-10-05"), r9 = h.hours.indexOf(9), r10 = h.hours.indexOf(10);
-  assert.equal(h.counts[r9][c], 4); assert.equal(h.levels[r9][c], 3); assert.equal(h.counts[r10][c], 3); assert.equal(h.levels[r10][c], 2);
-  assert.deepEqual([0, 1, 2, 3, 4, 5, 6, 9].map(RH.levelOf), [0, 1, 2, 2, 3, 3, 4, 4]);
-  assert.equal(h.total, 17);
-});
-T("rhythm: switches against the usual, the longest block, the streak and the meeting load", () => {
-  assert.equal(RH.switches(RD, "2026-10-05"), 3); assert.equal(RH.switches(RD, "2026-10-06"), 0);
-  assert.equal(RH.usualSwitches(RD, "2026-10-06"), 3); assert.equal(RH.usualSwitches(RD, "2026-10-05"), null);
-  assert.equal(RH.switchNote(0, 2), "0 switches today, your usual is 2."); assert.equal(RH.switchNote(1, 5), "1 switch today, your usual is 5."); assert.match(RH.switchNote(3, null), /no earlier day/);
-  assert.deepEqual(RH.longestBlock(RD, "2026-10-07"), {mins: 95, day: "2026-10-05", from: 540, to: 635});
-  assert.equal(RH.streak(RD, "2026-10-05", "2026-10-07"), 1); assert.equal(RH.streak(RD, "2026-10-07", "2026-10-07"), 0);
-  assert.equal(RH.streak({events: [], meetings: []}, "2026-10-07", "2026-10-07"), 0);
-  const long = (d) => ["09:00", "09:15", "09:30", "09:45", "10:00", "10:15", "10:30"].map(h => rt(d, h, "commit", "a"));
-  const sk = {events: ["2026-10-01", "2026-10-02", "2026-10-05", "2026-10-06"].flatMap(long), meetings: []};
-  assert.equal(RH.streak(sk, "2026-10-06", "2026-10-06"), 4); assert.equal(RH.streak(sk, "2026-10-04", "2026-10-06"), 2);   // the weekend neither counts nor breaks it
-  const ml = RH.meetingLoad(RD, "2026-10-07");
-  assert.equal(ml.mins, 180); assert.equal(ml.word, "3 h more than last week"); assert.equal(RH.meetingLoad({events: [], meetings: [{day: "2026-10-06", from: "9:00", to: "9:10"}]}, "2026-10-07").word, "about the same as last week");
-  assert.equal(RH.hoursText(95), "1 h 35 min"); assert.equal(RH.hoursText(60), "1 h"); assert.equal(RH.hoursText(0), "0 min");
-});
-T("rhythm: three quiet observations that only say what happened, a week picker, and odd data ignored", () => {
-  const o = RH.observations(RD, "2026-10-07");
-  assert.deepEqual(o, ["Tuesday had the most meetings.", "Tuesday was the quietest working day.", "Your longest block ran 1 h 35 min on Monday."]);
-  assert.match(RH.observations({events: [], meetings: []}, "2026-10-07")[0], /not enough/);
-  const BAD = /\b(should|try|consider|must|need to|you could|make sure|avoid|please|tip)\b/i;
-  const FORBIDDEN = /\b(apps?|websites?|typing|typed|keystrokes?|idle|screens?|screenshots?|clipboard|location|browser|tabs?|where you were|mouse)\b/i;
-  const all = [...o, ...Object.values(RH.EXPLAIN), RH.BADGE, RH.switchNote(2, 5), RH.meetingLoad(RD, "2026-10-07").word];
-  for (const t of all) { assert.ok(!BAD.test(t), t); assert.ok(!FORBIDDEN.test(t), t); assert.ok(!/[\u2014\u2013]/.test(t), t); }
-  assert.equal(RH.BADGE, "Concept preview: invented data, nothing is collected");
-  for (const k of ["heat", "block", "longest", "streak", "meetings", "switches", "strip", "observation"]) assert.ok(RH.EXPLAIN[k] && /invented/.test(RH.EXPLAIN[k]), k);
-  const w = RH.weeks(RD, "2026-10-07");
-  assert.deepEqual(w.map(x => [x.end, x.current, x.label]), [["2026-10-07", true, "Last 7 days"]]);
-  const wide = {events: [rt("2026-08-10", "09:00", "commit", "a"), rt("2026-10-07", "09:00", "commit", "a")], meetings: []};
-  const ws = RH.weeks(wide, "2026-10-07");
-  assert.equal(ws.length, 9); assert.equal(ws.at(-1).label, "Last 7 days"); assert.match(ws[0].label, / to /);
-  const odd = {events: [null, {t: 5}, {t: "x", kind: "commit"}, {t: "2026-10-07T09:00", kind: "screen"}, {t: "2026-10-07Tzz", kind: "commit"}, {t: "2026-10-07T09:00", kind: "commit", project: "a"}], meetings: [null, {day: "2026-10-07", from: "x", to: "y"}, {day: "2026-10-07", from: "10:00", to: "09:00"}]};
-  assert.equal(RH.eventsOf(odd, "2026-10-07").length, 1); assert.equal(RH.meetingsOf(odd, "2026-10-07").length, 0); assert.equal(RH.heatmap(odd, "2026-10-07").total, 1);
-  assert.equal(RH.heatmap(undefined, "2026-10-07").total, 0); assert.deepEqual(RH.weeks(undefined, "2026-10-07").length, 1);
-});
-
-// ---- My rhythm on real data: the real rules, counts of calendar blocks, a minimum volume and honest wording ----
-const REAL = {concept: false, today: "2026-10-07", rules: {gap: 44, minBlock: 20, tail: 5, switchKinds: ["commit"], minEvents: 15, minDays: 3}, badge: "Estimated from your commits, branches, notes and calendar. It cannot see reading, thinking or other work.",
-  events: [], meetings: []};
-const rev = (day, hm, kind, project) => REAL.events.push({t: `${day}T${hm}`, kind, project});
-T("rhythm (real): a focus block is a run with gaps under 45 minutes lasting at least 20, and a single event is not a block", () => {
-  const D = {...REAL, events: [rt("2026-10-05", "09:00", "commit", "a"), rt("2026-10-05", "09:40", "note", "a"), rt("2026-10-05", "10:20", "commit", "a"), rt("2026-10-05", "12:00", "commit", "a"), rt("2026-10-05", "15:30", "pr", "a"), rt("2026-10-05", "16:00", "commit", "b"), rt("2026-10-05", "16:30", "commit", "a")]};
-  assert.deepEqual(RH.blocks(D, "2026-10-05"), [{from: 540, to: 625, mins: 85, n: 3, projects: 1}, {from: 930, to: 995, mins: 65, n: 3, projects: 2}]);     // gaps of 40 join, 100 does not; the lone event at 12:00 is no block
-  assert.equal(RH.blocks({...D, events: [rt("2026-10-05", "09:00", "commit", "a")]}, "2026-10-05").length, 0);
-  assert.equal(RH.blocks({...D, events: [rt("2026-10-05", "09:00", "commit", "a"), rt("2026-10-05", "09:10", "commit", "a")]}, "2026-10-05").length, 0);   // 15 minutes is under the 20 minute minimum
-  assert.equal(RH.blocks({...D, events: [rt("2026-10-05", "09:00", "commit", "a"), rt("2026-10-05", "09:44", "commit", "a")]}, "2026-10-05").length, 1);       // 44 minutes still joins
-  assert.equal(RH.blocks({...D, events: [rt("2026-10-05", "09:00", "commit", "a"), rt("2026-10-05", "09:45", "commit", "a")]}, "2026-10-05").length, 0);       // 45 does not
-  const split = {...D, events: [rt("2026-10-05", "09:00", "commit", "a"), rt("2026-10-05", "09:30", "commit", "a")], meetings: [{day: "2026-10-05", from: "09:15", to: null}]};
-  assert.equal(RH.blocks(split, "2026-10-05").length, 0);                                                          // a meeting that starts between two events ends the block
-  assert.equal(RH.blocks({...split, meetings: []}, "2026-10-05").length, 1);
-  assert.equal(RH.blocks(RD, "2026-10-05").length, 1); assert.equal(RH.rulesOf(RD).gap, 20);                          // the demo keeps its own rules
-});
-T("rhythm (real): project switches count commits only, meetings are blocks without lengths, and a thin week says not enough yet", () => {
-  const D = {...REAL, events: [rt("2026-10-05", "09:00", "commit", "a"), rt("2026-10-05", "09:10", "note", "b"), rt("2026-10-05", "09:20", "commit", "b"), rt("2026-10-05", "09:30", "pr", "c"), rt("2026-10-05", "09:40", "commit", "a")]};
-  assert.equal(RH.switches(D, "2026-10-05"), 2);                                                                      // a to b, b to a: the note and the pull request are not commits
-  assert.equal(RH.switches({...D, rules: undefined}, "2026-10-05"), 3);                                              // the demo counts every action
-  const M = {...REAL, meetings: [{day: "2026-10-06", from: "10:00", to: null}, {day: "2026-10-06", from: "14:00", to: null}, {day: "2026-09-30", from: "11:00", to: null}]};
-  const ml = RH.meetingLoad(M, "2026-10-07");
-  assert.deepEqual([ml.mins, ml.count, ml.prevCount, ml.word], [null, 2, 1, "1 more than last week"]);
-  assert.equal(RH.meetingLoad({...M, meetings: []}, "2026-10-07").word, "about the same as last week");
-  assert.deepEqual(RH.dayStrip({...M, events: [rt("2026-10-06", "09:00", "commit", "a"), rt("2026-10-06", "09:30", "commit", "a")]}, "2026-10-06").meetingStarts, [600, 840]);
-  assert.match(RH.observations(D, "2026-10-07")[0], /not enough/);                                                    // five events on one day: no pattern is claimed
-  assert.equal(RH.enough(D, "2026-10-07"), false); assert.equal(RH.enough(RD, "2026-10-07"), true);
-  const many = {...REAL, events: ["2026-10-05", "2026-10-06", "2026-10-07"].flatMap(d => ["09:00", "09:15", "09:30", "09:45", "10:00", "10:20"].map(h => rt(d, h, "commit", "a")))};
-  assert.equal(RH.enough(many, "2026-10-07"), true); assert.ok(!/not enough/.test(RH.observations(many, "2026-10-07")[0]));
-});
-T("rhythm (real): every explanation says the rules in plain words, says what it cannot see, and uses no forbidden or instructing words", () => {
-  const E = RH.explainFor(REAL), keys = ["heat", "block", "longest", "streak", "meetings", "switches", "strip", "observation"];
-  for (const k of keys) { assert.ok(E[k], k); assert.match(E[k], /cannot see reading, thinking or other work/, k); assert.ok(!/invented/.test(E[k]), k); }
-  assert.match(E.heat, /commit of yours in a registered project, a note you added in Quarterdeck, a pull request you opened, or an agent run you started by hand/); assert.match(E.heat, /Commits that agents made under your name are left out/);
-  assert.match(E.block, /less than 45 minutes/); assert.match(E.block, /at least 20 minutes/); assert.match(E.block, /single event is not a block/); assert.match(E.block, /Only the hour of each event is kept/);
-  assert.match(E.switches, /two commits in a row/); assert.match(E.meetings, /count of blocks/); assert.match(E.meetings, /not how long it lasts/); assert.match(E.observation, /at least 15 events on 3 days/);
-  assert.match(RH.explainFor(RD).heat, /invented/); assert.equal(RH.explainFor(null).block, RH.EXPLAIN.block);
-  const BAD = /\b(should|try|consider|must|need to|you could|make sure|avoid|please)\b/i, FORBIDDEN = /\b(apps?|websites?|typing|typed|keystrokes?|idle|screens?|screenshots?|clipboard|location|browser|tabs?|where you were|mouse)\b/i;
-  for (const t of [...Object.values(E), REAL.badge, ...RH.observations(RD, "2026-10-07")]) { assert.ok(!BAD.test(t), t); assert.ok(!FORBIDDEN.test(t), t); assert.ok(!/[\u2014\u2013]/.test(t), t); }
-});
-
-// ---- My rhythm: the task timeline (what was worked on, and when) ----
-const te = (t, kind, project, label, branch) => ({t, kind, project, label, ...(branch ? {branch} : {})});
-const TD = {today: "2026-10-06", tasks: {on: true, events: [
-  te("2026-10-04T16:00", "branch", "saltpan-blog", "recipe index", "feat/recipe-index"),
-  te("2026-10-05T08:55", "branch", "quarterdeck", "focus voice", "feat/focus-voice"),
-  te("2026-10-05T09:10", "commit", "quarterdeck", "Add the focus rule"), te("2026-10-05T09:40", "commit", "quarterdeck", "Fix the gap rule"), te("2026-10-05T11:00", "commit", "quarterdeck", "Late fix"),
-  te("2026-10-05T09:30", "note", "harvest-pipeline", "Call Priya about the freeze"), te("2026-10-05T10:00", "pr", "oldapp", "Add courts page"),
-  te("2026-10-05T13:00", "run", "saltpan-blog", "surveyor, PR #12"), te("2026-10-05T14:00", "meeting", "", "Planning sync"), te("2026-10-05T15:00", "commit", "empty", "")]}};
-T("rhythm tasks: neighbouring events of one project make a block named by its latest commit, else the branch, else a pull request, run or note; never invented", () => {
-  const b = RH.taskBlocks(TD, "2026-10-05");
-  const by = n => b.filter(x => x.project === n);
-  assert.deepEqual(by("quarterdeck").map(x => [x.from, x.to, x.mins, x.label, x.source]), [[535, 585, 50, "Fix the gap rule", "commit"], [660, 665, 5, "Late fix", "commit"]]);         // the checkout at 8:55 starts the block; 100 minutes later is another block
-  assert.deepEqual([by("quarterdeck")[0].evidence[0].kind, by("quarterdeck")[0].evidence[0].label, by("quarterdeck")[0].evidence[0].outside], ["branch", "focus voice", false]); assert.equal(by("saltpan-blog")[0].evidence[0].outside, true);   // the branch he was on is shown as evidence, even from the day before
-  assert.deepEqual(by("harvest-pipeline").map(x => [x.label, x.source]), [["Call Priya about the freeze", "note"]]);
-  assert.deepEqual(by("oldapp").map(x => [x.label, x.source]), [["Add courts page", "pr"]]);
-  assert.deepEqual(by("saltpan-blog").map(x => [x.label, x.source]), [["recipe index", "branch"]]);                                                                       // a branch from the day before names a stretch with no commit
-  assert.deepEqual(by("empty").map(x => [x.label, x.source]), [["Unlabelled", "none"]]);                                                                             // there is nothing to say, so nothing is made up
-  assert.deepEqual(b.filter(x => x.kind === "meeting").map(x => [x.from, x.to, x.label]), [[840, null, "Planning sync"]]);
-  assert.deepEqual(b.map(x => x.from), [...b.map(x => x.from)].sort((p, q) => p - q));
-  assert.deepEqual(RH.blocks({...TD, events: []}, "2026-10-05"), []);                                                                                                 // the counts side is untouched
-  assert.equal(RH.taskBlocks({today: "x"}, "2026-10-05").length, 0); assert.equal(RH.taskBlocks({tasks: {on: false, events: TD.tasks.events}}, "2026-10-05").length, 0);
-  assert.equal(RH.taskBlocks({tasks: {on: true, events: [null, {t: "x"}, {t: "2026-10-05T09:00", kind: "keys", label: "a"}, {t: "2026-10-05T09:00", kind: "note"}]}}, "2026-10-05").length, 0);
-});
-T("rhythm tasks: the per project summary, the lines, and the three Helm questions answered from the same blocks", () => {
-  const b = RH.taskBlocks(TD, "2026-10-05"), sm = RH.projectSummary(b);
-  assert.equal(RH.summaryLine(sm[0]), "quarterdeck 55 min across 2 blocks"); assert.equal(RH.summaryLine({project: "p", mins: 190, blocks: 1}), "p 3 h 10 min across 1 block");
-  assert.equal(RH.blockLine(b.find(x => x.label === "Fix the gap rule")), "8:55 to 9:45 quarterdeck, Fix the gap rule"); assert.equal(RH.blockLine(b.find(x => x.kind === "meeting")), "14:00 meeting, Planning sync");
-  assert.equal(RH.workedText(TD, "2026-10-05", "morning", "2026-10-05"), "This morning: 8:55 to 9:45 quarterdeck, Fix the gap rule. 9:30 to 9:35 harvest-pipeline, Call Priya about the freeze. 10:00 to 10:05 oldapp, Add courts page. 11:00 to 11:05 quarterdeck, Late fix. That is an estimate from commits, branches, notes and the calendar.");
-  assert.match(RH.workedText(TD, "2026-10-05", "afternoon", "2026-10-06"), /^Yesterday afternoon: 13:00 to 13:05 saltpan-blog, recipe index\. 14:00 meeting, Planning sync\. 15:00 to 15:05 empty, Unlabelled\./);
-  assert.match(RH.workedText(TD, "2026-10-05", "evening", "2026-10-05"), /^Nothing is recorded for this evening\./);
-  assert.match(RH.workedText({...TD, tasks: {on: false}}, "2026-10-05", null, "2026-10-05"), /switched off/);
-  assert.equal(RH.lastTouched(TD, "saltpan-blog", "2026-10-06"), "You last touched saltpan-blog yesterday at 13:00: surveyor, PR #12. That is an estimate from commits, branches, notes and the calendar.");
-  assert.match(RH.lastTouched(TD, "ghost", "2026-10-06"), /nothing recorded for ghost/); assert.match(RH.lastTouched({today: "x"}, "quarterdeck", "2026-10-06"), /switched off/);
-  const E = RH.explainFor({concept: false, rules: {}, tasks: {on: true, events: []}}).tasks;
-  assert.match(E, /less than 45 minutes apart/); assert.match(E, /first line of the message only/); assert.match(E, /never sent to any model/); assert.match(E, /rm -f state\/rhythm-tasks.json/); assert.match(RH.explainFor(null).tasks, /invented/);
-});
-
 T("rhythm tasks: Helm understands the three questions, and a model cannot suggest them", () => {
   const c2 = {...ctx, projects: ["quarterdeck", "saltpan-blog", "wayfarer-api"]}, q = t => parseCommand(t, c2);
   assert.deepEqual(q("what was I working on this morning"), {intent: "worked", day: "today", part: "morning"});
@@ -926,97 +624,4 @@ T("rhythm tasks: Helm understands the three questions, and a model cannot sugges
   assert.equal(q("when did I last touch the garden").project, null);
   assert.equal(actionAccepted({intent: "worked"}), false); assert.equal(actionAccepted({intent: "lasttouch"}), false);
   assert.equal(ACTION_INTENTS.has("worked"), false); assert.equal(ACTION_INTENTS.has("lasttouch"), false);
-});
-
-// ---- The Helm dock: layout rules and the orb's states (pure) ----
-T("dock: wide screens dock, narrower ones start as a rail, a phone gets a sheet, and the owner's choice is remembered", () => {
-  assert.equal(DK.layoutMode(1440, null), "dock"); assert.equal(DK.layoutMode(1100, null), "dock"); assert.equal(DK.layoutMode(1099, null), "rail"); assert.equal(DK.layoutMode(901, null), "rail");
-  assert.equal(DK.layoutMode(1440, "rail"), "rail"); assert.equal(DK.layoutMode(900, "dock"), "dock"); assert.equal(DK.layoutMode(1440, "junk"), "dock");
-  assert.equal(DK.layoutMode(420, "dock"), "sheet"); assert.equal(DK.layoutMode(700, null), "sheet"); assert.equal(DK.layoutMode(701, null), "rail"); assert.equal(DK.layoutMode(0, null), "dock");
-  assert.deepEqual(["dock", "rail", "sheet"].map(DK.reservedWidth), [380, 76, 0]);                                  // the page always leaves exactly this much free, so nothing is covered
-  assert.equal(DK.toggledChoice("dock"), "rail"); assert.equal(DK.toggledChoice("rail"), "dock");
-});
-T("dock: the orb shows idle, listening, hearing you, thinking and speaking, from Helm's own state and level, and holds still for reduced motion", () => {
-  const v = (o) => DK.orbVisual(o);
-  assert.deepEqual([v({state: "idle"}).mode, v({state: "idle"}).word, v({state: "idle"}).hint], ["idle", "Idle", "Press to talk"]);
-  assert.equal(v({state: "idle", handsFree: true}).word, "Listening for Helm");
-  assert.deepEqual([v({state: "listening", level: 0}).mode, v({state: "listening", level: 0.005}).mode, v({state: "listening", level: 0.03}).mode], ["listening", "listening", "hearing"]);
-  assert.equal(v({state: "listening", level: 0.03}).word, "Hearing you");
-  assert.equal(v({state: "thinking", level: 0.5}).mode, "thinking"); assert.equal(v({state: "speaking"}).word, "Speaking"); assert.equal(v({state: "weird"}).mode, "idle");
-  assert.ok(v({state: "speaking", level: 0.1}).scale > 0 && v({state: "speaking", level: 5}).scale === 1 && v({state: "speaking", level: -1}).scale === 0 && v({state: "speaking", level: NaN}).scale === 0);
-  const still = v({state: "speaking", level: 0.5, reduced: true}); assert.deepEqual([still.animate, still.scale, still.mode], [false, 0, "speaking"]);       // the same state, a still picture
-  assert.equal(v({state: "listening", level: 0.5}).animate, true);
-});
-T("dock: Cmd or Ctrl J talks, Cmd or Ctrl Backslash collapses, and nothing else is a dock key", () => {
-  assert.equal(DK.dockKey({key: "j", metaKey: true}), "talk"); assert.equal(DK.dockKey({key: "J", ctrlKey: true}), "talk"); assert.equal(DK.dockKey({key: "\\", ctrlKey: true}), "collapse");
-  assert.equal(DK.dockKey({key: "j"}), null); assert.equal(DK.dockKey({key: "j", ctrlKey: true, shiftKey: true}), null); assert.equal(DK.dockKey({key: "j", ctrlKey: true, altKey: true}), null);
-  assert.equal(DK.dockKey({key: "k", metaKey: true}), null); assert.equal(DK.dockKey(null), null); assert.equal(DK.dockKey({}), null);
-});
-
-// ---- card reading: the safe markdown renderer ----
-// Every `<` in the output must start one of the few tags the renderer makes itself, with only the attributes it sets.
-const OKTAGS = {a: ["href", "target", "rel"], span: ["class", "aria-label"], li: ["class"], div: ["class"], p: ["class"], code: [], pre: [], strong: [], em: [], s: [], br: [], hr: [], h2: [], h3: [], h4: [], h5: [], h6: [],
-  ul: [], ol: [], blockquote: [], table: [], thead: [], tbody: [], tr: [], th: [], td: []};
-function audit(html) {
-  const left = html.replace(/<(\/?)([a-z0-9]+)((?:\s+[a-z-]+="[^"<>]*")*)\s*>/g, (all, close, tag, attrs) => {
-    assert.ok(OKTAGS[tag], "tag " + tag);
-    for (const m of attrs.matchAll(/([a-z-]+)="([^"]*)"/g)) {
-      assert.ok(OKTAGS[tag].includes(m[1]), tag + " attribute " + m[1]);
-      if (m[1] === "href") assert.match(m[2], /^(https?:\/\/|mailto:)/i);
-      if (tag === "a" && m[1] === "target") assert.equal(m[2], "_blank");
-      if (tag === "a" && m[1] === "rel") assert.equal(m[2], "noopener noreferrer");
-    }
-    if (tag === "a" && !close) assert.ok(/rel="noopener noreferrer"/.test(attrs) && /target="_blank"/.test(attrs));
-    return "";
-  });
-  assert.ok(!/[<>]/.test(left), "stray angle bracket: " + left.slice(0, 80));
-  assert.ok(!/<(script|img|iframe|object|embed|svg|style|link|meta|form|input|video|audio|base)/i.test(html));
-  return html;
-}
-T("card reading: headings, lists, done and not done boxes, code, links and tables read as plain structure", () => {
-  const h = audit(renderMarkdown("# Title\n\nSome **bold** and *soft* and `code` text with [a link](https://example.com/x?a=1&b=2).\n\n- [x] done item\n- [ ] open item\n  - nested\n\n1. one\n2. two\n\n```js\nconst a = 1 < 2;\n```\n\n| Name | Value |\n| --- | --- |\n| a | 1 |\n| b | 2 |\n"));
-  assert.match(h, /<h2>Title<\/h2>/); assert.match(h, /<strong>bold<\/strong>/); assert.match(h, /<em>soft<\/em>/); assert.match(h, /<code>code<\/code>/);
-  assert.match(h, /href="https:\/\/example\.com\/x\?a=1&amp;b=2"/); assert.match(h, /aria-label="done"/); assert.match(h, /aria-label="not done"/);
-  assert.match(h, /<li>nested/); assert.match(h, /<ol><li>one<\/li><li>two<\/li><\/ol>/); assert.match(h, /<pre><code>const a = 1 &lt; 2;<\/code><\/pre>/);
-  assert.match(audit(renderMarkdown("_soft_ and snake_case_name and 5 * 3 * 2")), /<em>soft<\/em> and snake_case_name and 5 \* 3 \* 2|<em>soft<\/em> and snake_case_name and 5 <em> 3 <\/em> 2/);
-  assert.match(h, /<table>/); assert.equal((h.match(/<tr>/g) || []).length, 3); assert.match(h, /<th>Name<\/th>/); assert.match(h, /<td>2<\/td>/);
-});
-T("card reading: hostile bodies never run and never load anything", () => {
-  const bad = [
-    "<script>alert(1)</script>", "<img src=x onerror=alert(1)>", "<a href=\"javascript:alert(1)\" onclick=\"x()\">hi</a>", "<svg onload=alert(1)>", "<iframe src=\"https://evil.example\"></iframe>",
-    "[click](javascript:alert(1))", "[click](JaVaScRiPt:alert(1))", "[click](  javascript:alert(1))", "[click](java\tscript:alert(1))", "[click](data:text/html;base64,PHNjcmlwdD5hbGVydCgxKTwvc2NyaXB0Pg==)",
-    "[click](vbscript:msgbox(1))", "[x](//evil.example/x)", "[x](/relative)", "![pixel](https://evil.example/track.png)", "![x](javascript:alert(1))", "![x](data:image/svg+xml;base64,AAAA)",
-    "<https://ok.example/a\" onmouseover=\"alert(1)>", "[x](https://ok.example/\"onmouseover=\"alert(1))", "https://ok.example/a\"onfocus=\"alert(1)", "`<script>`", "```\n<script>alert(1)</script>\n```",
-    "<<script>script>alert(1)<</script>/script>", "<div><div><div><b onmouseover=x>deep</b></div></div></div>", "<style>*{background:url(https://evil.example/x)}</style>", "<form action=https://evil.example><input name=p></form>",
-    "<!-- <script>alert(1)</script> -->", "<!--", "<!-- <!-- <!--", "&lt;script&gt;alert(1)&lt;/script&gt;", "| a |\n| - |\n| <script>x</script> |", "> <img src=x onerror=1>", "- <script>x</script>", "# <script>x</script>",
-    "<a href=\"https://ok.example\" target=\"_self\">x</a>", "<meta http-equiv=refresh content=\"0;url=https://evil.example\">", "<base href=https://evil.example/>",
-  ];
-  for (const b of bad) {
-    const h = audit(renderMarkdown(b));
-    assert.ok(!/href="(?!https?:\/\/|mailto:)/i.test(h), b);
-  }
-  assert.match(renderMarkdown("![pixel](https://evil.example/track.png)"), /<a href="https:\/\/evil\.example\/track\.png"[^>]*>image: pixel<\/a>/);   // a plain link, nothing loads
-  assert.ok(!/<a /.test(renderMarkdown("[click](javascript:alert(1))")) && /click/.test(renderMarkdown("[click](javascript:alert(1))")));
-  assert.ok((renderMarkdown(">".repeat(4000) + " deep").match(/<blockquote>/g) || []).length <= 10, "quotes nest to a fixed depth, however many > come");
-  assert.match(renderMarkdown("<script>alert(1)</script>"),/&lt;script&gt;alert\(1\)&lt;\/script&gt;/);
-  assert.equal(safeUrl("javascript:alert(1)"), ""); assert.equal(safeUrl("data:text/html,x"), ""); assert.equal(safeUrl("https://a.example/x"), "https://a.example/x"); assert.equal(safeUrl("mailto:a@b.example"), "mailto:a@b.example"); assert.equal(safeUrl("https://a b"), ""); assert.equal(mdEsc(`<"'&\``), "&lt;&quot;&#39;&amp;&#96;");
-});
-T("card reading: very long lines and a 200 KB body are cut, finish quickly and stay safe", () => {
-  const t0 = Date.now();
-  for (const b of ["a".repeat(300000), "**".repeat(100000), "[".repeat(100000), "[a](".repeat(50000), "![".repeat(60000), "<".repeat(100000), "<!--".repeat(50000), "`".repeat(100000), "* ".repeat(100000), "| a ".repeat(50000) + "\n" + "| - ".repeat(50000), "> ".repeat(50000), "https://x.example/".repeat(10000), "_".repeat(200000), "- [x] ".repeat(30000), "\n".repeat(200000), ("- a\n" + "  ".repeat(50) + "- b\n").repeat(5000)]) {
-    const h = audit(renderMarkdown(b)); assert.ok(h.length < 3000000);
-  }
-  const big = ("Line with a [link](https://example.com) and <b>tags</b> and `code` and **bold**.\n").repeat(Math.ceil(300000 / 80));
-  const h = audit(renderMarkdown(big));
-  assert.match(h, /longer than 200 KB/); assert.ok(MAX_CHARS === 200000);
-  assert.ok(Date.now() - t0 < 8000, "took " + (Date.now() - t0) + " ms");
-});
-T("card reading: the purser's requirements are split off between its marks, and an edited block is left alone", () => {
-  const body = "Intro\n\n<!-- quarterdeck:requirements -->\n## Requirements\n\n1. Cache it\n   - **Accept when:** works offline\n<!-- /quarterdeck:requirements -->\n\nTail";
-  const s = splitRequirements(body);
-  assert.equal(s.main, "Intro\n\n\n\nTail"); assert.match(s.requirements, /^## Requirements/); assert.match(s.requirements, /Accept when/);
-  const one = "Intro\n<!-- quarterdeck:requirements -->\nonly the opening mark";
-  assert.deepEqual(splitRequirements(one), {main: one, requirements: ""});
-  assert.deepEqual(splitRequirements(""), {main: "", requirements: ""}); assert.deepEqual(splitRequirements(null), {main: "", requirements: ""});
-  assert.ok(!/quarterdeck:requirements/.test(renderMarkdown(body)));
 });

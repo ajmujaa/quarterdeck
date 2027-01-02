@@ -3336,7 +3336,7 @@ def live_view(agents, projects, now=None):
     src = livework.collect(cfg, have, now=now)
     if not demo_on():
         agentsources.kick()                                  # sources added in a form: asked at most once a minute, on a background thread
-    return livework.live_work(src, agents, projects, now=now, agent_sources=agentsources.fleet_sources(), install_command="bash " + shlex.quote(str(ROOT / "bin" / "fleet-hook.sh")) + " install")
+    return livework.live_work(src, agents, projects, now=now, agent_sources=agentsources.fleet_sources(), install_command="bash " + shlex.quote(livework.lasting(ROOT / "bin" / "fleet-hook.sh")) + " install")
 
 
 def fleet_action(b):

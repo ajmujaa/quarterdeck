@@ -96,7 +96,7 @@ This starts the dashboard and opens a one-time pairing link to `http://127.0.0.1
 
 **History** lists the jobs that are over, how each ended and what it cost. **Settings** has your projects, limits, connections and add-ons. Every other page is under **More tools**, and old addresses still work. To get the long menu back, put `QUARTERDECK_UI="classic"` in `config/quarterdeck.env` in your data folder and restart the dashboard.
 
-**Running now.** Under the next action, Home (More tools, then Home) lists what is running right now across all projects, one line each: the project, the branch or worktree, which agent or duty, what it is doing in plain words, how long, and whether it is waiting for you. A *session* is a live agent process you have open in a registered repository; a *duty* is a Quarterdeck run. Sessions come from a small hook (`bin/fleet-hook.sh install`, for the registered repositories only; the line at the top of the card says when the live data was last updated, and says plainly when the hook is not installed). It records only that a turn started or finished, which agent started or stopped, and the session, worktree and branch names, so where it has no detail the line says "no detail reported". Each project's page has a **Live work** card with its worktrees, their pull requests (drafts marked) and the session or duty working in each; with All projects chosen it is the same list grouped by project. The full Fleet page is one click from both.
+**Running now.** Under the next action, Home (More tools, then Home) lists what is running right now across all projects, one line each: the project, the branch or worktree, which agent or duty, what it is doing in plain words, how long, and whether it is waiting for you. A *session* is a live agent process you have open in a registered repository; a *duty* is a Quarterdeck run. Sessions come from a small hook (`bin/fleet-hook.sh install`, or the command Settings shows in the new screens; for the registered repositories only; the line at the top of the card says when the live data was last updated, and says plainly when the hook is not installed). It records only that a turn started or finished, which agent started or stopped, the short label of that agent's task (80 characters at most), and the session, worktree and branch names, so where it has no detail the line says "no detail reported". Each project's page has a **Live work** card with its worktrees, their pull requests (drafts marked) and the session or duty working in each; with All projects chosen it is the same list grouped by project. The full Fleet page is one click from both.
 
 **Home is you; Projects is where the work is.** Home shows your day, your notes (Brain dump), the whole fleet on one timeline, what finished lately and what today has cost against your daily budget, plus one line that says how many things need you and opens Projects. It shows nothing that belongs to one project. **Projects** opens on every project together: one card each with its state, what needs you, its last run and its spend. Press Open on a card and the same place shows only that project: its facts, its Ready card, its tickets and guardrails, and its Needs you, Missions, Pull requests, Board and Ledger. The project you are looking at is the **scope**. It is in the address (`?project=<name>`) and shown at the top of every page where it means something; Home, the Brain, Spend, Connections and Settings are not about one project, so they show no scope box. An add-on's alert (Relay, for example) is listed under Add-ons on the Projects overview, never at the top of Home.
 
@@ -170,6 +170,33 @@ Each ticket has a title, a body and acceptance checks a person could try. The pl
 **What a mission can show, and what its buttons do.** A mission page tells you where a piece of work stands: Running, Awaiting you (a pull request is open), Merged (GitHub says so; Quarterdeck asks GitHub about every pull request it knows, every ten minutes and again when you open the mission), Closed, Nothing to build (the crew found it already fixed on main; this is calm, not a failure, and the reason is in plain words), or Blocked (a real stop, with its cause). A finished or stopped mission has buttons, each with a line saying what it does. **Dismiss** only hides it from the lists here; it stays in History and **Undo dismiss** brings it back. **Close the issue** (on Nothing to build) asks first, then closes the GitHub issue with a short fixed comment. **Try again** (on Blocked) asks first, then starts the same work again within the same budget and limits. **Open the pull request** and **Mark as merged** appear when GitHub says it merged. The lists have a Hide handled switch (on by default) and a count of dismissed missions, and stops older than 7 days sit in one collapsed group that does not count as needing you.
 
 **Try the whole flow without a model.** `fixtures/sample-react` is a tiny Vite and React todo app, and `bash bin/selftest-flow.sh` walks through everything above on a temporary copy of it: attach, the stack sentence, tickets drafted by a stand-in model, a cycle from a ticket on the command line and the same through the dashboard, then the local branch and the verify result. It uses no network, no real model and no GitHub, and it never touches your own data folder. Its verify command is `node --test` because the project's own `npm test` runs Vitest, which needs an install. Read the script to see each step as a command you could run yourself.
+
+## The new screens and the shared team
+
+Click **New look** in the dashboard's menu, or open `/app` on its address. The page you start on stays as it is.
+
+![Live: what needs you, the agents at work, and one job opened](images/live.png)
+
+- **Live** lists what needs you, then every agent at work with its task and how long it has been at it.
+- **A project** shows its team, what each agent works on or did last, and what the team knows about the project.
+- **Review** shows what a finished job had to do, the project's checks before and after, what the reviewer found, and the diff. You merge or discard there.
+- **History** shows one day at a time, a strip for each project.
+- **Settings** has the spending limits, light or dark, and the command that switches live work on. Without it Live stays empty.
+
+**The shared team** is nine agents for Claude Code: Router, Designer, Builder, Tester, Reviewer, Screen reviewer, Fixer, Security and Infrastructure. In a project's folder:
+
+```bash
+claude plugin marketplace add ajmujaa/quarterdeck      # once on this computer
+claude plugin install team@quarterdeck --scope local   # in each project you want it in
+```
+
+1. Open Claude Code in that folder and type `/team:setup`. It writes the project's own rules to `.claude/team.md` for you to read.
+2. Type `/team:run` followed by one sentence. The agents work on a branch, and merge only if you ask.
+3. Watch them on Live.
+
+Work counts under the folder Claude Code was opened in. A window opened in one project that changes another one shows up under the first.
+
+To switch the team off in a project: `claude plugin uninstall team@quarterdeck --scope local`.
 
 ## The crew and what each does
 

@@ -41,14 +41,24 @@ def settings_path():
     return Path(os.environ.get("CLAUDE_SETTINGS_FILE") or Path(os.path.expanduser("~")) / ".claude" / "settings.json")
 
 
+def lasting(path):
+    """The same file by a path that outlives an update: Homebrew's own link, not its folder with the version in the name."""
+    return re.sub(r"/Cellar/([^/]+)/[^/]+/", r"/opt/\1/", str(path), count=1)
+
+
+def hook_there(command):
+    """The command is the Quarterdeck hook script and that file still exists (an update or a moved folder can leave a dead path behind)."""
+    return str(command or "").endswith(HOOK_NAME) and os.path.isfile(os.path.expanduser(command.removeprefix("bash ")))
+
+
 def hook_installed(settings=None):
-    """True when the settings file lists the Quarterdeck hook script as a command. Reads one file; never throws."""
+    """True when the settings file lists the Quarterdeck hook script, one that is there, as a command. Never throws."""
     try:
         doc = json.loads(Path(settings or settings_path()).read_text())
         for entries in (doc.get("hooks") or {}).values():
             for entry in entries if isinstance(entries, list) else []:
                 for h in entry.get("hooks") or [] if isinstance(entry, dict) else []:
-                    if isinstance(h, dict) and str(h.get("command") or "").endswith(HOOK_NAME):
+                    if isinstance(h, dict) and hook_there(h.get("command")):
                         return True
     except (OSError, ValueError, AttributeError, TypeError):
         pass

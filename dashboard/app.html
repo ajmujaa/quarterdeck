@@ -814,7 +814,7 @@ document.addEventListener("submit", e => {      /* the jump box: the name as typ
 });
 document.addEventListener("keydown", e => {      /* keys only move and open. Nothing that spends, stops or removes is ever one key away */
   if((MOD === "⌘" ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "k"){ e.preventDefault(); if(D && !$("#jump").open && !$("#ask").open) jump(); return; }
-  if(!D || e.metaKey || e.ctrlKey || e.altKey || e.target.closest("input, textarea, select, dialog")) return;
+  if(!D || e.metaKey || e.ctrlKey || e.altKey || $("dialog[open]") || e.target.closest("input, textarea, select")) return;      /* while a question is open, its keys are the only ones */
   const [v, x] = route(), d = {j: 1, k: -1, ArrowDown: 1, ArrowUp: -1}[e.key];
   if(v === "live" && d && (e.key.length === 1 ? keys() && (e.target === document.body || e.target.closest(".list, .detail h2")) : e.target.closest(".list"))){ const id = LIVE[LIVE.indexOf(sel) + d]; if(!id) return; e.preventDefault(); sel = id; history.replaceState(history.state, "", to("live", id)); draw(true); document.getElementById("i-" + id)?.focus(); }
   else if(e.key === "Escape"){ if(v === "job") location.hash = wayBack(x)[1]; else if(v === "live" && picked) acts.back(); else if(v === "brain" && (B.pick || B.list)) acts.bclose(); }

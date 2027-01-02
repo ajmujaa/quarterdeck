@@ -154,10 +154,12 @@ async function dialog(name, sel, open, on) {
   for (const x of await page.evaluate(inPage)) add(x.rule, name + ": " + x.where, x.detail, on);
   await axNames(on);
   const was = await page.evaluate(() => window.__opener?.isConnected && window.__opener);
+  await page.evaluate(() => { document.querySelector("#page")._h = document.querySelector("#nav")._h = ""; draw(); });      // news arrives while the question is open: the button behind it must still be there afterwards
   for (let i = 0; i < 8; i++) { await page.keyboard.press("Tab"); if (await page.evaluate(s => { const a = document.activeElement; return a && a !== document.body && !a.closest(s); }, sel)) { add("dialogs", name, "Tab reaches the page behind it", on); break; } }
   await page.keyboard.press("Escape"); await page.waitForTimeout(150);
   if (await isOpen()) add("dialogs", name, "Esc does not close it", on);
-  else if (was && !(await page.evaluate(() => document.activeElement === window.__opener))) add("dialogs", name, "focus does not go back to what opened it", on);
+  else if (was && !(await page.evaluate(() => { const which = e => e.dataset.do || e.getAttribute("href"); return !!which(window.__opener) && which(document.activeElement) === which(window.__opener); })))      // the same control: a later redraw may have made a new copy of it
+    add("dialogs", name, "focus does not go back to what opened it", on);
 }
 async function dialogs(on) {
   const mac = await page.evaluate(() => MOD === "\u2318");

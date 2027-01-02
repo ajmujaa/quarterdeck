@@ -723,6 +723,7 @@ function draw(force){
   if($("#gate").hidden === false) return;
   $("#wait").hidden = true;
   if(!D){ if(failed){ $("#shell").hidden = false; $("#page").innerHTML = `<main><div class="empty"><h1>Quarterdeck could not be read</h1><p>${esc(failed)}</p><div class="btns">${btn("Try again", "reload", "main")}</div></div></main>`; } return; }
+  if(!force && $("dialog[open]")) return;      // what opened the question stays in place, so Escape gives the keyboard back to it
   const el = document.activeElement, id = el && el.id, typing = el && el.matches("#page :is(input, textarea, select)");
   const at = el && (id ? "#" + CSS.escape(id) : el.dataset.do ? `[data-do="${CSS.escape(el.dataset.do)}"]` : el.matches("a[href]") ? `a[href="${CSS.escape(el.getAttribute("href"))}"]` : el.matches(".detail h2") ? ".detail h2" : el.matches("#page h1") ? "h1" : ""), box = el && el.closest("#nav") ? "#nav " : "#page ";
   const keep = PANES.map(s => { const e = $(s); return e ? [e.scrollTop, e.scrollLeft] : [0, 0]; }), put = () => PANES.forEach((s, i) => { const e = $(s); if(e){ e.scrollTop = keep[i][0]; e.scrollLeft = keep[i][1]; } });

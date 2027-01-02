@@ -155,7 +155,7 @@ if shutil.which("node"):
     J = {"jobs": [job("a", "needs", ["answer"]), job("b", "progress", [])], "projects": [{"name": "shop", "on": True}], "drafting": [], "draft_errors": {}, "spent": 1, "budget": 2, "request_limit": 9,
          "drafts": [{"id": "1", "project": "shop", "estimate": {"ceiling": 5}, "tickets": [{"title": "t", "body": "One. Two.", "acceptance": ["c"]}]}]}
     stub = """globalThis.CSS = {escape: x => x}; const els = {}, mk = () => ({innerHTML: "", textContent: "", classList: {}, style: {}, focus(){}, matches: () => false}); const seen = [];
-globalThis.document = {querySelector: s => els[s] ??= mk(), getElementById: () => null, addEventListener(){}, activeElement: null, hidden: true};
+globalThis.document = {querySelector: s => s === "dialog[open]" ? null : els[s] ??= mk(), getElementById: () => null, addEventListener(){}, activeElement: null, hidden: true};
 globalThis.location = {hash: "", pathname: "/app"}; globalThis.on = {}; globalThis.addEventListener = (k, f) => { on[k] = f; }; globalThis.scrollY = 0; globalThis.scrollTo = () => {}; globalThis.sessionStorage = {getItem: () => ""};
 globalThis.history = {state: null, replaceState(s){ this.state = s; }, pushState(){}}; globalThis.getSelection = () => ({isCollapsed: true}); const kept = {}; globalThis.localStorage = {getItem: () => null, setItem(k, v){ kept[k] = v; }, removeItem(){}}; globalThis.fetch = async p => ({status: 200, ok: true, json: async () => ANSWER(p)});
 """

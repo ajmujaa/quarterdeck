@@ -191,7 +191,7 @@ claude plugin install team@quarterdeck --scope local   # in each project you wan
 ```
 
 1. Open Claude Code in that folder and type `/team:setup`. It writes the project's own rules to `.claude/team.md` for you to read.
-2. Type `/team:run` followed by one sentence. The agents work on a branch and never merge.
+2. Type `/team:run` followed by one sentence. The agents work on a branch, and merge only if you ask.
 3. Watch them on Live.
 
 Work counts under the folder Claude Code was opened in. A window opened in one project that changes another one shows up under the first.

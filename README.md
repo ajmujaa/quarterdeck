@@ -97,7 +97,7 @@ claude plugin marketplace add ajmujaa/quarterdeck      # once on this computer
 claude plugin install team@quarterdeck --scope local
 ```
 
-Then, in Claude Code, `/team:run` followed by one sentence starts a piece of work, and `/team:setup` writes the project's own rules to `.claude/team.md`. The agents work on a branch and never merge. A project that has agents of its own keeps using those.
+Then, in Claude Code, `/team:run` followed by one sentence starts a piece of work, and `/team:setup` writes the project's own rules to `.claude/team.md`. The agents work on a branch, and merge only if you ask. A project that has agents of its own keeps using those.
 
 The team works in your own Claude Code window. The crew (purser, shipwright, surveyor and the others) does the jobs you start from the dashboard.
 

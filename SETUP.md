@@ -79,15 +79,15 @@ qtdeck dashboard
 This opens a one-time pairing link to `http://127.0.0.1:7878` in your browser. The server listens on your own machine only.
 
 - The link works once and is good for five minutes. A tab opened without it says how to get a new one: `qtdeck dashboard link` prints a fresh link, for example to pair a second browser.
-- The first-run screen lists what this machine has and lacks, the same as `doctor`, with a Copy button on each fix.
-- **Look around in Demo** fills the dashboard with invented data. Use it to see every page before you connect anything.
+- The first time it opens on **Set up Quarterdeck**: what this computer has and lacks, the same as `doctor`, with a Copy button on each fix. **Check again** reads it again, **Add your first project** goes on to step 6.
+- To see every page with made-up projects before you add your own, take the [tour](https://quarterdeckhq.com/tour/).
 - To stop it: `qtdeck dashboard stop`. Keep the terminal or the process running while you use it.
 
 ## 6. Attach your first project
 
 Attaching is onboarding. It reads the folder, says what it found, and registers the project only when you say so.
 
-In the dashboard: **Add a project**, paste a folder path such as `~/Projects/my-app`, press **Scan**. Or from a terminal:
+In the dashboard open **Settings**, paste a folder path such as `~/Projects/my-app` under **Add a project**, press **Look at the folder**, read what it found, then **Add this project**. Or from a terminal:
 
 ```bash
 qtdeck attach ~/Projects/my-app            # shows what it found and proposes a set-up; changes nothing
@@ -132,7 +132,7 @@ The model only reads. The script posts the comment. Merging stays yours; no agen
 
 2. Know whose pull requests it reads. By default only the repository's owner, members and collaborators. Pull requests from strangers on a public repo are skipped, because their text goes to the model and costs money. To review everyone's, set `QUARTERDECK_REVIEW_AUTHORS="all"` in your config file, and set a daily spend limit first (step 10).
 
-3. Make it run on a timer: in the dashboard open **Projects, Operations**, press **New schedule**, choose your project and the `surveyor` duty, set **every** to `10m`, and tick **Apply**. A schedule never starts new work once the day's spend limit is reached.
+3. Make it run on a timer: in the dashboard open **Settings, On a schedule** and press **New schedule**. Choose your project, **Review each new pull request**, **Every 10 minutes**, and that it may **write**. You can pause or remove it in the same place. A schedule never starts new work once the day's spending limit is reached.
 
 Other reviewers you can run on a pull request the same way: `marshal` (security), `joiner` (interface), `inspector` (does it do what it claims), `quartermaster` (dependencies). `qtdeck duties` lists them all.
 
@@ -142,7 +142,7 @@ Agents work better when the important choices are written down. Quarterdeck keep
 
 When a project has no records, the Decisions line of its checklist says so. Then:
 
-1. **Ask for suggestions.** In the dashboard, open the project, open the Decisions line and press **Suggest decisions**. Or:
+1. **Ask for suggestions.**
 
    ```bash
    qtdeck run my-app logkeeper --suggest
@@ -152,7 +152,7 @@ When a project has no records, the Decisions line of its checklist says so. Then
 
 2. **Give the reason.** The code shows what was chosen, not why. Each suggestion asks the one question only you can answer. The agent never invents the reason.
 
-3. **Record the ones you want.** In the dashboard write your reason in the box and press **Record this**. Or:
+3. **Record the ones you want.**
 
    ```bash
    qtdeck run my-app logkeeper --pick 2 --why "Keys are regulated, we never hold them." --apply
@@ -168,17 +168,17 @@ You can also write a decision in your own words and record it: `qtdeck run my-ap
 
 ## 10. Set your spend limits
 
-In the dashboard open **Settings, Spend limits**. Three amounts in dollars:
+In the dashboard open **Settings, Spending limits**. Three amounts in dollars:
 
 | Limit | Default | Meaning |
 | --- | --- | --- |
-| Per call | $6 | One model call is stopped at this amount. |
-| Per cycle | $15 | One whole cycle (ticket to branch) stops here. |
-| Per day, automatic work | $120 | Queued and scheduled work starts nothing new once today's spend reaches this. A run you start by hand is not stopped by it. |
+| Most for one step of a job | $6 | One model call is stopped at this amount. |
+| Most for one job | $15 | One whole job (ticket to branch) stops here. |
+| Most in one day | $120 | Queued and scheduled work starts nothing new once today's spend reaches this. A run you start by hand is not stopped by it. |
 
-The per-call limit cannot be more than the per-cycle limit. An empty box goes back to the default. A value above the default is marked. The limits are saved to `config/quarterdeck.env` in your data folder.
+The limit for a step cannot be more than the one for a job. An empty box goes back to the default. A value above the default is marked. The limits are saved to `config/quarterdeck.env` in your data folder.
 
-Who pays: by default your Claude plan. `qtdeck billing` shows each duty's setting, and `qtdeck keys set anthropic` stores an API key if you would rather bill one. The API key has its own daily cap, in the same card. `qtdeck spend` shows where the money went.
+Who pays: by default your Claude plan. `qtdeck billing` shows each duty's setting, and `qtdeck keys set anthropic` stores an API key if you would rather bill one. The API key has its own daily cap (`qtdeck billing cap daily 20`). `qtdeck spend` shows where the money went.
 
 ## 11. Your config file
 
@@ -191,6 +191,8 @@ QUARTERDECK_PROJECT_ROOTS="/Users/you/Projects:/Volumes/work"
 ```
 
 ## 12. Say what you want built
+
+In the dashboard open **New work**, choose the project, write one sentence and press **Draft it**. Read the draft, press **Start work**, and watch it on **Live**. Or from a terminal:
 
 ```bash
 qtdeck ticket new my-app "a page with a counter and a reset button"   # drafts one to five tickets; files nothing
@@ -217,7 +219,7 @@ qtdeck cycle my-app --issue 12                                        # one issu
 | --- | --- |
 | `doctor` lists a missing tool | Run the command it prints, then `doctor` again. |
 | The page says it is not paired | Run `qtdeck dashboard link` and open the new link within five minutes. |
-| "Today's budget is spent" | The per-day limit is reached. Raise it in Settings, Spend limits, or wait until tomorrow. Hand-started runs still work. |
+| "Today's budget is spent" | The per-day limit is reached. Raise it in Settings, Spending limits, or wait until tomorrow. Hand-started runs still work. |
 | A project command is refused on Linux | Install `bubblewrap`. Without a sandbox, project commands do not run. |
 | "no suggestions yet" when you pick | Run `--suggest` first. |
 | The surveyor reviewed nothing | It reviews each pull request once per commit and skips drafts, bots and (by default) strangers. `qtdeck runs 5` shows its verdict. `ERROR` with "could not check out the head" means the fetch from `origin` failed; "the head moved" means someone pushed just then. Either way nothing was reviewed or posted: run it again. |

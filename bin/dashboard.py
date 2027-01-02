@@ -3367,6 +3367,7 @@ def settings_view():
         "packs": [{k: x[k] for k in ("id", "label", "status")} for x in _packs_mod.load()],
         "billing": _billing.summary(),                   # modes, caps and whether the API key is stored; never the key
         "limits": limits_view(), "schedules": _safe(schedules_view, []),
+        "duties": {n: v.get("duties") or [] for n, v in (read_json(PROJECTS_FILE, {}) or {}).items() if isinstance(v, dict)},      # what each project may run: the page offers these for a schedule
     }
 
 
@@ -3457,10 +3458,10 @@ class BodyError(Exception):
 def csp(nonce=None):
     """The page's Content-Security-Policy. Scripts run only from this server's own files, plus the page's own inline scripts by their
     per-response nonce. Nothing is allowed to load from another site, to be framed, to submit a form anywhere, or to set a base URL.
-    Relaxations, each deliberate: style-src 'unsafe-inline' (Shoelace sets styles on its parts and the page styles by attribute; styles
-    cannot run code), img-src data: (the favicon and Shoelace's inline icons are data: images), connect-src data: (Shoelace reads those same inline icons back with fetch(); a data: URL holds its own bytes and reaches no host)."""
+    Relaxations, each deliberate: style-src 'unsafe-inline' (the page styles by attribute; styles cannot run code), img-src data: (the
+    favicon and the arrow of a select are data: images)."""
     return ("default-src 'self'; script-src 'self'" + (f" 'nonce-{nonce}'" if nonce else "") + "; style-src 'self' 'unsafe-inline'; "
-            "img-src 'self' data:; font-src 'self'; connect-src 'self' data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'")
+            "img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'")
 
 
 def connection_test(sid, label, timeout=180):

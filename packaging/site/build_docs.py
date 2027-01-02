@@ -24,7 +24,7 @@ DOCS = [
 ]
 SLUG = {name: slug for name, slug, _ in DOCS}
 # repository images the docs show, and the copy of each that the site ships
-IMAGES = {"images/live.png": "/assets/live.jpg", "images/home.png": "/assets/home.jpg", "images/fleet.png": "/assets/fleet.jpg", "images/connections.png": "/assets/connections.jpg", "images/brain.png": "/assets/brain-wide.jpg"}
+IMAGES = {"images/live.png": "/assets/live.jpg", "images/project.png": "/assets/project.jpg", "images/brain.png": "/assets/brain-wide.jpg"}
 
 CSS = """
 .doc{max-width:760px;margin:0 auto;padding:56px var(--gut) 72px;color:#c9d4ec;line-height:1.7;font-size:17px}

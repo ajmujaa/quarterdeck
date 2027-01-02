@@ -1,12 +1,11 @@
 #!/bin/bash
-# Guardrails you can edit: bin/guardrails.py, `qtdeck guardrail`, the dashboard's /api/guardrails and /api/project/guardrails, and the card on a project's page.
+# Guardrails you can edit: bin/guardrails.py, `qtdeck guardrail`, the dashboard's /api/guardrails and /api/project/guardrails.
 # Everything runs in a throwaway Quarterdeck (the program tree is copied, the data folder is a temp folder with the .quarterdeck-home marker, HOME is a temp folder)
 # against the fake provider and a real dashboard on a free port, paired through its one-time link. No network, no real model, no GitHub.
 #
 #   1  the library and the command line: listing, add, remove, move, the limits, what is refused, the locked rules, 0600, the log
 #   2  the text the crew receives: the same bytes as a recorded prompt of a real duty and as lib.sh's own function
 #   3  the API against a paired dashboard: shapes, the round trip, locked rules, who may write, Demo mode
-#   4  the page, in a headless browser (skipped, saying so, when this machine has none)
 ST_PROVIDER=fake
 source "$(dirname "${BASH_SOURCE[0]}")/selftest-lib.sh"
 st_init marshal

@@ -1,8 +1,8 @@
 # 0015. One shared team of nine agents, and new screens built around projects
 
-Status: accepted
+Status: accepted. Where it speaks of the old page beside the new screens, 0016 replaces it: the new screens are the only page.
 Date: 2026-12-31
-Paths: team/, .claude-plugin/, bin/team.py, bin/fleetview.py, bin/work.py, dashboard/app.html, dashboard/index.html, dashboard/assets/brain.js, bin/dashboard.py, bin/forbidden_signals.py
+Paths: team/, .claude-plugin/, bin/team.py, bin/fleetview.py, bin/work.py, dashboard/app.html, dashboard/assets/brain.js, bin/dashboard.py, bin/forbidden_signals.py
 Keywords: team, plugin, agents, live, map, project page, /app, team.md, links, review, settings, copy button, clipboard, theme, brain, history, font, Geist, system font, monospace, wide screen, sign-in
 
 ## What was chosen

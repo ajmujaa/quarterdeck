@@ -222,14 +222,14 @@ def load_env(label="default"):
     except keychain.KeychainError as e:
         raise IntegrationError(f"the credential store is the macOS Keychain: {e}")
     if not out:
-        raise IntegrationError("needs credentials: none are saved in the macOS Keychain" + (f" for the account {label}" if label != accounts.DEFAULT else "") + " (Connections page)")
+        raise IntegrationError("needs credentials: none are saved in the macOS Keychain" + (f" for the account {label}" if label != accounts.DEFAULT else "") + ": run qtdeck connect")
     return out
 
 
 def read_env_file():
     p = env_path()
     if not p.is_file():
-        raise IntegrationError(f"needs credentials: none saved yet. Paste them on the Connections page, or create ~/.config/quarterdeck/{ENV_NAME} (see the README)")
+        raise IntegrationError(f"needs credentials: none saved yet. Run qtdeck connect with the service's name, or create ~/.config/quarterdeck/{ENV_NAME} (see the README)")
     if p.stat().st_mode & 0o077:
         raise IntegrationError(f"~/.config/quarterdeck/{ENV_NAME} is readable by others: run chmod 600 on it")
     out = {}

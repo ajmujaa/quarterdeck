@@ -642,7 +642,11 @@ assert r.returncode == 2 and "lowercase letters, digits and dashes, at most 24" 
 r = go("nosuchservice")
 assert r.returncode == 2 and "no service called" in r.stderr
 r = go("calendar", "--account", "work")
-assert r.returncode == 0 and "needs nothing entered here" in r.stdout
+assert r.returncode == 0 and "needs nothing entered here" in r.stdout and "bash tools/agenda/build.sh" in r.stdout and "switched on" not in r.stdout
+r = go("macmail")
+assert r.returncode == 0 and "1. Open the Mail app" in r.stdout and common.load_config()["sources"]["macmail"]["enabled"] is True, (r.stdout, r.stderr)
+r = go("remove", "macmail", "--yes")
+assert r.returncode == 0 and common.load_config()["sources"]["macmail"]["enabled"] is False, (r.stdout, r.stderr)
 r = go("remove", "gmail", "--account", "work")
 assert r.returncode == 2 and "--yes" in r.stderr and "cid-piped-1" in env_text(), "no terminal and no --yes: nothing removed"
 r = go("remove", "gmail", "--account", "work", "--yes")

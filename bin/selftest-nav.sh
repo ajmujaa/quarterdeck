@@ -11,7 +11,7 @@
 source "$(dirname "${BASH_SOURCE[0]}")/selftest-lib.sh"
 st_init
 cp -R "$REAL"/bin/. "$T/bin/"; rm -rf "$T/bin/__pycache__" "$T/bin/integrations/__pycache__"
-cp -R "$REAL/dashboard" "$T/dashboard"; cp -R "$REAL/packs" "$T/packs"
+cp -R "$REAL/dashboard" "$T/dashboard"; cp -R "$REAL"/duties/. "$T/duties/"; cp -R "$REAL/packs" "$T/packs"
 mkdir -p "$T/home" "$T/state/panels" "$T/state/cycles" && export HOME="$T/home" XDG_CONFIG_HOME="$T/home/.config"
 export QUARTERDECK_HOME="$T" T REAL PYTHONDONTWRITEBYTECODE=1; touch "$T/.quarterdeck-home"
 DASH=""
@@ -21,7 +21,7 @@ trap '[ -z "$DASH" ] || kill "$DASH" 2>/dev/null; [ -n "${QD_KEEP:-}" ] || rm -r
 git init -q "$T/alpha-app"; git init -q "$T/beta-api"
 printf '{"brain": true, "helm": true, "social": true}' > "$T/config/addons.json"        # the built-in add-ons on, as in a data folder from before
 cat > "$T/config/projects.json" <<JSON
-{"alpha-app": {"repo": "x/alpha-app", "path": "$T/alpha-app", "summary": "a made-up app", "default_branch": "main", "duties": ["panel"], "guardrails": [], "verify": "true", "cycle": true},
+{"alpha-app": {"repo": "x/alpha-app", "path": "$T/alpha-app", "summary": "a made-up app", "default_branch": "main", "duties": ["panel", "surveyor"], "guardrails": [], "verify": "true", "cycle": true},
  "beta-api": {"repo": "x/beta-api", "path": "$T/beta-api", "summary": "a made-up api", "default_branch": "main", "duties": ["panel"], "guardrails": [], "verify": "true"}}
 JSON
 python3 - <<'PY'

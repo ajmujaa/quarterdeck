@@ -8,6 +8,8 @@ Quarterdeck's Fleet view and the "Running now" strip show the agents it can see.
 | 2 | Fill in a form on the Connections page | A read-only source polled from a small JSON API | [Level 2](#level-2-an-agent-source-you-add-in-a-form) |
 | 3 | Write a small add-on | Your own alerts, timeline events and buttons | [Level 3](#level-3-write-an-add-on) |
 
+> Since 0.5.0 these sources are recorded, but no page shows them: the Fleet and Connections pages went with the old dashboard. Ticket [#313](https://github.com/ajmujaa/quarterdeck/issues/313) brings them to Live and History, and the form of Level 2 back. Where this page names Fleet, Home or Connections, it describes 0.4.0.
+
 Everything here is read-only toward your agents, and nothing here collects keystrokes, your screen, apps or sites, the clipboard, your location, or files outside the projects you registered and the data folder.
 
 ## Level 1: report with one line

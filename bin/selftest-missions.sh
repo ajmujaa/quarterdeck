@@ -9,8 +9,7 @@
 #   2  NO_CHANGE is state "nothing" with the reason in plain words; it is not blocked, not counted as needing you; the old-mission grouping with fixed dates
 #   3  the actions are refused unpaired (401), with a wrong token or origin (403), without confirm where it is needed (400) and in Demo mode (400)
 #   4  each action does what it says and nothing more: dismiss and undo, close the issue, try again, mark as merged
-#   5  the page, in a headless browser (skipped, saying so, when this machine has none)
-# QD_KEEP=1 keeps the throwaway folder; QD_KEEP_SHOTS=<folder> copies the pictures the page checks take there.
+# QD_KEEP=1 keeps the throwaway folder.
 ST_PROVIDER=fake
 source "$(dirname "${BASH_SOURCE[0]}")/selftest-lib.sh"
 st_init planner purser panel shipwright

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""qtdeck connect: connect a service, one account at a time, from the terminal. The same store and the same rules as the Connections page.
+"""qtdeck connect: connect a service, one account at a time, from the terminal. The dashboard has no page for it yet (ticket #298).
 
   connect.py list                                       every service and every account: its state and when it last refreshed (never a value)
   connect.py <service> [--account <label>]              ask for each credential of that account, save it, switch the account on, say what to do next
@@ -76,18 +76,29 @@ def _ask(c, who, have, secret_ok=True):
     return sys.stdin.readline().strip()
 
 
+def steps(s):
+    for n, line in enumerate(s["steps"], 1):
+        say(f"  {n}. " + line.replace("{data_folder}", str(common.HOME)))
+
+
 def cmd_connect(argv):
     pos, label, _ = _parse(argv)
     if len(pos) != 1:
         raise ValueError(NO_ARG_SECRET if len(pos) > 1 else "usage: qtdeck connect <service> [--account <label>] | list | remove <service> [--account <label>]")
     s = _service(pos[0])
     if s["local"] or not s["credentials"]:
-        say(f"{s['label']} needs nothing entered here. {s['what']} Follow its steps on the Connections page.")
+        say(f"{s['label']} needs nothing entered here. {s['what']}")
+        steps(s)
+        if not s["local"]:                       # a local helper is on as soon as it is installed; the others have a switch
+            manifest.set_enabled(s["id"], True)
+            say(f"{s['label']} is switched on. To stop it: qtdeck connect remove {s['id']}")
         return 0
     if label != accounts.DEFAULT:
         manifest.add_account(s["id"], label)
     have = manifest.env_keys(label)
     who = s["label"] + ("" if label == accounts.DEFAULT else f", {label} account")
+    if not any(c["key"] in have for c in s["credentials"]):
+        steps(s)                                 # the first time: where each value comes from, before it is asked for
     changed = 0
     for c in s["credentials"]:
         v = _ask(c, who, c["key"] in have)

@@ -95,6 +95,13 @@ try {
   ok("  Resume says it costs money and does nothing on Escape; on yes it runs again; Remove asks too, and takes the row away", /costs money/.test(t1) && /paused/.test(r1[0]) && t2 === t1 && !/paused/.test(r2[0]) && /no longer start by itself/.test(t3) && r3.length === 1, JSON.stringify([t1, r1, r2, t3, r3]));
   await page.click('[data-do="sched|s1|pause"]'); await sleep(900);
   ok("  Pause stops it at once, without a question", /paused/.test((await rows())[0]) && !(await page.evaluate(() => document.querySelector("#ask").open)));
+  await page.click('[data-do="sform"]'); await page.selectOption("#t-project", "beta-api"); await sleep(200);
+  const jobs = () => page.evaluate(() => [...document.querySelectorAll("#t-what option")].map(o => o.textContent).join()), only = await jobs();
+  await page.selectOption("#t-project", "alpha-app"); await sleep(200); const both = await jobs();
+  await page.selectOption("#t-what", "surveyor"); await page.selectOption("#t-every", "10m"); await page.selectOption("#t-write", "1"); await shot("02-schedule");
+  const t4 = await ask('[data-do="sadd"]', false), r4 = await rows(), t5 = await ask('[data-do="sadd"]', true), r5 = await rows();
+  ok("  New schedule offers only what the project may run, says what it costs, and does nothing on Escape; on yes it is in the list and the form is gone", only === "Hold a design panel" && both === "Review each new pull request,Hold a design panel"
+    && /Review each new pull request, in alpha-app, every 10 minutes\. Each time costs money/.test(t4) && r4.length === 1 && t5 === t4 && r5.length === 2 && r5.some(r => /^Surveyor.*alpha-app\. Every 10 minutes, next in (9|10) min\. It may write\./.test(r)) && !(await page.$("#t-what")), JSON.stringify([only, both, t4, r4, r5]));
   await shot("02-settings");
 
   // ---- every page at a desk width, a phone width and a wide screen. The Brain is left out: it needs a graphics card, which a test machine may not have ----

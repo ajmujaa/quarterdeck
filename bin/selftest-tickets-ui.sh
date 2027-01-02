@@ -1,5 +1,5 @@
 #!/bin/bash
-# Tickets on the dashboard: the New ticket box, the drafts, filing, the ways forward for a project with no GitHub repo, and a mission started from a ticket.
+# Tickets through the dashboard's API: the drafts, filing, the ways forward for a project with no GitHub repo, and a mission started from a ticket.
 # A real dashboard runs on a free port in a throwaway Quarterdeck (the program tree is copied, the data folder is a temp folder with the
 # .quarterdeck-home marker, HOME is a temp folder), paired through its one-time link. The model is the fake provider (providers/fake.sh), gh is a
 # stand-in that records every call, git is a real throwaway repository with a bare "origin". No network, no real model, no GitHub account.
@@ -11,8 +11,7 @@
 #   5  POST /api/repo: set; create (not signed in, signed in, the push is its own flag); no token in any answer
 #   6  POST /api/cycle/start with a ticket: the opt-in, the confirm, the budget, the detached run; the mission list and the mission view
 #   7  Demo mode: every new action answers with a plain message and does nothing; the made-up tickets read through the same shapes
-#   8  the page, in a headless browser (skipped, saying so, when this machine has none)
-# QD_KEEP=1 keeps the throwaway folder; QD_KEEP_SHOTS=<folder> copies the pictures the page checks take (every state of the new cards) there.
+# QD_KEEP=1 keeps the throwaway folder.
 ST_PROVIDER=fake
 source "$(dirname "${BASH_SOURCE[0]}")/selftest-lib.sh"
 st_init planner purser panel shipwright

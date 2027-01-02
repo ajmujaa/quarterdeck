@@ -225,7 +225,7 @@ if [ "$MODE" = plan ]; then base_worktree "panel-$PROJECT-${ISSUE:-ticket$TICKET
 
 tx() { local t; t="$(mktemp)"; jq "$@" "$TX" > "$t" && mv "$t" "$TX"; }
 # A seat's model: QUARTERDECK_MODEL_SEAT_<NAME> (Settings, per seat; NAVAL_ARCHITECT for naval-architect) wins over the crew file's `model:`.
-# Every call is booked under its seat (QUARTERDECK_SEAT), so the Spend view and `qtdeck spend` show what each seat costs.
+# Every call is booked under its seat (QUARTERDECK_SEAT), so `qtdeck spend` shows what each seat costs.
 seat_env() { # seat_env <seat>
   local v m e
   v="QUARTERDECK_MODEL_SEAT_$(tr '[:lower:]-' '[:upper:]_' <<<"$1")"

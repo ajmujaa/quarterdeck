@@ -243,7 +243,7 @@ h2.title{width:fit-content;max-width:100%;margin:0 0 8px;font-size:20px;line-hei
 .brain-hub button{pointer-events:auto;padding:4px;margin-block:-4px;border:0;background:none;color:var(--warn);font:inherit;text-shadow:inherit;cursor:pointer}
 .brain-hub .name{padding-inline:0;color:inherit}
 .brain-panel,.brain-focus,.brain-region,.brain-hub .n,.brain-chip.lone,.brain-tip[hidden]{display:none}
-.brain-tip{position:absolute;z-index:3;max-width:248px;padding:8px 12px;border-radius:var(--r);background:var(--toast);color:#fff;line-height:16px;pointer-events:none}.brain-tip span{display:block}
+.brain-tip{position:absolute;z-index:3;max-width:248px;padding:8px 12px;border-radius:var(--r);background:var(--toast);color:var(--on);line-height:16px;pointer-events:none}.brain-tip span{display:block}
 .brain-hud{position:absolute;left:var(--pad);right:var(--pad);top:16px}
 .brain-stats,.brain-legend{display:flex;flex-wrap:wrap;gap:8px}
 .brain-legend{position:absolute;left:var(--pad);right:var(--pad);bottom:16px}
@@ -263,7 +263,7 @@ h2.title{width:fit-content;max-width:100%;margin:0 0 8px;font-size:20px;line-hei
 .lk:hover{background:var(--hover)}.lk:active{background:var(--press)}
 
 /* the toast: empty means gone, so the live region is there before it speaks */
-#msg{position:fixed;z-index:9;left:16px;right:16px;bottom:16px;width:fit-content;max-width:520px;margin:0 auto;padding:12px 16px;border-radius:var(--r2);background:var(--toast);color:#fff;box-shadow:0 4px 16px rgba(0,0,0,.24)}
+#msg{position:fixed;z-index:9;left:16px;right:16px;bottom:16px;width:fit-content;max-width:520px;margin:0 auto;padding:12px 16px;border-radius:var(--r2);background:var(--toast);color:var(--on);box-shadow:0 4px 16px rgba(0,0,0,.24)}
 #msg.bad{background:var(--toast-bad)}
 #msg:empty{padding:0;box-shadow:none;background:none}
 
@@ -337,7 +337,7 @@ input[type=text],select,textarea{font-size:16px;line-height:24px}:root{--bar:52p
 <script type="importmap" nonce="__QUARTERDECK_NONCE__">{"imports":{"three":"/assets/vendor/three.module.js"}}</script>
 <script nonce="__QUARTERDECK_NONCE__">
 "use strict";
-// The new screens (docs/decisions/0015). One page, no library. It reads GET /api/team (bin/team.py) and GET /api/jobs every few seconds; a page that needs more asks once
+// The dashboard's one page (docs/decisions/0015 and 0016), no library. It reads GET /api/team (bin/team.py) and GET /api/jobs every few seconds; a page that needs more asks once
 // when it opens (need). Every write is one click. Everything that came from a file, a model or a hook goes
 // through esc(): it is text, never markup.
 const $ = s => document.querySelector(s), esc = v => String(v ?? "").replace(/[&<>"']/g, c => "&#" + c.charCodeAt(0) + ";");
@@ -444,7 +444,7 @@ function live(){
   const J2 = j => { const a = age(j.started); return it("j:" + j.id, j.group === "needs" ? "need" : "on", j.title, 1, why(j), esc(j.project + (a == null || j.group !== "needs" ? "" : ", started " + ago(a))), a == null || j.group === "needs" ? "" : mins(a)); };
   const G = (g, state, t) => it(g.id, state, g.runs[0].who, g.runs.length, what(g.runs[0]), esc(g.runs[0].project), t);
   const job = J.jobs.find(j => "j:" + j.id === sel), g = [...W, ...F].find(g => g.id === sel), turn = D.waiting.find(x => "w:" + x.id === sel), back = ids.length ? btn("Back to Live", "back", "back") : "";
-  return [picked || !ids.length ? "picked" : "", `<section class="list" aria-label="Work"><header class="top"><h1>Live</h1><a class="btn" href="#new">New work</a></header>
+  return [picked || !ids.length ? "picked" : "", `<section class="list" aria-label="Work" ${globalThis.innerWidth <= 820 && !picked ? `role="main"` : ""}><header class="top"><h1>Live</h1><a class="btn" href="#new">New work</a></header>
     ${asks.length ? `<h2>Needs you</h2><ul>${asks.map(J2).join("")}</ul>` : ""}
     <h2>Working</h2>${!D.hook.installed ? `<p class="li fine">Live work is not switched on. <a href="#settings">Switch it on</a></p>` : !D.hook.labels && W.length && !D.working.some(r => r.task) ? `<p class="li fine">Tasks are not recorded. <a href="#settings">Record them</a></p>` : ""}
     <ul>${prog.map(J2).join("")}${W.map(g => G(g, "on", mins(g.runs.at(-1).started_ago))).join("") || (prog.length ? "" : `<li class="li soft">Nothing is running.</li>`)}</ul>
@@ -547,7 +547,7 @@ function projectPage(name){
     ${asks.length ? `<section class="sec"><h2>Needs you</h2><ul>${asks.map(j => { const a = age(j.started); return `<li><a class="row need" href="${esc(to("live", "j:" + j.id))}"><span class="dot"></span><span class="what from-name"><b>${esc(j.title)}</b>${why(j) ? `<small class="st-need">${esc(why(j))}</small>` : ""}</span><span class="t"><span class="soft">${a == null ? "" : `<span class="lead">Started </span>` + esc(ago(a))}</span></span></a></li>`; }).join("")}</ul></section>` : ""}
     ${now.length ? `<section class="sec"><h2>Working now</h2><ul>${now.join("")}</ul></section>` : ""}
     ${ready ? `<section class="sec"><div class="h"><h2>${p.own ? "Its own team" : "Team"}</h2><a href="${esc(to("history", "0/" + name))}">Its runs today</a></div>${team}</section>${other}`
-      : `${other}<div class="note"><h2>Set up the shared team here</h2><p>It has nine agents: ${D.shared.map(a => esc(a.name)).join(", ")}. In a terminal, in the ${esc(name)} folder, run:</p>${cmd("p-cmd", [D.plugin.add, D.plugin.install], "the two commands that set it up")}
+      : p.gone ? `<div class="note"><h2>Its folder is not there</h2><p>It was at ${code(p.gone)}. Put it back, and this page works again. To take the project off this list instead:</p>${cmd("p-cmd", "qtdeck remove " + name, "the command that removes " + name)}</div>` : `${other}<div class="note"><h2>Set up the shared team here</h2><p>It has nine agents: ${D.shared.map(a => esc(a.name)).join(", ")}. In a terminal, in the ${esc(name)} folder, run:</p>${cmd("p-cmd", [D.plugin.add, D.plugin.install], "the two commands that set it up")}
          <p class="gap2">Then open Claude Code there and type <code>/team:setup</code>.</p></div>`}
     ${build(name)}</div></main><aside class="aside" aria-label="About ${esc(p.name)}"><header class="top"><h2>What the team knows</h2></header><div class="pad">${p.about ? `<h3>What it is</h3><p>${quoted(p.about)}</p>` : ""}${p.everyone ? `<h3>For everyone</h3><p>${quoted(p.everyone)}</p>` : ""}
       ${p.verify ? `<h3>Check before review</h3><p>${code(p.verify)}</p>` : ""}${p.protected.length ? `<h3>Files agents never touch</h3><p>${p.protected.map(code).join("<br>")}</p>` : ""}
@@ -559,7 +559,7 @@ function projectPage(name){
 /* ---- Projects ---- */
 const lastSeen = (a, b) => (a.last_ago ?? 1e12) - (b.last_ago ?? 1e12) || a.name.localeCompare(b.name);
 function projects(){
-  const say1 = p => p.needs ? jobs("needs").filter(j => j.project === p.name).map(j => j.title).join(", ") : p.working ? [...new Set(D.working.filter(r => r.project === p.name).map(r => r.who))].join(", ") : first(p.about || "");
+  const say1 = p => p.gone ? "Its folder is not there" : p.needs ? jobs("needs").filter(j => j.project === p.name).map(j => j.title).join(", ") : p.working ? [...new Set(D.working.filter(r => r.project === p.name).map(r => r.who))].join(", ") : first(p.about || "");
   const row = p => `<li><a class="row ${p.needs ? "need" : p.working ? "on" : p.last_ago == null ? "off" : ""}" href="${esc(to("project", p.name))}"><span class="dot"></span><span class="who" title="${esc(p.name)}">${esc(p.name)}</span><span class="what ${p.needs || p.working ? "" : "soft"}">${esc(say1(p))}</span><span class="t">${p.needs ? "Needs you" + (p.working ? `<span class="soft">, ${p.working} working</span>` : "") : p.working ? p.working + " working" : p.last_ago == null ? "" : esc(ago(p.last_ago))}</span></a></li>`;
   const need = D.projects.filter(p => p.needs), on = D.projects.filter(p => !p.needs && p.working), week = D.projects.filter(p => !p.needs && !p.working && p.last_ago != null).sort(lastSeen), quiet = D.projects.filter(p => !p.needs && !p.working && p.last_ago == null).sort(lastSeen), ask = D.maybe[0];
   const sec = (t, ps) => ps.length ? `<section class="sec"><h2>${t}</h2><ul>${ps.map(row).join("")}</ul></section>` : "";
@@ -633,23 +633,23 @@ async function brainSync(){
 
 /* ---- History: one day at a time. The runs come with the update; the jobs that ended are asked for once ---- */
 function history_(){
-  const [, x] = route(), [d, only = ""] = x.split("/"), day = Math.min(6, Math.max(0, Math.floor(+d) || 0)), S = new Date(D.at * 1000); S.setHours(0, 0, 0, 0); S.setDate(S.getDate() - day);
+  const [, x] = route(), [d, just = ""] = x.split("/"), day = Math.min(6, Math.max(0, Math.floor(+d) || 0)), S = new Date(D.at * 1000); S.setHours(0, 0, 0, 0); S.setDate(S.getDate() - day);
   const E = new Date(S); E.setDate(E.getDate() + 1); const from = D.at - S / 1000, till = Math.max(0, D.at - E / 1000), name = (i, n = "long") => i === 0 ? "Today" : i === 1 ? "Yesterday" : new Date(S.getFullYear(), S.getMonth(), S.getDate() + day - i).toLocaleDateString([], {weekday: n, day: "numeric", month: n});      /* the picker takes the short date, so the title beside it is never cut */
   const pick = `<select id="h-day" aria-label="Day">${[0, 1, 2, 3, 4, 5, 6].map(i => `<option value="${i}" ${i === day ? "selected" : ""}>${esc(name(i, "short"))}</option>`).join("")}</select>`, frame = body => ["", `<main><header class="top"><h1>History</h1>${pick}</header><div class="body">${body}</div></main>`];
   if(D.days < (day ? 7 : 1)) return frame(failed ? `<p>${esc(failed)}</p><div class="btns">${btn("Try again", "reload", "main")}</div>` : `<p class="soft">Reading that day…</p>`);
-  const runs = D.history.filter(r => r.started_ago > till && (r.ended_ago ?? 0) < from && (!only || r.project === only)), a0 = day ? from : Math.min(from, Math.max(3600, ...runs.map(r => r.started_ago)) * 1.04), at = s => 100 * (a0 - Math.min(Math.max(s, till), a0)) / (a0 - till);
+  const runs = D.history.filter(r => r.started_ago > till && (r.ended_ago ?? 0) < from && (!just || r.project === just)), a0 = day ? from : Math.min(from, Math.max(3600, ...runs.map(r => r.started_ago)) * 1.04), at = s => 100 * (a0 - Math.min(Math.max(s, till), a0)) / (a0 - till);
   const w = globalThis.innerWidth || 1440, fit = Math.max(2, Math.floor(Math.min(w > 820 ? w - 240 : w - 32, 800) / 96)), step = Math.max(1, Math.ceil((a0 - till) / 3600 / fit)), hrs = []; for(let t = new Date((D.at - a0) * 1000).setMinutes(60, 0, 0); t < (D.at - till) * 1000; t += step * 36e5){ const pc = at(D.at - t / 1000); if(pc > 4 && pc < 95) hrs.push([pc, t]); }
   const fin = runs.filter(r => !r.running && !r.lost).length, lost = runs.filter(r => r.lost).length, by = D.projects.map(p => [p.name, groups(runs.filter(r => r.project === p.name), "h")]).filter(y => y[1].length), hx = need("/api/history", 60000), H = hx.v;
-  const ended = H ? H.jobs.filter(j => { const t = Date.parse(j.finished); return t >= +S && t < +E && (!only || j.project === only); }) : [], cost = ended.reduce((n, j) => n + Number(j.cost || 0), 0);
+  const ended = H ? H.jobs.filter(j => { const t = Date.parse(j.finished); return t >= +S && t < +E && (!just || j.project === just); }) : [], cost = ended.reduce((n, j) => n + Number(j.cost || 0), 0);
   const strip = gs => `<div class="strip" aria-hidden="true">${gs.flatMap(g => g.runs).map(r => { const l = at(r.started_ago); return `<i class="${r.running ? "on" : ""}" style="left:min(${l}%, calc(100% - 3px));width:${Math.max(.3, at(r.ended_ago ?? 0) - l)}%"></i>`; }).join("")}</div>`;
   const at_ = s => (s > from ? new Date((D.at - s) * 1000).toLocaleDateString([], {weekday: "short"}) + " " : "") + clock(s);      /* a run that began before the day shown says which day */
   const one = g => { const r = g.runs.at(-1), n = g.runs.length, on = g.runs.filter(y => y.running).length, gone = g.runs.every(y => y.lost), end = Math.min(...g.runs.map(y => y.ended_ago ?? 0)), sum = g.runs.reduce((s, y) => s + (y.running || y.lost ? 0 : y.took ?? y.started_ago - y.ended_ago), 0), br = g.runs.every(y => y.branch === r.branch) ? r.branch : "";
     return `<li class="row ${on ? "on" : gone ? "off" : ""}"><span class="dot"></span><span class="who" title="${esc(r.who)}">${esc(r.who)}${n > 1 ? " ×" + n : ""}</span><span class="what">${esc(what(r))}<small>${n > 1 ? `From ${esc(at_(r.started_ago))}${on ? "" : " to " + esc(clock(end))}` : `Started ${esc(at_(r.started_ago))}`}${br ? " on " + code(br) : ""}</small></span><span class="t">${esc(on ? (n > 1 ? on + " working" : working(r.started_ago)) : gone ? "Stopped reporting" : n > 1 ? took(sum) + " in all" : "Took " + took(sum))}</span></li>`; };
-  const spent = [day ? (H ? esc(money(cost)) + " spent by the jobs that ended on this day" : hx.e ? "" : "Reading what the jobs of this day cost…") : esc(money(J.spent)) + (J.budget == null ? "" : " of " + esc(money(J.budget))) + " spent today" + (only ? " in every project" : "") + " by jobs started from Quarterdeck", only ? `<a href="${esc(to("history", String(day)))}">All projects</a>` : ""].filter(Boolean).join(". ").replace("…. ", "… ");
-  return frame(`<h2 class="title">${only ? esc(only) + ", " : ""}${day < 2 ? esc(only ? name(day).toLowerCase() : name(day)) + ":" : `<span class="nb">${esc(name(day))}:</span>`} ${fin} ${fin === 1 ? "run" : "runs"} finished${lost ? `, ${lost} stopped reporting` : ""}</h2>
+  const spent = [day ? (H ? esc(money(cost)) + " spent by the jobs that ended on this day" : hx.e ? "" : "Reading what the jobs of this day cost…") : esc(money(J.spent)) + (J.budget == null ? "" : " of " + esc(money(J.budget))) + " spent today" + (just ? " in every project" : "") + " by jobs started from Quarterdeck", just ? `<a href="${esc(to("history", String(day)))}">All projects</a>` : ""].filter(Boolean).join(". ").replace("…. ", "… ");
+  return frame(`<h2 class="title">${just ? esc(just) + ", " : ""}${day < 2 ? esc(just ? name(day).toLowerCase() : name(day)) + ":" : `<span class="nb">${esc(name(day))}:</span>`} ${fin} ${fin === 1 ? "run" : "runs"} finished${lost ? `, ${lost} stopped reporting` : ""}</h2>
     ${spent ? `<p class="soft">${spent}</p>` : ""}
     ${by.length ? `${hrs.length ? `<div class="hours" aria-hidden="true">${hrs.map(([pc, t]) => `<span style="left:${pc}%">${esc(new Date(t).toLocaleTimeString([], {hour: "numeric"}))}</span>`).join("")}</div>` : ""}
-    ${by.map(([n, gs]) => `<section class="run"><div class="h"><h2><a href="${esc(to("project", n))}">${esc(n)}</a></h2><span class="soft">${gs.reduce((c, g) => c + g.runs.length, 0)} ${gs.length === 1 && gs[0].runs.length === 1 ? "run" : "runs"}</span></div>${strip(gs)}<ul>${(all[n] ? gs : gs.slice(0, 5)).map(one).join("")}</ul>${gs.length > 5 ? btn(all[n] ? "Show 5" : `Show all ${gs.length}`, "all|" + n, "more", `aria-label="${all[n] ? "Show 5 rows" : "Show all " + gs.length + " rows"} of ${esc(n)}"`) : ""}</section>`).join("")}` : `<p class="gap2">No agent ${day ? "worked" : "has worked"}${only ? " in " + esc(only) : ""} ${day ? "on this day" : "yet today"}.</p>`}
+    ${by.map(([n, gs]) => `<section class="run"><div class="h"><h2><a href="${esc(to("project", n))}">${esc(n)}</a></h2><span class="soft">${gs.reduce((c, g) => c + g.runs.length, 0)} ${gs.length === 1 && gs[0].runs.length === 1 ? "run" : "runs"}</span></div>${strip(gs)}<ul>${(all[n] ? gs : gs.slice(0, 5)).map(one).join("")}</ul>${gs.length > 5 ? btn(all[n] ? "Show 5" : `Show all ${gs.length}`, "all|" + n, "more", `aria-label="${all[n] ? "Show 5 rows" : "Show all " + gs.length + " rows"} of ${esc(n)}"`) : ""}</section>`).join("")}` : `<p class="gap2">No agent ${day ? "worked" : "has worked"}${just ? " in " + esc(just) : ""} ${day ? "on this day" : "yet today"}.</p>`}
     ${ended.length ? `<section class="sec"><h2>Jobs that ended</h2><ul>${ended.map(j => { const bad = j.status === "failed"; return `<li><a class="row ${bad ? "bad" : ""}" href="${esc(to("job", j.id))}"><span class="dot"></span><span class="what from-name"><b>${esc(j.title)}</b><small>${esc(j.project)}</small></span><span class="t">${esc(bad && j.outcome === "Put away" ? "Failed, put away" : j.outcome)}<span class="soft">, ${esc(money(j.cost))}</span></span></a></li>`; }).join("")}</ul></section>` : !H && (hx.e || !day) ? `<section class="sec"><h2>Jobs that ended</h2>${hx.e ? `<p class="st-bad">${esc(hx.e)}</p><div class="btns tight">${btn("Try again", "fresh")}</div>` : `<p class="soft">Reading them…</p>`}</section>` : ""}`);
 }
 

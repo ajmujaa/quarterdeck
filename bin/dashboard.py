@@ -357,7 +357,7 @@ def firstrun_api(b=None):
 #   attention  fn(ack) -> inbox items (see inbox_items)   events     fn(cutoff) -> timeline events
 #   post       "/api/path" -> fn(body), raises ValueError for a 400
 #   start      fn(): background loops, run when the server starts
-#   scripts    "/assets/ext-x.js": page scripts served with the page (the page's own hooks are described in index.html)
+#   scripts    "/assets/ext-x.js": page scripts served with the page (the page loads none of them yet: ticket #313)
 #   words, misheard                      speech vocabulary and mishearings
 #   commands, describe, rules, schema, shots, vet     what Helm's local model may say beyond the built-in commands
 EXT = {"state": {}, "health": {}, "attention": [], "events": [], "post": {}, "start": [], "scripts": [],
@@ -1447,7 +1447,7 @@ def _stack_sentence(project):
 
 
 def _mission_state(kind, r):
-    """The state word the page gives a mission (dashboard/index.html recentMissions + MSTATE), so a count here equals the rows there."""
+    """The state word the page gives a mission , so a count is the same wherever it is shown."""
     st = r.get("status")
     if kind == "fix":
         return _fix_state(r)
@@ -2268,7 +2268,7 @@ def schedules_view():
 # ---- starting a run ----------------------------------------------------------
 
 # The flags each duty takes in `args`, from the duty's own argument parser and
-# what the page sends (dashboard/assets/crew.js). --apply is never here: writing
+# what a page may send. --apply is never here: writing
 # is asked for with the `apply` field only. A duty not listed takes no flags.
 DUTY_FLAGS = {
     "surveyor": {"--pr"}, "marshal": {"--pr"}, "lookout": {"--pr"}, "pilot": {"--pr"}, "quartermaster": {"--pr"},
@@ -3691,7 +3691,7 @@ def newproject_api(b):
 
 
 def team_view(days=1):
-    """GET /api/team: the new screens' whole picture (bin/team.py), with the jobs the Work page lists. days: how far back its history goes."""
+    """GET /api/team: what the pages show (bin/team.py), with the jobs the Work page lists. days: how far back its history goes."""
     now = time.time()
     return _team.view(_team.collect(now), _work.rows(), hook=_team.hook_state(), days=days, now=now)
 

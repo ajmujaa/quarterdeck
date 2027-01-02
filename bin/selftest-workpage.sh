@@ -1,11 +1,9 @@
 #!/bin/bash
-# The Work page of the dashboard (assets/work.js, the default): a request becomes a draft, a draft becomes a job, a question is answered, a limit is raised.
+# Work, from the dashboard's side (Live, New work and Review): a request becomes a draft, a draft becomes a job, a question is answered, a limit is raised.
 # A real dashboard on a free port in a throwaway Quarterdeck, the fake model, a real git repository, no network and no real model.
 #   1  GET /api/jobs and POST /api/ticket/start: the shapes and the refusals; the draft is kept when the job cannot start
 #      GET /api/job and POST /api/job/action (the Decide view): the change, the checks, a pull request pushed at the commit shown, a branch thrown away
-#   2  with QUARTERDECK_UI=classic nothing of it is served
-#   3  the page in a headless browser, at 1280 and 390 pixels, by keyboard and in Demo mode (skipped, saying so, when this machine has none)
-# QD_KEEP_SHOTS=<folder> copies the pictures there.
+#   2  every page in a browser, in both themes: names, headings, contrast, labels (skipped, saying so, when this machine has none)
 ST_PROVIDER=fake
 source "$(dirname "${BASH_SOURCE[0]}")/selftest-lib.sh"
 st_init planner purser panel shipwright surveyor inspector
@@ -59,14 +57,10 @@ P
 up() { # up <the setting>
   [ -z "$DASH" ] || { kill "$DASH" 2>/dev/null; wait "$DASH" 2>/dev/null; }
   PORT=$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1]); s.close()'); export QD_PORT="$PORT"
-  ${1:+env QUARTERDECK_UI="$1"} env QUARTERDECK_DASHBOARD_PORT="$PORT" python3 "$T/bin/dashboard.py" > "$T/dash.log" 2>&1 & DASH=$!
+  QUARTERDECK_DASHBOARD_PORT="$PORT" python3 "$T/bin/dashboard.py" > "$T/dash.log" 2>&1 & DASH=$!
   st_http_up "http://127.0.0.1:$PORT/api/health" || { echo "  FAIL  the dashboard did not start: $(tail -3 "$T/dash.log" | tr '\n' ' ')"; exit 1; }
 }
-up classic
-ck "with the classic setting the page does not carry the Work page" '! curl -s "http://127.0.0.1:$PORT/" | grep '"'"'src=./assets/work.js'"'"' >/dev/null'
-unset QUARTERDECK_UI; up
-ck "with no setting, it does" 'curl -s "http://127.0.0.1:$PORT/" | grep '"'"'src=./assets/work.js'"'"' >/dev/null'
-ck "the setting works from your own config file, with quotes and without" 'cd "$T/bin" && for v in "=simple" "=\"simple\"" "=simple   # on"; do mkdir -p "$T/cfg/config"; echo "QUARTERDECK_UI$v" > "$T/cfg/config/quarterdeck.env"; [ "$(env -u QUARTERDECK_UI python3 -c "import projectroots as p, pathlib; print(p.env_flag(\"QUARTERDECK_UI\", \"\", (pathlib.Path(\"$T/cfg\"),)))")" = simple ] || break; v=ok; done; [ "$v" = ok ]'
+up
 ck "an unpaired reader gets nothing from /api/jobs" '[ "$(curl -s -o /dev/null -w "%{http_code}" "http://127.0.0.1:$PORT/api/jobs")" = 401 ]'
 
 ( cd "$T/bin" && python3 - <<'P'
@@ -174,15 +168,7 @@ sys.exit(bool(bad))
 P
 ) || fails=$((fails + 1))
 
-if node "$REAL/bin/work-page.mjs" probe >/dev/null 2>&1; then
-  LINK=$(QUARTERDECK_DASHBOARD_PORT="$PORT" python3 "$T/bin/dashboard.py" link)
-  OUT=$(QD_LINK="$LINK" QD_SHOTS="$T/shots" QD_T="$T" node "$REAL/bin/work-page.mjs" 2>&1); RC=$?
-  printf '%s\n' "$OUT" | sed -n -e 's/^ok /  ok    /p' -e 's/^FAIL /  FAIL  /p'
-  nf=$(printf '%s\n' "$OUT" | grep -c '^FAIL '); fails=$((fails + nf))
-  if [ "$RC" != 0 ] && [ "$nf" = 0 ]; then printf '  FAIL  the page test crashed: %s\n' "$(printf '%s\n' "$OUT" | tail -3 | tr '\n' ' ')"; fails=$((fails + 1)); fi
-  ck "names, headings, contrast and labels pass the accessibility check, in both themes" 'env -u QUARTERDECK_DASHBOARD_PORT QUARTERDECK_UI=simple node "$REAL/bin/a11y-check.mjs" --views work,history,settings 2>&1 | tail -1 | jq -e ".views == 12 and .issues == 0"'
-  [ -z "${QD_KEEP_SHOTS:-}" ] || cp -R "$T/shots/." "$QD_KEEP_SHOTS"
-else
-  st_skip_browser "the Work page itself is not run"
-fi
+OUT=$(env -u QUARTERDECK_DASHBOARD_PORT node "$REAL/bin/a11y-check.mjs" 2>&1); RC=$?
+if [ "$RC" = 3 ]; then st_skip_browser "the accessibility check of every page is not run"
+else ck "names, headings, landmarks, contrast, sizes and labels pass the accessibility check on every page, in both themes: $(tail -1 <<<"$OUT")" '[ "$RC" = 0 ] || { printf "%s\n" "$OUT" >&2; false; }'; fi
 st_done

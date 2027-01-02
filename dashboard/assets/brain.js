@@ -1,6 +1,6 @@
 // The brain view: a 3D brain whose regions are the areas of the work, whose dots
 // are the live things inside them, and whose lines are what connects one to
-// another. It draws what it is handed and owns no data: index.html builds the
+// another. It draws what it is handed and owns no data: app.html builds the
 // graph from the dashboard's state and hands it to setGraph().
 //
 // Every string in a graph can come from outside (a PR title, an email subject),
@@ -22,8 +22,7 @@ export const REGIONS = {
 };
 const STATE = {idle: 0, live: 1, attn: 2, off: 3, new: 4};
 
-// What the picture is drawn in. These are the old page's values: it keeps one dark set in both themes. app.html follows its own light
-// or dark theme and hands its set over with setTheme(). fade is what far dots sink into: black here, the background on a light page.
+// What the picture is drawn in until app.html hands over its own light or dark set with setTheme(). fade is what far dots sink into: black here, the background on a light page.
 let T = {bg: "#070a10", fade: "#000000", head: new THREE.Color(0.42, 0.5, 0.62), rim: "#ffffff", attn: new THREE.Color(1, 0.42, 0.42), colors: {}, names: {},
          stats: [["attn", "Need you"], ["live", "Working"], ["new", "New"], ["off", "Not connected"]]};
 const rgb = c => new THREE.Color(c), colorOf = k => T.colors[k] || REGIONS[k].color, nameOf = k => T.names[k] || REGIONS[k].name;
@@ -307,7 +306,7 @@ function rebuild(){
 
   for(const n of vis) if(n.hub){
     const l = el("div", "brain-hub", n.label);
-    if(opts.onSelect){ const name = el("button", "name", n.label); name.type = "button"; name.onclick = () => select(n); l.replaceChildren(name); }      // on the new screens the name is a button that opens what its dot opens
+    if(opts.onSelect){ const name = el("button", "name", n.label); name.type = "button"; name.onclick = () => select(n); l.replaceChildren(name); }      // the name is a button that opens what its dot opens
     const kids = nodes.filter(k => k.parent === n.id), bad = kids.filter(k => k.state === "attn").length + (n.state === "attn" && !n.echo ? 1 : 0);
     const cnt = kids.length || n.count;
     const open = (txt, cls, label, sel) => { const b = el("button", cls, txt); b.type = "button"; b.setAttribute("aria-label", label); b.onclick = () => openList(sel); return b; };
@@ -430,7 +429,7 @@ export function closePanel(){
   listSel = listSpec = null; panel.hidden = true; return true;
 }
 // ---- the side panel: a node's card, or the list behind a count --------------------------------------------------
-// The page decides what is in a list (index.html builds it with assets/brainlists.js); this only shows it, in the dashboard's own
+// The page decides what is in a list (app.html builds it); this only shows it, in the dashboard's own
 // parts: a mono kicker, a heading, pills, sl-details sections and .li rows. Opening one never moves the camera.
 let listSel = null, listSpec = null, landOnPanel = false;
 const STATE_PILL = {attn: ["bad", "Needs you"], live: ["running", "Working"], new: ["blue", "New"], off: ["", "Not connected"], idle: ["", "Quiet"]};
@@ -553,7 +552,7 @@ function frame(){
   renderer.render(scene, camera);
 }
 
-// ---- what index.html calls ---------------------------------------------------
+// ---- what app.html calls ---------------------------------------------------
 export function attach(slot, options){
   if(!ready) init();
   opts = options || {};

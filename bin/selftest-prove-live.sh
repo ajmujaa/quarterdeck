@@ -266,19 +266,5 @@ while IFS= read -r line; do
   esac
 done <<<"$OUT"
 
-# ---- 6. the page: the box is one piece, polite, and the card uses it ----
-ck "the page has one reusable live box (assets/livebox.js) used by Prove and attach, with a polite log, a progress strip that is not a percentage, and a Stop button" \
-  'f="$REAL/dashboard/assets/livebox.js"; [ -s "$f" ] && grep -q "export function liveBoxHtml" "$f" && grep -q "role=\"progressbar\"" "$f" && ! grep -q "aria-valuenow" "$f" && grep -q "textContent" "$f" && ! grep -q "innerHTML *= *.*lines" "$f" && grep -q "livebox.js" "$REAL/dashboard/index.html" && grep -q "liveBoxHtml(\"prove\"" "$REAL/dashboard/index.html" && grep -q "liveBoxHtml(\"attach\"" "$REAL/dashboard/index.html" && grep -q "Show the output" "$REAL/dashboard/index.html"'
-if command -v node >/dev/null 2>&1; then
-  OUT=$(node --no-warnings "$REAL/bin/selftest-livebox.mjs" 2>&1); RC=$?
-  while IFS= read -r line; do
-    case "$line" in
-      "ok "*)   printf '  ok    %s\n' "${line#ok }"; passed=$((passed + 1)) ;;
-      "FAIL "*) printf '  FAIL  %s\n' "${line#FAIL }"; fails=$((fails + 1)) ;;
-    esac
-  done <<<"$OUT"
-  [ "$RC" = 0 ] || { printf '  FAIL  the live box under node exited %s\n' "$RC"; fails=$((fails + 1)); }
-else st_skip "the live box under node: node is not installed"; fi
-
 kill "$DASH" 2>/dev/null; wait "$DASH" 2>/dev/null; DASH=""
 st_done

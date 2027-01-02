@@ -170,10 +170,7 @@ finally:
 ck("scanning starts no process, opens no connection and runs no project code", quiet is True and not os.path.exists(marker), quiet)
 ck("scanning changes nothing in the project", snap(os.path.join(T, "proj", "next")) == before)
 
-# the page and the docs
-html = open(os.path.join(REAL, "dashboard", "index.html")).read()
-ck("the attach page shows the stack sentence, the commands together, and a separate group of switched-off suggestions", all(s in html for s in ("id=\"at-stack\"", "at-build", "at-lint", "These also fit this stack, switched off")))
-ck("the page's suggested duties are never ticked by the page itself", "dSug = known.filter(n => !e.duties.includes(n) && sugg.includes(n))" in html and "dutyGroup(dSug)" in html and "dutyBox(n, e.duties.includes(n))" in html)
+# the docs
 for doc in ("README.md", "GUIDE.md"):
     txt = open(next(q for q in (os.path.join(REAL, "docs", "public", doc), os.path.join(REAL, doc)) if os.path.exists(q))).read()
     ck(f"{doc} describes the stack line, build and lint, and the switched-off suggestions", "also fit this stack" in txt)

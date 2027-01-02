@@ -108,7 +108,7 @@ try:
     check("an unpaired GET /api/state is 401", code == 401)
     check("unpaired GETs of /api/log, /api/doc, /api/panel, /api/connections and /api/settings are 401 too",
           all(call("GET", u)[0] == 401 for u in ("/api/log?name=quarterdeck", "/api/doc?name=x", "/api/panel?id=x", "/api/connections", "/api/settings")))
-    check("the assets and /api/health need no pairing", call("GET", "/assets/ui.css")[0] == 200 and call("GET", "/api/health")[0] == 200)
+    check("the assets and /api/health need no pairing", call("GET", "/assets/brain.js")[0] == 200 and call("GET", "/api/health")[0] == 200)
     check("an unpaired write is 401", call("POST", "/api/capture", {"text": "x"})[0] == 401)
     check("a wrong nonce is 401", call("POST", "/api/pair", {"nonce": "A" * 32})[0] == 401 and call("POST", "/api/pair", {"nonce": "no"})[0] == 400)
 

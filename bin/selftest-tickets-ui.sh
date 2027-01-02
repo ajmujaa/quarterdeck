@@ -475,31 +475,4 @@ chk("(Demo mode is switched off again)", get("/api/tickets?project=norepo")[0] =
 PY
 pyck "$T/t7.py"
 
-# ---- 8. the page ---------------------------------------------------------------------------------------------------------------------------
-# st_have_browser asks bin/browse.mjs, which keeps Chromium's renderer sandbox on and so cannot start as root in a container; the page driver here
-# launches the way bin/a11y-check.mjs does, so it is asked as well. When neither can start a browser the page checks are skipped, saying so.
-if st_have_browser || node "$REAL/bin/tickets-ui-page.mjs" probe >/dev/null 2>&1; then
-  mkdir -p "$T/shots"
-  : > "$T/gh-calls"
-  # two fresh projects with nothing in them: the page test types a request, drafts through the fake provider and saves on this computer; and creates a repo
-  jq '. + {pagetest: (.norepo + {path: ($t + "/pagetest")}), pagetest2: (.norepo + {path: ($t + "/pagetest2")})}' --arg t "$T" "$T/config/projects.json" > "$T/c.t" && mv "$T/c.t" "$T/config/projects.json"
-  mkgit "$T/pagetest"; mkgit "$T/pagetest2"
-  echo '[{"text": "TICKETS_JSON: {\"tickets\":[{\"title\":\"Add a reset button\",\"body\":\"A button that sets the counter back to zero.\",\"acceptance\":[\"Press Reset and the counter shows 0\"]},{\"title\":\"Remember the count after a reload\",\"body\":\"Keep the count in the browser.\",\"acceptance\":[\"Press + three times, reload the page, the counter still shows 3\"]}]}\nRESULT: DRAFTED 2 tickets", "sleep": 1.5, "cost_usd": 0.05}]' > "$QUARTERDECK_FAKE_SCRIPT"
-  LINK=$(QUARTERDECK_DASHBOARD_PORT="$PORT" python3 "$T/bin/dashboard.py" link)
-  OUT=$(QD_LINK="$LINK" QD_SHOTS="$T/shots" QD_T="$T" node "$REAL/bin/tickets-ui-page.mjs" 2>&1); RC=$?
-  printf '%s\n' "$OUT" | while IFS= read -r line; do
-    case "$line" in
-      "ok "*) printf '  ok    %s\n' "${line#ok }" ;;
-      "FAIL "*) printf '  FAIL  %s\n' "${line#FAIL }" ;;
-      "skip "*) printf '  skip  %s\n' "${line#skip }" ;;
-    esac
-  done
-  passed=$((passed + $(printf '%s\n' "$OUT" | grep -c '^ok ')))
-  nf=$(printf '%s\n' "$OUT" | grep -c '^FAIL '); fails=$((fails + nf))
-  if [ "$RC" != 0 ] && [ "$nf" = 0 ]; then printf '  FAIL  the page test crashed (exit %s): %s\n' "$RC" "$(printf '%s\n' "$OUT" | tail -3 | tr '\n' ' ')"; fails=$((fails + 1)); fi
-  [ -z "${QD_KEEP_SHOTS:-}" ] || cp -R "$T/shots" "$QD_KEEP_SHOTS"
-else
-  st_skip_browser "the page checks (the Tickets card, the repo options, filing) are not run"
-fi
-
 st_done

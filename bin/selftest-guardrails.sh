@@ -237,25 +237,4 @@ chk("Demo mode off again: the real project reads again", get("/api/guardrails?pr
 PY
 pyck "$T/t3.py"
 
-# ---- 4. the page -----------------------------------------------------------------------------------------------------------------------------
-if st_have_browser || node "$REAL/bin/guardrails-page.mjs" probe >/dev/null 2>&1; then
-  mkdir -p "$T/shots"
-  jq '.tp.guardrails = '"$D4" "$REG" > "$T/reg.tmp" && cat "$T/reg.tmp" > "$REG"
-  LINK=$(QUARTERDECK_DASHBOARD_PORT="$PORT" python3 "$T/bin/dashboard.py" link)
-  out=$(QD_LINK="$LINK" QD_PROJECT=tp QD_SHOTS="$T/shots" QD_T="$T" node "$REAL/bin/guardrails-page.mjs" 2>&1 | tee -a "${QD_PAGE_LOG:-/dev/null}"); rc=${PIPESTATUS[0]}
-  printf '%s\n' "$out" | while IFS= read -r line; do
-    case "$line" in
-      "ok "*) printf '  ok    %s\n' "${line#ok }" ;;
-      "FAIL "*) printf '  FAIL  %s\n' "${line#FAIL }" ;;
-      "skip "*) printf '  skip  %s\n' "${line#skip }" ;;
-    esac
-  done
-  passed=$((passed + $(printf '%s\n' "$out" | grep -c '^ok ')))
-  nf=$(printf '%s\n' "$out" | grep -c '^FAIL '); fails=$((fails + nf))
-  if [ "$rc" != 0 ] && [ "$nf" = 0 ]; then printf '  FAIL  the page test crashed (exit %s): %s\n' "$rc" "$(printf '%s\n' "$out" | tail -3 | tr '\n' ' ')"; fails=$((fails + 1)); fi
-  [ -z "${QD_KEEP_SHOTS:-}" ] || cp -R "$T/shots" "$QD_KEEP_SHOTS"
-else
-  st_skip_browser "the guardrails card checks (locked rules, add, move, edit, save, reload, remove, Calm, 390px) are not run"
-fi
-
 st_done

@@ -233,10 +233,6 @@ ck("the credential store holds it, and nowhere else under the secrets folder", [
 log = QH / "logs" / "connections.log"
 ck("the connections log names the action and the source id, never the address or token", log.is_file() and "agent-source-add" in log.read_text() and TOKEN not in log.read_text() and BASE not in log.read_text())
 ck("known_keys carries the token key, so moving credentials between the file and the Keychain carries the tokens too", common.AGENT_SOURCE_KEY in manifest.known_keys() and src["id"] in common.agent_source_ids())
-_html = (Path(os.environ["QD_TEST_DATA"]).parent / "prog" / "dashboard" / "index.html").read_text()
-_fa = _html[_html.index("function fleetAgentSource("):_html.index("function viewFleet(")]
-ck("the page shows a source's text as text: the Fleet rows pass name, detail, times and the error through esc(), and the Running now row passes the agent and source names through esc()",
-   all(x in _fa for x in ("esc(a.name)", "esc(a.detail)", "esc(when)", "esc(s.error)", "esc(s.title)")) and "esc(i.agent)" in _html and "esc(i.source_title || i.source)" in _html)
 print("\n  %d ok, %d failed" % (ok_n, bad_n))
 sys.exit(1 if bad_n else 0)
 PY

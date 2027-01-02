@@ -389,27 +389,4 @@ chk("every one of those is in the log, by action, project and id only", all(x in
 PY
 pyck "$T/t4.py"
 
-# ---- 5. the page ---------------------------------------------------------------------------------------------------------------------------
-if st_have_browser || node "$REAL/bin/missions-page.mjs" probe >/dev/null 2>&1; then
-  mkdir -p "$T/shots"
-  # the earlier blocks changed some records; the page sees these: issue-12 dismissed, issue-13 stopped weeks ago, issue-16 and issue-20 untouched
-  printf '{"fix:issue#12": {"at": "2026-03-01T00:00:00Z"}}' > "$T/state/dismissed-missions.json"
-  : > "$T/gh-calls"
-  LINK=$(QUARTERDECK_DASHBOARD_PORT="$PORT" python3 "$T/bin/dashboard.py" link)
-  OUT=$(QD_LINK="$LINK" QD_SHOTS="$T/shots" QD_T="$T" node "$REAL/bin/missions-page.mjs" 2>&1); RC=$?
-  printf '%s\n' "$OUT" | while IFS= read -r line; do
-    case "$line" in
-      "ok "*) printf '  ok    %s\n' "${line#ok }" ;;
-      "FAIL "*) printf '  FAIL  %s\n' "${line#FAIL }" ;;
-      "skip "*) printf '  skip  %s\n' "${line#skip }" ;;
-    esac
-  done
-  passed=$((passed + $(printf '%s\n' "$OUT" | grep -c '^ok ')))
-  nf=$(printf '%s\n' "$OUT" | grep -c '^FAIL '); fails=$((fails + nf))
-  if [ "$RC" != 0 ] && [ "$nf" = 0 ]; then printf '  FAIL  the page test crashed (exit %s): %s\n' "$RC" "$(printf '%s\n' "$OUT" | tail -3 | tr '\n' ' ')"; fails=$((fails + 1)); fi
-  [ -z "${QD_KEEP_SHOTS:-}" ] || cp -R "$T/shots" "$QD_KEEP_SHOTS"
-else
-  st_skip_browser "the page checks (the mission page, the buttons, Hide handled, the old group) are not run"
-fi
-
 st_done

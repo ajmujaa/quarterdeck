@@ -387,37 +387,7 @@ PY
   ck "  not package.json, not the lockfile; no remote, nothing pushed; the checkout is clean on main" '! git -C "$W" diff --name-only main...$BR2 | grep -qE "package(-lock)?\.json" && [ -z "$(git -C "$W" remote)" ] && [ "$(git -C "$W" rev-parse --abbrev-ref HEAD)" = main ] && [ -z "$(git -C "$W" status --porcelain)" ]'
   ck "  the cycle record on disk carries the verify result: checks: verify exit 0" 'grep -qF "checks: verify exit 0" <<<"$(stg shipwright .detail)"'
   ck "  the model never reached the claude binary, and gh was never called" '[ ! -e "$T/claude-was-run" ] && nogh'
-  if st_have_browser || node "$REAL/bin/tickets-ui-page.mjs" probe >/dev/null 2>&1; then
-    mkdir -p "$T/shots"
-    local LINK; LINK=$(QUARTERDECK_DASHBOARD_PORT="$PORT" python3 "$T/bin/dashboard.py" link)
-    OUT=$(QD_LINK="$LINK" QD_SHOTS="$T/shots" QD_T="$T" QD_PROJECT=sample-web QD_CYCLE="$cid" node "$REAL/bin/flow-ui-page.mjs" 2>&1); RC=$?
-    local line nf=0
-    while IFS= read -r line; do
-      case "$line" in
-        "ok "*)   printf '  ok    %s\n' "${line#ok }"; passed=$((passed + 1)) ;;
-        "FAIL "*) printf '  FAIL  %s\n' "${line#FAIL }"; fails=$((fails + 1)); nf=$((nf + 1)) ;;
-        "skip "*) printf '  skip  %s\n' "${line#skip }" ;;
-      esac
-    done <<<"$OUT"
-    if [ "$RC" != 0 ] && [ "$nf" = 0 ]; then printf '  FAIL  the page test crashed (exit %s): %s\n' "$RC" "$(printf '%s\n' "$OUT" | tail -3 | tr '\n' ' ')"; fails=$((fails + 1)); fi
-    # the Ready card on the same dashboard: the page proves the verify command through its button, then drafts a README
-    docs_reply "$(doc_json)" "RESULT: DRAFTED 2"
-    LINK=$(QUARTERDECK_DASHBOARD_PORT="$PORT" python3 "$T/bin/dashboard.py" link)
-    OUT=$(QD_LINK="$LINK" QD_SHOTS="$T/shots" QD_T="$T" QD_PROJECT=sample-web node "$REAL/bin/ready-ui-page.mjs" 2>&1); RC=$?
-    nf=0
-    while IFS= read -r line; do
-      case "$line" in
-        "ok "*)   printf '  ok    %s\n' "${line#ok }"; passed=$((passed + 1)) ;;
-        "FAIL "*) printf '  FAIL  %s\n' "${line#FAIL }"; fails=$((fails + 1)); nf=$((nf + 1)) ;;
-        "skip "*) printf '  skip  %s\n' "${line#skip }" ;;
-      esac
-    done <<<"$OUT"
-    if [ "$RC" != 0 ] && [ "$nf" = 0 ]; then printf '  FAIL  the Ready page test crashed (exit %s): %s\n' "$RC" "$(printf '%s\n' "$OUT" | tail -3 | tr '\n' ' ')"; fails=$((fails + 1)); fi
-    [ -z "${QD_KEEP_SHOTS:-}" ] || cp -R "$T/shots" "$QD_KEEP_SHOTS"
-  else
-    st_skip_browser "the Missions page checks (the ticket list, the mission) are not run"
-  fi
-  # the Ready card: the API behind it (shapes, the refusals every write shares, the four writes), and Demo mode
+  # getting a project ready: the API (shapes, the refusals every write shares, the four writes), and Demo mode
   docs_reply "$(doc_json)" "RESULT: DRAFTED 2"
   cat > "$T/p4c.py" <<'PY'
 exec(open(__import__("os").environ["T"] + "/qc.py").read())

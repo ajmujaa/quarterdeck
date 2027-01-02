@@ -210,19 +210,19 @@ def view(srcs, jobs, hook=None, saved_links=None, days=1, now=None):
     sure, maybe = links(srcs, saved_links)
     return {"shared": shared, "projects": sorted(projects, key=lambda p: p["name"]), "working": sorted(working, key=lambda r: r["started_ago"]), "finished": sorted(finished, key=lambda r: r["ended_ago"])[:30],
             "history": sorted(history, key=lambda r: r["started_ago"])[:MAX_RUNS * max(1, days)], "at": int(now or time.time()), "waiting": sorted(waiting, key=lambda x: x["ago"]), "links": sure, "maybe": maybe, "hook": hook or {"installed": True, "labels": True, "command": ""},
-            "plugin": {"add": f"claude plugin marketplace add {shlex.quote(str(ROOT))}", "install": f"claude plugin install {PLUGIN} --scope local"}}
+            "plugin": {"add": "claude plugin marketplace add ajmujaa/quarterdeck", "install": f"claude plugin install {PLUGIN} --scope local"}}
 
 
 def hook_state(settings=None):
     """Whether the hook is on, and whether that copy also records task labels."""
-    from livework import settings_path
+    from livework import hook_there, lasting, settings_path
     cmds = {}
     for ev, rows in (_json(settings or settings_path()).get("hooks") or {}).items():
         for e in rows if isinstance(rows, list) else []:
             for h in (e.get("hooks") or []) if isinstance(e, dict) else []:
                 if isinstance(h, dict) and str(h.get("command") or "").endswith("fleet-hook.sh"):
                     cmds.setdefault(ev, []).append(h["command"])
-    me = str(ROOT / "bin" / "fleet-hook.sh")
+    me, on = lasting(ROOT / "bin" / "fleet-hook.sh"), {ev for ev, v in cmds.items() if any(map(hook_there, v))}
     old = sorted({c for v in cmds.values() for c in v} - {me})
     cmd = ("FLEET_HOOK_REPLACE=" + shlex.quote(json.dumps(old)) + " " if old else "") + "bash " + shlex.quote(me) + " install"
-    return {"installed": bool(cmds), "labels": "PreToolUse" in cmds, "command": cmd}
+    return {"installed": bool(on), "labels": "PreToolUse" in on, "command": cmd}

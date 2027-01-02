@@ -124,7 +124,8 @@ chk("an event file that does not exist is no sessions, not an invented one", liv
 home = os.environ["HOME"]
 chk("with no settings file the hook is not installed, and a settings file without the hook says the same", livework.hook_installed(home + "/none.json") is False and not (open(home + "/s.json", "w").write("{}") and livework.hook_installed(home + "/s.json")))
 open(home + "/s2.json", "w").write(json.dumps({"hooks": {"Stop": [{"hooks": [{"type": "command", "command": "/x/bin/fleet-hook.sh"}]}]}}))
-chk("a settings file that lists the hook script is installed; a broken settings file is not installed and does not throw", livework.hook_installed(home + "/s2.json") is True and not (open(home + "/bad.json", "w").write("{not json") and livework.hook_installed(home + "/bad.json")))
+gone = livework.hook_installed(home + "/s2.json"); open(home + "/fleet-hook.sh", "w").close(); open(home + "/s2.json", "w").write(json.dumps({"hooks": {"Stop": [{"hooks": [{"type": "command", "command": home + "/fleet-hook.sh"}]}]}}))
+chk("a settings file that lists the hook script is installed, and not when that script is gone; a broken settings file is not installed and does not throw", not gone and livework.hook_installed(home + "/s2.json") is True and not (open(home + "/bad.json", "w").write("{not json") and livework.hook_installed(home + "/bad.json")))
 empty = livework.live_work([], [], {}, now=now, installed=False, install_command="cmd")
 chk("nothing running and no hook: empty items, no update time, hook_installed false, the command is carried", empty["items"] == [] and empty["updated_at"] is None and empty["hook_installed"] is False and empty["install_command"] == "cmd", empty)
 PY

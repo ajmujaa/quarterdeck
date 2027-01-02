@@ -18,10 +18,12 @@
 </p>
 
 <p align="center">
-  <img src="images/home.png" width="880" alt="The Quarterdeck dashboard, in demo mode">
+  <img src="images/live.png" width="880" alt="The Live page: four jobs that need you, the agents at work with what each one does, and one finished job ready for review">
+  <br>
+  <sub>Live, in the new screens. The projects are made up.</sub>
 </p>
 
-One dashboard for all your projects. A built-in crew of agents takes an issue to a reviewed pull request. You approve every change with a click.
+One dashboard for all your projects. See what every agent works on. A built-in crew takes an issue to a reviewed pull request, and you approve every change with a click.
 
 ## Quick start
 
@@ -44,6 +46,15 @@ qtdeck dashboard      # the first time, a first-run screen lists what this machi
 That is the whole path today: the dashboard opens with a first-run screen that shows the same checks as `qtdeck doctor` (with the exact command to run, and a Copy button, for anything missing) and one button, "Look around in Demo". When you are ready, press **Add a project**, paste a folder path, and it walks you through scan, missing docs, crew and ready. `qtdeck setup` is still there if you prefer the terminal.
 
 `bin/qtdeck attach ~/Projects/my-app` registers a project from the command line too. It names the stack it found (for example React 18 with Vite, tests by Vitest), proposes build and lint commands next to the verify command, and says why each duty is on or off; duties that also fit the stack are listed as "also fit this stack" and stay off until you tick them. **What attach does.** Attaching is onboarding. It surveys the folder from its files alone (layout, entry points, scripts, dependencies worth knowing, which documents exist, size, git), says which documents are missing and offers to draft them (`bin/qtdeck docs my-app`; you read the draft, and only your yes puts it on a new branch), chooses the crew with a reason for each duty, hands the survey to the agents as their stable context so they do not re-read the project every run, and ends with one checklist (`bin/qtdeck ready my-app`) and one next action, such as filing your first ticket. The dry run writes nothing. The [guide](GUIDE.md) has the rest. `bin/qtdeck check` runs every test.
+
+## New in 0.4.0
+
+- **One team for every project.** Nine agents for Claude Code. Add them once, switch them on in each project you want.
+- **New screens.** Every project's agents and what each one works on, what needs you, and what finished on each day. Open the dashboard and click **New look** in the menu.
+- **Review on one page.** What the job had to do, the project's checks before and after, what the reviewer found, and the diff.
+- **The Brain in light and dark.** A pinch or a scroll zooms the picture, a click says what a dot is.
+
+[Everything that changed](https://github.com/ajmujaa/quarterdeck/releases/tag/v0.4.0)
 
 ## Why Quarterdeck
 
@@ -68,12 +79,12 @@ The dashboard keeps its place in the address: Back, Forward, reload and links wo
 Work · Crew · Fleet · Connections · add-ons: Brain map, Helm (voice), social feeds
 
 <p align="center">
-  <img src="images/brain.png" width="720" alt="The Brain page: a head made of dots, with every project, agent and connected service placed inside it as a labelled node">
+  <img src="images/brain.png" width="720" alt="The Brain page: a head made of dots, with the projects, the shared team, the agents at work and the memory placed inside it">
   <br>
-  <sub>The Brain, an add-on you switch on in Settings: your projects, agents and connected services on one map. Demo data, nothing real.</sub>
+  <sub>The Brain, an add-on you switch on in Settings: your projects, agents and connected services on one map. The projects are made up.</sub>
 </p>
 
-Home has a **Running now** strip: every session and duty working across your projects, one line each, with how long and whether it waits for you. Each project's page has a **Live work** card with its worktrees, pull requests and who is working in each. Sessions come from the hook you install with `bin/fleet-hook.sh install`; without it the strip says so and still shows duties. On the Crew page the agents a project uses come first and the rest are folded into an **Available (N)** list with an Enable button.
+Home has a **Running now** strip: every session and duty working across your projects, one line each, with how long and whether it waits for you. Each project's page has a **Live work** card with its worktrees, pull requests and who is working in each. Sessions come from a hook you install once: Settings in the new screens shows the command to copy. Without it the strip says so and still shows duties. On the Crew page the agents a project uses come first and the rest are folded into an **Available (N)** list with an Enable button.
 
 Guardrails, the rules every agent is given for a project, are editable on the project page and with `qtdeck guardrail <project> list|add|remove|move`. Three are locked and cannot be removed: never merge, never push to the default branch, never touch secrets.
 
@@ -82,13 +93,21 @@ Guardrails, the rules every agent is given for a project, are editable on the pr
 Quarterdeck comes with nine agents as a Claude Code plugin: Router, Designer, Builder, Tester, Reviewer, Screen reviewer, Fixer, Security and Infrastructure. In a project's folder:
 
 ```bash
-claude plugin marketplace add /path/to/quarterdeck
+claude plugin marketplace add ajmujaa/quarterdeck      # once on this computer
 claude plugin install team@quarterdeck --scope local
 ```
 
 Then, in Claude Code, `/team:run` followed by one sentence starts a piece of work, and `/team:setup` writes the project's own rules to `.claude/team.md`. The agents work on a branch and never merge. A project that has agents of its own keeps using those.
 
-The screens at `/app` on the dashboard's address show every project's agents and what each one works on, what needs you, and what finished on each day. A finished job is reviewed and merged there, and Settings holds the spending limits. Light and dark follow your computer.
+The team works in your own Claude Code window. The crew (purser, shipwright, surveyor and the others) does the jobs you start from the dashboard.
+
+The new screens (**New look** in the menu, `/app` on the dashboard's address) show every project's agents and what each one works on, what needs you, and what finished on each day. A finished job is reviewed and merged there, and Settings holds the spending limits. Light and dark follow your computer.
+
+<p align="center">
+  <img src="images/project.png" width="720" alt="One project: four jobs that need you, then the team with what each agent works on or did last, and what the team knows about the project">
+  <br>
+  <sub>One project and its team. The project is made up.</sub>
+</p>
 
 ## Status
 

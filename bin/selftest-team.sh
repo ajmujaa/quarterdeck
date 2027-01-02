@@ -106,9 +106,13 @@ v = team.view(srcs, [])
 ck("links: only a confirmed yes between two known projects is saved, and it is not suggested again", no == [400] * 4 and yes == 200 and v["links"] == [{"from": "shop-app", "to": "shop", "why": "copies its features"}] and not v["maybe"], (no, v["links"]))
 team.save_link({"from": "shop-app", "to": "shop", "on": False, "confirm": True}, list(P)); v = team.view(srcs, [])
 ck("links: a no removes it and it is never asked again", not v["links"] and not v["maybe"])
-st = T / "settings.json"; st.write_text(json.dumps({"hooks": {"Stop": [{"hooks": [{"command": "/old/bin/fleet-hook.sh"}]}]}}))
-h = team.hook_state(st)
-ck("hook state: an older copy counts as installed without labels, and the command replaces it", h["installed"] and not h["labels"] and "/old/bin/fleet-hook.sh" in h["command"], h)
+st, was = T / "settings.json", T / "old" / "fleet-hook.sh"; was.parent.mkdir(); was.touch(); st.write_text(json.dumps({"hooks": {"Stop": [{"hooks": [{"command": str(was)}]}]}}))
+h = team.hook_state(st); was.unlink(); gone = team.hook_state(st)
+ck("hook state: a copy whose file is gone (an update removed its folder) counts as not installed, and the command replaces it", not gone["installed"] and str(was) in gone["command"], gone)
+import livework
+ck("the recorder is saved by a path that outlives a Homebrew update", livework.lasting("/opt/homebrew/Cellar/qtdeck/0.3.0/libexec/bin/fleet-hook.sh") == "/opt/homebrew/opt/qtdeck/libexec/bin/fleet-hook.sh" and livework.lasting(R / "bin") == str(R / "bin"))
+ck("the command that adds the team needs no folder: a Homebrew copy has no .claude-plugin", team.view([], [])["plugin"]["add"].endswith(" ajmujaa/quarterdeck"))
+ck("hook state: an older copy counts as installed without labels, and the command replaces it", h["installed"] and not h["labels"] and str(was) in h["command"], h)
 
 # ---- the page and its addresses
 import dashboard as d

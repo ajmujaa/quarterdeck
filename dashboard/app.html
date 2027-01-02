@@ -118,6 +118,8 @@ main:not(.brain)>.top,.detail>.top{padding-right:max(var(--pad),calc(100% - var(
 main.wide:not(.lone)>.body{max-width:calc(1160px + 2*var(--pad))}
 main.wide>.body>:not(.files){max-width:var(--col)}
 .row.plain{display:block;padding:10px 0}
+.fix{padding:0 0 16px calc(var(--state) + var(--gap))}.fix pre{margin-top:0}
+.row.act{align-items:center}.row.act>.dot{align-self:center;margin-top:0}.row.act>.t{display:flex;gap:8px}
 .sec.form{padding-top:24px;border-top:1px solid var(--line)}
 .sec.form:first-child{padding-top:0;border-top:0}
 .sec.form>h2{font-size:14px;line-height:20px;font-weight:700;color:var(--ink)}.sec.form>h2+label{margin-top:0}
@@ -315,6 +317,7 @@ main,.list,.aside,.detail{overflow:visible;height:auto}
 .row.kv{grid-template-columns:96px minmax(0,1fr)}.row.kv>.who{grid-column:1}.row.kv>.what{grid-column:2}
 .item{width:100%;margin:0;border-radius:0;padding:8px var(--pad)}.item:focus-visible{outline-offset:-2px}
 main.wide>.top{justify-content:flex-start}main.wide>.top>.btn{order:-1}
+.row.act>.t{grid-column:2/4;grid-row:auto}
 .lead{display:none}}
 @media (pointer:coarse){
 .btn,#nav a,a.row,.item,input[type=text],select,summary,.fold>summary,.brain-stats button,.brain-seg,.lk{height:auto;min-height:44px}.item{align-content:center}.brain-seg button{height:44px;margin-block:-1px}.brain-seg .brain-count{min-width:44px;margin-inline:-8px -12px;padding-inline:8px 12px;justify-content:center}
@@ -335,7 +338,7 @@ input[type=text],select,textarea{font-size:16px;line-height:24px}:root{--bar:52p
 <script nonce="__QUARTERDECK_NONCE__">
 "use strict";
 // The new screens (docs/decisions/0015). One page, no library. It reads GET /api/team (bin/team.py) and GET /api/jobs every few seconds; a page that needs more asks once
-// when it opens (need). Every write is one click on an address the old page already used, plus /api/link. Everything that came from a file, a model or a hook goes
+// when it opens (need). Every write is one click. Everything that came from a file, a model or a hook goes
 // through esc(): it is text, never markup.
 const $ = s => document.querySelector(s), esc = v => String(v ?? "").replace(/[&<>"']/g, c => "&#" + c.charCodeAt(0) + ";");
 let TOKEN = "", picked = false, D = null, J = null, sel = "", failed = "", good = 0, loading = null, draftFor = "", draftSeen = [], timer = 0, all = {}, LIVE = [], listY = 0;
@@ -400,7 +403,7 @@ async function reload(){
   if(D && !failed && D.days !== want()) return reload();
 }
 const themeOf = () => { try{ const t = localStorage.getItem("quarterdeck.theme"); return t === "light" || t === "dark" ? t : "auto"; }catch(e){ return "auto"; } };
-function theme(t){      /* the old page reads the same key, so one choice holds for both */
+function theme(t){
   try{ if(t) t === "auto" ? localStorage.removeItem("quarterdeck.theme") : localStorage.setItem("quarterdeck.theme", t); }catch(e){}
   const now = themeOf(); document.documentElement.dataset.theme = now === "auto" ? (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light") : now;
   if(B.mod) B.mod.setTheme(brainTheme());
@@ -416,7 +419,7 @@ function nav(){
   const side = (n, asks) => asks ? '<span class="asks">Needs you</span>' : n ? `<span class="n">${n}<span class="sr"> working</span></span>` : "";
   return `${failed ? `<div class="stale"><p>Not updating since ${esc(time(new Date(good)))}</p>${btn("Try again", "reload")}</div>` : ""}
     <ul>${a("#live", "Live", side(live, asks), v === "live" || back === "Back to Live")}${a("#projects", "Projects", "", v === "projects")}${a("#history", "History", "", v === "history" || back === "Back to History")}</ul>
-    <h2>Now and lately</h2><ul class="near">${side8(v === "project" ? x : "").map(p => a(to("project", p.name), p.name, side(p.working, p.needs), v === "project" && x === p.name)).join("")}</ul>
+    ${D.projects.length ? `<h2>Now and lately</h2><ul class="near">${side8(v === "project" ? x : "").map(p => a(to("project", p.name), p.name, side(p.working, p.needs), v === "project" && x === p.name)).join("")}</ul>` : ""}
     <h2>Quarterdeck</h2><ul>${a("#team", "Shared team", "", v === "team")}${D.brain ? a("#brain", "Brain", "", v === "brain") : ""}${a("#settings", "Settings", "", v === "settings")}</ul>
     <p class="keys"><span><kbd>${MOD}K</kbd></span><span>jump to a page</span>${keys() ? `<span><kbd>J</kbd> <kbd>K</kbd></span><span>move on Live</span>` : ""}</p>`;
 }
@@ -565,7 +568,7 @@ function projects(){
     ${ask ? `<div class="ask"><h2>Does ${esc(ask.from)} depend on ${esc(ask.to)}?</h2><p>Its notes say: “${esc(ask.why)}”</p><p class="soft gap">Yes means: after a change in ${esc(ask.to)}, you are told to check ${esc(ask.from)} too.</p><label for="k-why">How? A few words</label><input type="text" id="k-why" maxlength="80" value="${esc(form["k-why"])}" placeholder="shares its database"><div class="btns">${btn("Yes", `link|${ask.from}|${ask.to}|1`, "main")}${btn("No", `link|${ask.from}|${ask.to}|0`)}</div></div>` : ""}</div></main>`];
 }
 
-/* ---- Brain: assets/brain.js draws it, as on the old page; what is in it and the panel beside it are made here ---- */
+/* ---- Brain: assets/brain.js draws it; what is in it and the panel beside it are made here ---- */
 const B = {mod: null, state: null, pick: null, list: null, err: "", opts: null};
 const SAYS = {attn: "Needs you", live: "Working", new: "Just finished", off: "Not connected", idle: "Quiet"};
 const AREAS = {code: "Projects", ops: "Work", agents: "Agents", world: "Services", thinking: "Memory", system: "Cost"};      // what each colour of dot is
@@ -672,7 +675,20 @@ function teamPage(){
     <h3>Give it work</h3><p>In Claude Code, type <code>/team:run</code> and what you want.</p></div></aside>`];
 }
 
-/* ---- Settings: the ones these screens use. The rest is on the old page, and one link says so ---- */
+/* ---- The first time: what this computer has and lacks (the checks of `qtdeck doctor`, from /api/firstrun), what is missing first, each with the command to run. Nothing is installed or run for the person ---- */
+const MUST = ["claude", "claude_auth", "git", "python3"], PART = {claude: "Claude Code", claude_auth: "Claude Code sign-in", git: "Git", python3: "Python", gh: "GitHub's command, gh", gh_auth: "GitHub sign-in", node: "Node", api_key: "Anthropic API key"};
+function setup(){
+  const x = need("/api/firstrun"), items = (x.v || {}).items || [], lacks = i => i.state !== "have" && MUST.includes(i.key), n = items.filter(lacks).length, rank = i => lacks(i) ? 0 : i.state === "have" ? 2 : 1;
+  const row = i => `<li class="row ${lacks(i) ? "need" : ""}"><span class="dot"></span><span class="what from-name"><b>${esc(PART[i.key] || cap(i.label))}</b><small>${brk(cap(i.detail))}</small></span><span class="t">${i.state === "have" ? "Ready" : lacks(i) ? i.state === "lack" ? "Missing" : "Not checked" : "Optional"}</span></li>${i.fix && i.state !== "have" ? `<li class="fix">${cmd("f-" + i.key, i.fix.command, "the command for " + (PART[i.key] || i.label))}${i.fix.note ? `<p class="fine gap">${esc(cap(i.fix.note))}</p>` : ""}</li>` : ""}`;
+  return ["", `<main><header class="top"><h1>Set up Quarterdeck</h1>${btn("Check again", "fresh")}</header><div class="body">
+    <p>${x.e ? `<span class="st-bad">${esc(x.e)}</span>` : !x.v ? "Checking this computer…" : n ? `${n === 1 ? "One thing is" : n + " things are"} missing. Run ${n === 1 ? "its command" : "each command"} in a terminal, then check again. Nothing is installed for you.` : "This computer has everything Quarterdeck needs."}</p>
+    <div class="btns">${btn("Add your first project", "begin|settings", n ? "" : "main", x.v ? "" : "disabled")}${btn("Skip this", "begin|live")}</div>
+    ${x.v ? `<ul class="gap2">${[...items].sort((a, b) => rank(a) - rank(b)).map(row).join("")}</ul>` : ""}</div></main>`];
+}
+
+/* ---- Settings ---- */
+const EVERY = {m: "minute", h: "hour", d: "day"}, every = s => { const m = /^(\d+)([mhd])$/.exec(s.every || ""); return s.at ? "Every day at " + s.at : m ? "Every " + (m[1] === "1" ? "" : m[1] + " ") + EVERY[m[2]] + (m[1] === "1" ? "" : "s") : ""; };
+const schedRow = s => `<li class="row act ${s.paused ? "off" : ""}"><span class="dot"></span><span class="what from-name"><b>${esc(cap(s.duty))}</b> ${code((s.args || []).join(" "))}<small>${esc(s.project)}. ${esc(every(s))}${s.paused ? ", paused" : s.seconds_until == null ? "" : s.seconds_until <= 0 ? ", due now" : ", next in " + esc(mins(s.seconds_until))}.${s.apply ? " It may write." : " It only reports."}</small></span><span class="t">${btn(s.paused ? "Resume" : "Pause", "sched|" + s.id + "|" + (s.paused ? "resume" : "pause"), "", `aria-label="${s.paused ? "Resume" : "Pause"} ${esc(s.duty)} in ${esc(s.project)}"`)} ${btn("Remove", "sched|" + s.id + "|remove", "", `aria-label="Remove ${esc(s.duty)} in ${esc(s.project)}"`)}</span></li>`;
 function settings(){
   const sx = need("/api/settings", 60000), s = sx.v, L = s && s.limits, unread = t => sx.e ? `<p class="st-bad">${esc(sx.e)}</p><div class="btns tight">${btn("Try again", "fresh")}</div>` : `<p class="soft">${t}</p>`, th = themeOf(), pr = form.prop, e = pr && pr.proposal.entry || {};
   const lim = (k, label) => { const v = L.limits[k] || {}, id = "s-" + k, loose = v.value != null && v.default && Number(v.value) > Number(v.default); return `<label for="${id}">${label}</label><input type="text" inputmode="decimal" class="narrow" id="${id}" value="${esc(form[id] ?? v.value ?? "")}" placeholder="${esc(v.default || "no limit")}"><p class="fine">${v.default ? `Empty means the built-in ${esc(money(v.default))}.` : "Empty means no limit."}${loose ? ` This is above it.` : ""}</p>`; };
@@ -681,17 +697,18 @@ function settings(){
       <label for="s-keys">The J and K keys</label><select id="s-keys" class="narrow"><option value="on">Move through Live</option><option value="off" ${keys() ? "" : "selected"}>Do nothing</option></select></section>
     <section class="sec form"><h2>Live work</h2>${hookNote()}</section>
     <section class="sec form"><h2>Spending limits, in dollars</h2>${L ? `<p>${esc(money(L.spent_today))} spent today by jobs started from Quarterdeck.</p>${lim("day", "Most in one day")}${lim("cycle", "Most for one job")}${lim("call", "Most for one step of a job")}<div class="btns">${btn("Save limits", "limits")}</div>` : unread("Reading them…")}</section>
+    ${s && s.schedules.length ? `<section class="sec form"><h2>On a schedule</h2><p>This work starts by itself and costs money. It stops for the day at your daily limit.</p><ul class="gap">${s.schedules.map(schedRow).join("")}</ul></section>` : ""}
     <section class="sec form"><h2>Add a project</h2><label for="s-path">Its folder</label><input type="text" id="s-path" value="${esc(form["s-path"])}" placeholder="~/Projects/my-app" autocomplete="off" spellcheck="false">
       ${pr ? `<div class="note"><h2>${pr.registered ? "This folder is already the project " + esc(pr.registered.name) : "It would be added as " + esc(pr.proposal.name)}</h2>${kv("Folder", code(pr.path))}${kv("Found", esc(((pr.profile || {}).stack || {}).summary || "Nothing it recognises"))}${kv("Check command", code(e.verify) || "None found")}
         <p class="soft gap">Adding it only writes the project to Quarterdeck's own list. Nothing in the folder is changed.</p><div class="btns">${pr.registered ? `<a class="btn main" href="${esc(to("project", pr.registered.name))}">Open ${esc(pr.registered.name)}</a>` : btn(form.wait === "attach" ? "Adding…" : "Add this project", "attach", "main", form.wait ? "disabled" : "")}${btn("Cancel", "unlook")}</div></div>`
       : `<div class="btns">${btn(form.wait === "look" ? "Looking…" : "Look at the folder", "look", "", form.wait ? "disabled" : "")}</div><p class="fine gap">It reads the folder and shows what it would add. Nothing is added before you say so.</p>`}</section>
     <section class="sec form"><h2>Brain</h2><p>${D.brain ? "The Brain is on: one picture of your projects, agents, memory and services." : "The Brain is off."}</p><div class="btns tight">${btn(D.brain ? "Switch the Brain off" : "Switch the Brain on", "bon|" + (D.brain ? 0 : 1))}</div></section>
     <section class="sec form"><h2>This installation</h2>${s ? kv("Data folder", code(s.data_folder)) + kv("Program folder", code(s.program_folder)) + kv("Version", code(s.commit)) + kv("Model for jobs", esc(s.model)) + kv("Projects", esc(s.projects)) : sx.e ? `<p class="soft">It could not be read.</p>` : `<p class="soft">Reading it…</p>`}</section>
-    <p class="gap2">Billing, connected services, schedules and voice are in <a href="/#/settings/settings">the old page's settings</a>.</p></div></main>`];
+    <section class="sec form"><h2>Set in a terminal</h2>${kv("Who pays", code("qtdeck billing"))}${kv("API key", code("qtdeck keys"))}${kv("Services", code("qtdeck connect list"))}${kv("This computer", `<a href="#setup">See what it has and lacks</a>`)}</section></div></main>`];
 }
 
 /* ---- drawing and clicks ---- */
-const NAMES = {live: "Live", projects: "Projects", history: "History", new: "New work", team: "Shared team", brain: "Brain", settings: "Settings", job: "Review"};
+const NAMES = {live: "Live", projects: "Projects", history: "History", new: "New work", team: "Shared team", brain: "Brain", settings: "Settings", setup: "Set up", job: "Review"};
 function draw(force){
   if($("#gate").hidden === false) return;
   $("#wait").hidden = true;
@@ -703,11 +720,11 @@ function draw(force){
   const here = () => { put(); if(moved) $("#nav [aria-current]")?.scrollIntoView?.({block: "nearest", inline: "nearest"}); };
   const s = !force && !typing && getSelection(), held = s && !s.isCollapsed && $("#page").contains(s.anchorNode);
   if(!force && (typing || held)){ here(); return; }      // never redraw under someone's hands, nor drop text you selected on the page
-  const [v, x] = route(), fs = {live, projects, brain, history: history_, new: () => newWork(x), team: teamPage, project: () => projectPage(x), job: () => jobPage(x), settings}, [cls, html] = (Object.hasOwn(fs, v) ? fs[v] : live)(), n = jobs("needs").length;
+  const [v, x] = route(), fs = {live, projects, brain, history: history_, new: () => newWork(x), team: teamPage, project: () => projectPage(x), job: () => jobPage(x), settings, setup}, [cls, html] = (Object.hasOwn(fs, v) && v !== "live" ? fs[v] : D.first_run ? setup : live)(), n = jobs("needs").length;
   $("#shell").hidden = false; $("#page").className = cls; if($("#page")._h !== html){ $("#page").innerHTML = $("#page")._h = html; }
   here();
   if(v === "brain") brainSync();
-  document.title = (n ? `(${n}) ` : "") + (v === "project" ? x : Object.hasOwn(NAMES, v) ? NAMES[v] : "Live") + " · Quarterdeck";
+  document.title = (n ? `(${n}) ` : "") + (v === "project" ? x : NAMES[D.first_run && v === "live" ? "setup" : Object.hasOwn(NAMES, v) ? v : "live"]) + " · Quarterdeck";
   if(at && !el.isConnected){ const e = document.querySelector(box + at) || $("#page .detail h2") || $("#page h1"); if(e){ if(/^H/.test(e.tagName)) e.tabIndex = -1; e.focus({preventScroll: true}); } }      // a redraw never takes the keyboard's place away
 }
 const again = async () => { for(const k in X) delete X[k]; await loading; await load(); draw(true); };
@@ -755,6 +772,13 @@ const acts = {
     if(await post("/api/settings", {action: "limits", limits: lim})){ for(const k in lim) delete form["s-" + k]; say("Saved. New work uses these limits."); await again(); }
   },
   look: async () => { const path = (form["s-path"] || "").trim(); if(!path) return wrong("s-path", "Write the folder first."); form.wait = "look"; draw(true); const r = await post("/api/attach", {path}); delete form.wait; if(r) form.prop = {...r, path}; draw(true); ($("#page .note .btn") || $('[data-do="look"]'))?.focus(); },
+  begin: async to => { if(!D.first_run || await post("/api/firstrun", {action: "dismiss"})){ location.hash = to; await again(); } },
+  sched: async (id, what) => {
+    const s = X["/api/settings"].v.schedules.find(s => s.id === id), name = cap(s.duty) + " in " + s.project;
+    if(what === "resume" && !await sure("Resume this?", `${name} starts by itself again and costs money, up to your daily limit.`, "Resume")) return;
+    if(what === "remove" && !await sure("Remove this schedule?", `${name} will no longer start by itself. What it found so far stays.`, "Remove", true)) return;
+    if(await post("/api/schedule", {id, [what === "remove" ? "delete" : "toggle"]: true})){ say({pause: "Paused.", resume: "It runs again.", remove: "Removed."}[what]); await again(); }
+  },
   unlook: () => { delete form.prop; draw(true); $("#s-path")?.focus(); },
   attach: async () => { const pr = form.prop, path = pr.path; form.wait = "attach"; draw(true); const r = await post("/api/attach", {path, name: pr.proposal.name, apply: true, tickets: false}); delete form.wait; if(!r){ draw(true); $('[data-do="attach"]')?.focus(); return; } delete form.prop; delete form["s-path"]; say("Added."); location.hash = to("project", pr.proposal.name); await again(); },
   prove: async p => { if(await post("/api/ready/prove", {project: p})){ say("The check is running."); await again(); } },
@@ -789,10 +813,10 @@ addEventListener("hashchange", e => {
   if(D.days !== want()){ const h = location.hash; load().then(() => { if(location.hash !== h) return; if(want()) draw(true); if(y) place(); }); }      /* History reads its day after it is drawn: the place you were is set again once the rows are there */
 });
 addEventListener("resize", () => { if(D && route()[0] === "history") draw(); });      /* the hour labels are spaced to the width */
-addEventListener("storage", e => { if(e.key === "quarterdeck.theme") theme(); });      /* the old page changed it in another tab */
+addEventListener("storage", e => { if(e.key === "quarterdeck.theme") theme(); });      /* changed in another tab */
 document.addEventListener("visibilitychange", () => { if(!document.hidden && D) load(); });
 
-// Pairing, as on the old page (dashboard/index.html, pairUp): a one-time link, then this tab's own token in sessionStorage. Both pages share it.
+// Pairing: a one-time link, then this tab's own token in sessionStorage. A tab that asked for a page without a link (gate) gets that page once, when it signs in within ten minutes.
 (async () => {
   const m = /^#pair=([A-Za-z0-9_-]{16,128})$/.exec(location.hash);
   if(m){
@@ -800,6 +824,7 @@ document.addEventListener("visibilitychange", () => { if(!document.hidden && D) 
     const r = await fetch("/api/pair", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({nonce: m[1]})});
     if(!r.ok) return gate("That link has already been used or has expired.");
     TOKEN = (await r.json()).token; try{ sessionStorage.setItem("qd_token", TOKEN); }catch(e){}
+    try{ const kept = localStorage.getItem("quarterdeck.return") || "", asked = parseInt(kept, 10), at = kept.slice(String(asked).length); localStorage.removeItem("quarterdeck.return"); if(Date.now() - asked < 600000 && /^#(?!pair=)/.test(at)) history.replaceState(null, "", at); }catch(e){}
   } else {
     try{ TOKEN = sessionStorage.getItem("qd_token") || ""; }catch(e){}
     if(!TOKEN || !(await fetch("/api/session", {headers: {"X-Quarterdeck-Token": TOKEN}})).ok) return gate();

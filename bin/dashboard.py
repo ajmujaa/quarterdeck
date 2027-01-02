@@ -3366,7 +3366,7 @@ def settings_view():
         "projects": len(read_json(PROJECTS_FILE, {}) or {}),
         "packs": [{k: x[k] for k in ("id", "label", "status")} for x in _packs_mod.load()],
         "billing": _billing.summary(),                   # modes, caps and whether the API key is stored; never the key
-        "limits": limits_view(),
+        "limits": limits_view(), "schedules": _safe(schedules_view, []),
     }
 
 
@@ -5835,24 +5835,12 @@ class Handler(BaseHTTPRequestHandler):
         u = urlparse(self.path)
         q = parse_qs(u.query)
 
-        if u.path in ("/", "/index.html"):
-            try:
-                html = (ROOT / "dashboard" / "index.html").read_text()
-            except Exception:
-                return self._send(500, "dashboard/index.html is missing", "text/plain")
-            simple = env_flag("QUARTERDECK_UI") != "classic"                   # the short menu and its pages (assets/work.js, history.js); "classic" is the dashboard as it was
-            html = html.replace("__QUARTERDECK_EXT__", "".join(f'<script src="{u}"></script>\n' for u in (["/assets/work.js", "/assets/history.js"] if simple else []) + EXT["scripts"]))
-            on = _addons.switches(HOME)
-            html = html.replace("__QUARTERDECK_BUILTIN__", json.dumps([{"id": k, "label": l, "what": w, "on": on[k]} for k, (l, w) in _addons.BUILTIN.items()]))
-            nonce = secrets.token_urlsafe(16)                                  # this response's scripts, and no one else's, may run
-            return self._send(200, html.replace("__QUARTERDECK_NONCE__", nonce), "text/html; charset=utf-8", nonce=nonce)
-
-        if u.path == "/app":                        # the new screens (docs/decisions/0015): one page of its own, beside the old one until the owner switches
+        if u.path in ("/", "/index.html", "/app"):  # one page (docs/decisions/0016). /app was its address beside the old one: a bookmark still opens it
             try:
                 html = (ROOT / "dashboard" / "app.html").read_text()
             except OSError:
                 return self._send(500, "dashboard/app.html is missing", "text/plain")
-            nonce = secrets.token_urlsafe(16)
+            nonce = secrets.token_urlsafe(16)                                  # this response's scripts, and no one else's, may run
             return self._send(200, html.replace("__QUARTERDECK_NONCE__", nonce), "text/html; charset=utf-8", nonce=nonce)
 
         if u.path == "/api/health":                 # liveness only (no state, no real data), so it answers in Demo mode too
@@ -6004,7 +5992,7 @@ class Handler(BaseHTTPRequestHandler):
 
         if u.path == "/api/team":
             try:
-                return self._send(200, json.dumps({**team_view(team_days(q)), "brain": addon_on("brain")}))
+                return self._send(200, json.dumps({**team_view(team_days(q)), "brain": addon_on("brain"), "first_run": _firstrun.is_first(HOME, firstrun_projects())}))
             except Exception as e:
                 return self._send(500, json.dumps({"error": _why(e)}))
         if u.path == "/api/project-agents":
